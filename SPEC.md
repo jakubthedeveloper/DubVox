@@ -1,30 +1,30 @@
-# ESP32 Vocal FX - specyfikacja
+# ESP32 Vocal FX - specification
 
-Wersja robocza 0.4, 2026-12-13. Punkty oznaczone **(propozycja)** nie są jeszcze zatwierdzone przez Jakuba. Liczby to punkt startu do strojenia uchem.
+Draft 0.4, 2026-12-13. Points marked **(proposal)** are not confirmed by Jakub yet. Numbers are a starting point for tuning by ear.
 
-## 1. Cel
+## 1. Goal
 
-Stołowe pudełko z efektami do wokalu i melodyki, na próby i do grania na żywo: delay, filtr i reverb, boost oraz w pełni analogowy tor dry. Jeden mikrofon (Shure SM58) do wokalu i melodyki. Pedał ekspresji to must-have.
+A tabletop effects box for voice and melodica, for rehearsals and live playing: delay, filter and reverb, boost, and a fully analog dry path. One microphone (Shure SM58) for both voice and melodica. An expression pedal is a must-have.
 
-## 2. Zasada panelu
+## 2. Panel principle
 
-Panel jest narzędziem kreatywnym, jak w Sirenotronie: można eksperymentować bez zastanawiania się, co dana gałka zepsuje.
+The panel is a creative tool, like on the Sirenotron: you can experiment without wondering what a knob is going to break.
 
-- **Gałki na wyższym poziomie abstrakcji** (jak SPACE) zamiast surowych parametrów, bo to pomaga na scenie.
-- **Każde ustawienie gałek i przełączników jest bezpieczne i muzyczne:** bez niekontrolowanego sprzężenia wewnątrz pudełka i bez trzasków w głośnikach.
-- W CHAOS delay może się wzbudzać, ale z sufitem na głośność, a skręcenie FEEDBACK go gasi.
-- Parametry ustawiane raz trafiają do urządzenia (konfiguracja firmware lub trymery), nie na panel.
-- Bez pedału pudełko potrafi tyle samo co z pedałem.
-- Sprzężenia akustycznego (mikrofon i głośniki) pudełko nie wykluczy, ale ma go nie prowokować.
+- **Knobs at a higher level of abstraction** (like SPACE) instead of raw parameters, because that helps on stage.
+- **Every setting of the knobs and switches is safe and musical:** no uncontrolled feedback inside the box and no pops in the speakers.
+- In CHAOS the delay may self-oscillate, but with a ceiling on the level, and turning FEEDBACK down stops it.
+- Parameters that are set once go into the device (firmware configuration or trimmers), not onto the panel.
+- Without the pedal the box can do as much as with it.
+- The box cannot rule out acoustic feedback (microphone and speakers), but it must not provoke it.
 
-## 3. Baza sprzętowa
+## 3. Hardware base
 
-- RudeBox: ESP32 Audio Kit V2.2 (ESP32-A1S, ES8388), 8-kanałowy przetwornik ADS7830 po I2C, potencjometry na panelu, dioda. Kod bazowy: https://github.com/jakubthedeveloper/RudeBox
-- Zasilanie: wejście 9 V DC, w środku przetwornica na 5 V DC, dostępne oba napięcia (z pamięci, do sprawdzenia w etapie 0).
-- Układ wejściowy pada wylatuje. Wbudowany mikrofon musi pozostać usunięty (dzieli wejście kodeka z LINE IN).
-- Zewnętrzne pasywne DI na wejściu (odwrócony) i na wyjściu. Przeniesienie ich do obudowy jest na razie poza zakresem.
+- RudeBox: ESP32 Audio Kit V2.2 (ESP32-A1S, ES8388), ADS7830 8-channel converter over I2C, potentiometers on the panel, an LED. Base code: https://github.com/jakubthedeveloper/RudeBox
+- Power: 9 V DC input, a 5 V DC converter inside, both voltages available (from memory, to be checked in stage 0).
+- The pad circuit goes out. The built-in microphone must stay removed (it shares the codec input with LINE IN).
+- External passive DI boxes on the input (reversed) and on the output. Moving them into the enclosure is out of scope for now.
 
-## 4. Tor sygnału
+## 4. Signal path
 
 ```
 Analog:   SM58 -> reversed DI -> GAIN/BOOST -+-> DRY switch ----------> SUM -> VOLUME -> DI -> mixer
@@ -42,114 +42,114 @@ voice -> FILTER -----------------------+
 send = PEDAL_MIN + pedal * (SEND - PEDAL_MIN)        (pedal = 1.0 when unplugged)
 ```
 
-- Pedał zmienia tylko wejście delaya. Reverb zawsze dostaje głos.
-- Filtr stoi między delayem a reverbem, poza pętlą feedbacku. Działa na słyszane powtórzenia i na to, co wchodzi do reverbu.
-- Blok reverbu ma własne dry i wet: dry to przefiltrowane powtórzenia delaya, wet to sam reverb.
-- Głos wchodzi do reverbu przez filtr o tych samych ustawieniach **(propozycja)**. Nie trafia do dry reverbu, bo jest już w torze analogowym (cyfrowa kopia dawałaby efekt grzebieniowy).
+- The pedal changes only the delay input. The reverb always gets the voice.
+- The filter sits between the delay and the reverb, outside the feedback loop. It acts on the repeats you hear and on what goes into the reverb.
+- The reverb block has its own dry and wet: dry is the filtered delay repeats, wet is the reverb alone.
+- The voice goes into the reverb through a filter with the same settings **(proposal)**. It does not go to the reverb dry, because it is already in the analog path (a digital copy would cause comb filtering).
 
-## 5. Część analogowa (nowa płytka)
+## 5. Analog section (new board)
 
-- Stopień wzmocnienia na wejściu o dużej impedancji wejściowej, 470 k lub więcej (propozycja). Bazowy gain ustawiany raz trymerem w środku.
-- Przełącznik BOOST. Siła boostu ustawiana raz trymerem w środku, zakres około 0 do +12 dB. Boost jest przed rozdziałem, więc działa na dry i na efekty.
-- Przełącznik DRY wycisza tylko dry na sumatorze. Efekty nadal dostają głos.
-- Sumator dry i wet. Dry nigdy nie przechodzi przez kodek.
-- Główna głośność (VOLUME) stoi za sumatorem i reguluje dry i wet razem. Obecny potencjometr VOL zostaje w swoim miejscu na panelu.
-- Za VOLUME bufor, żeby DI nie obciążało potencjometru **(propozycja)**.
-- Przełączanie i włączanie zasilania bez stuków.
-- **Zabezpieczenie wejścia kodeka jest obowiązkowe.** Stopień zasilany z 9 V może przesterować wejście kodeka pracującego na 3,3 V. Stare diody Schottky do masy zniekształciłyby sygnał liniowy, więc nie można ich użyć w obecnej formie.
-- Zasilanie z 9 V z własną filtracją i napięciem odniesienia w połowie zasilania. Z dala od przetwornicy i ESP32.
+- Input gain stage with high input impedance, 470 k or more (proposal). Base gain set once with an internal trimmer.
+- BOOST switch. Boost amount set once with an internal trimmer, range about 0 to +12 dB. The boost is before the split, so it affects both dry and effects.
+- The DRY switch mutes only the dry signal at the summing stage. The effects still get the voice.
+- Dry and wet summing stage. Dry never goes through the codec.
+- The main volume (VOLUME) sits after the summing stage and controls dry and wet together. The existing VOL potentiometer stays in its place on the panel.
+- A buffer after VOLUME, so the DI does not load the potentiometer **(proposal)**.
+- Switching and power-on without clicks.
+- **Codec input protection is mandatory.** A stage powered from 9 V can overdrive the input of a codec running at 3.3 V. The old Schottky diodes to ground would distort a line-level signal, so they cannot be used in their current form.
+- Powered from 9 V with its own filtering and a mid-supply reference voltage. Kept away from the converter and the ESP32.
 
-## 6. Część cyfrowa
+## 6. Digital section
 
-Ogólnie: mono, 44,1 kHz, na wyjściu tylko wet, analogowy bypass w kodeku wyłączony, wzmacniacz mocy na płytce wyłączony, WiFi i Bluetooth wyłączone.
+General: mono, 44.1 kHz, wet only at the output, analog bypass in the codec disabled, on-board power amplifier disabled, WiFi and Bluetooth disabled.
 
 ### Delay
 
-- TIME tylko gałką, bez tap tempo.
-- TIME działa jak w taśmie: podczas zmiany czasu powtórzenia zmieniają wysokość, a zmiana płynie z bezwładnością. Bez gwałtownych skoków. Czas dochodzenia to stała do strojenia i element do dopracowania.
-- Zakres czasu około 50 ms do 1,5 s (propozycja).
-- FEEDBACK w dwóch trybach:
-  - SONG: maksimum 0.95 na start.
-  - CHAOS: zachowuje się jak obecny delay (samooscylacja dozwolona). Szczegóły do omówienia.
-- Poziom powtórzeń ustalony w konfiguracji. Gra się sendem.
-- Jedno brzmienie powtórzeń, które działa dobrze, zamiast kilku opcji TYPE. Do omówienia.
+- TIME by knob only, no tap tempo.
+- TIME works like tape: while the time changes, the repeats change pitch, and the change glides with inertia. No sudden jumps. The glide time is a constant to tune and something to refine.
+- Time range about 50 ms to 1.5 s (proposal).
+- FEEDBACK in two modes:
+  - SONG: maximum 0.95 to start with.
+  - CHAOS: behaves like the current delay (self-oscillation allowed). Details to be discussed.
+- Repeat level fixed in the configuration. You play with the send.
+- One repeat sound that works well, instead of several TYPE options. To be discussed.
 
-### Filtr
+### Filter
 
-- FILTER ustawia częstotliwość.
-- FOCUS: na minimum filtr jest neutralny, dalej pasmo się zwęża i jest lekko podbijane. To nie ma być rezonans. Na start maksimum około +4 dB.
-- Wygładzanie podczas kręcenia.
+- FILTER sets the frequency.
+- FOCUS: at minimum the filter is flat, further up the band narrows and gets a light boost. This is not meant to be resonance. Maximum about +4 dB to start with.
+- Smoothing while turning.
 
 ### Reverb
 
-- Jeden algorytm plate, długi DECAY nadający się do padów.
-- SPACE: jedna gałka, która podnosi poziom i długość reverbu. Powtórzenia delaya zostają bez zmian.
+- One plate algorithm, with a long DECAY suitable for pads.
+- SPACE: one knob that raises the level and length of the reverb. The delay repeats stay unchanged.
 
-### Zabezpieczenia
+### Protection
 
-- Miękki klipper w pętli delaya i na wyjściu wet. Nie chroni toru dry.
-- Podbicie jest tylko w filtrze, poza pętlą feedbacku. Filtry wewnątrz pętli tylko tną.
-- Send delaya ma lekko obcięty dół.
+- A soft clipper in the delay loop and on the wet output. It does not protect the dry path.
+- Boost happens only in the filter, outside the feedback loop. Filters inside the loop only cut.
+- The delay send has its low end slightly cut.
 
-## 7. Sterowanie
+## 7. Controls
 
-| Element | Typ | Czyta ESP32 | Funkcja |
+| Control | Type | Read by ESP32 | Function |
 |---|---|---|---|
-| SEND | gałka | tak | ile głosu wchodzi do delaya, pedał działa od PEDAL_MIN do tej wartości |
-| TIME | gałka | tak | czas delaya |
-| FEEDBACK | gałka | tak | feedback delaya |
-| SPACE | gałka | tak | poziom i długość reverbu |
-| FILTER | gałka | tak | częstotliwość filtra |
-| FOCUS | gałka | tak | zwężenie i lekkie podbicie |
-| VOLUME | gałka | nie (analog) | głośność wyjścia, dry i wet razem |
-| DRY | przełącznik | nie (analog) | dry wł./wył. |
-| BOOST | przełącznik | nie (analog) | boost wł./wył. |
-| SONG/CHAOS | przełącznik | tak | tryb delaya |
+| SEND | knob | yes | how much voice goes into the delay, the pedal works from PEDAL_MIN up to this value |
+| TIME | knob | yes | delay time |
+| FEEDBACK | knob | yes | delay feedback |
+| SPACE | knob | yes | reverb level and length |
+| FILTER | knob | yes | filter frequency |
+| FOCUS | knob | yes | narrowing and light boost |
+| VOLUME | knob | no (analog) | output level, dry and wet together |
+| DRY | switch | no (analog) | dry on/off |
+| BOOST | switch | no (analog) | boost on/off |
+| SONG/CHAOS | switch | yes | delay mode |
 
-- Parametr PEDAL_MIN w konfiguracji firmware, domyślnie 0.
-- Gniazdo pedału ze stykiem przełączającym: bez wtyczki na wejściu jest pełne napięcie, więc firmware nie musi wykrywać pedału **(propozycja)**.
-- Istniejąca dioda pokazuje, że wejście kodeka jest blisko przesterowania **(propozycja)**.
-- Czerwony przycisk zostaje na razie bez funkcji.
+- PEDAL_MIN parameter in the firmware configuration, 0 by default.
+- Pedal jack with a switching contact: with nothing plugged in, the input sees full voltage, so the firmware does not need to detect the pedal **(proposal)**.
+- The existing LED shows that the codec input is close to clipping **(proposal)**.
+- The red button stays without a function for now.
 
-## 8. Elektronika sterowania
+## 8. Control electronics
 
-- Wystarczy obecny ADS7830: 6 gałek (SEND, TIME, FEEDBACK, FILTER, FOCUS, SPACE), pedał i SONG/CHAOS to 8 kanałów. VOLUME nie idzie na ADS7830.
-- Górny rząd panelu: SEND, TIME, FEEDBACK, FILTER, FOCUS, VOLUME.
-- Dolny rząd: dioda, SPACE (na gotowym potencjometrze), SONG/CHAOS (w dziś pustym miejscu), DRY, BOOST, czerwony przycisk.
-- ADS7830 ma 8 bitów: wygładzanie i histereza nie mogą dawać słyszalnych schodków ani falowania, zwłaszcza na TIME.
+- The current ADS7830 is enough: 6 knobs (SEND, TIME, FEEDBACK, FILTER, FOCUS, SPACE), the pedal and SONG/CHAOS make 8 channels. VOLUME does not go to the ADS7830.
+- Top row of the panel: SEND, TIME, FEEDBACK, FILTER, FOCUS, VOLUME.
+- Bottom row: LED, SPACE (on an existing potentiometer), SONG/CHAOS (in a spot that is empty today), DRY, BOOST, red button.
+- The ADS7830 has 8 bits: smoothing and hysteresis must not cause audible steps or wobble, especially on TIME.
 
 ## 9. Firmware
 
-- **(propozycja)** Nowy projekt firmware na sterownikach z RudeBoxa (ES8388, ADS7830, I2S). Repozytorium RudeBox zostaje drum synthem.
-- Bufor delaya w PSRAM, bufory reverbu w wewnętrznym RAM.
+- **(proposal)** A new firmware project built on the RudeBox drivers (ES8388, ADS7830, I2S). The RudeBox repository stays a drum synth.
+- Delay buffer in PSRAM, reverb buffers in internal RAM.
 
-## 10. Etapy
+## 10. Stages
 
-| Etap | Zakres | Gotowe, gdy |
+| Stage | Scope | Done when |
 |---|---|---|
-| 0 | Otworzyć pudełko: zmierzyć 9 V i 5 V, usunąć układ pada | Fakty wpisane do tej specyfikacji |
-| 1 | Płytka analogowa na płytce stykowej: gain, boost, przełącznik DRY, sumator, VOLUME, zabezpieczenie | SM58 brzmi czysto i dość głośno przy głośności z próby, bez brumu i pisków przy włączonym ESP32 |
-| 2 | Przelot przez kodek w torze wet oraz test obciążenia procesora wstępnym delayem, filtrem i plate | Szum i poziom zaakceptowane, zapas procesora potwierdzony |
-| 3 | Delay: send, pedał, TIME jak w taśmie, limit SONG, klipper | TIME działa płynnie, pedał działa z wtyczką i bez |
-| 4 | Filtr i reverb | Długie pady z ruchem filtra, bez niekontrolowanego dzwonienia |
-| 5 | Panel i obudowa, strojenie na próbie | Każde skrajne ustawienie bezpieczne przy włączonym mikrofonie; ustalone: feedback SONG, boost, FOCUS, czas dochodzenia TIME |
+| 0 | Open the box: measure 9 V and 5 V, remove the pad circuit | Facts written into this specification |
+| 1 | Analog board on a breadboard: gain, boost, DRY switch, summing, VOLUME, protection | The SM58 sounds clean and loud enough at rehearsal volume, with no hum or whine while the ESP32 is on |
+| 2 | Pass-through via the codec in the wet path, plus a CPU load test with a preliminary delay, filter and plate | Noise and level accepted, CPU headroom confirmed |
+| 3 | Delay: send, pedal, tape-like TIME, SONG limit, clipper | TIME works smoothly, the pedal works plugged in and unplugged |
+| 4 | Filter and reverb | Long pads with filter movement, without uncontrolled ringing |
+| 5 | Panel and enclosure, tuning at a rehearsal | Every extreme setting is safe with the microphone on; settled: SONG feedback, boost, FOCUS, TIME glide time |
 
-## 11. Główne ryzyka
+## 11. Main risks
 
-1. Szum od przetwornicy i ESP32 obok stopnia mikrofonowego.
-2. Moc procesora ESP32 na delay, filtr i plate jednocześnie.
+1. Noise from the converter and the ESP32 next to the microphone stage.
+2. ESP32 CPU power for delay, filter and plate at the same time.
 
-## 12. Otwarte pytania
+## 12. Open questions
 
-- CHAOS: przełącznik czy gałka "normalnie -> kosmicznie"? Co robi pod spodem. Gałka może zająć miejsce i kanał przełącznika SONG/CHAOS.
-- Brzmienie powtórzeń delaya.
-- Modulacja filtra, do rozważenia.
-- Model i okablowanie pedału ekspresji (ten od EHX Blurst).
+- CHAOS: a switch or a "normal -> cosmic" knob? What it does under the hood. A knob could take the place and the channel of the SONG/CHAOS switch.
+- The sound of the delay repeats.
+- Filter modulation, to be considered.
+- Model and wiring of the expression pedal (the one from the EHX Blurst).
 
 ## Nice-to-have
 
-- WOBBLE: modulacja jak MOD w obecnym delayu z depth i speed na max.
+- WOBBLE: modulation like MOD in the current delay with depth and speed at max.
 
-## Poza zakresem
+## Out of scope
 
-Tap tempo i licznik BPM, analogowy limiter, elektronika DI w obudowie, kilka typów delaya.
+Tap tempo and BPM counter, analog limiter, DI electronics inside the enclosure, multiple delay types.
