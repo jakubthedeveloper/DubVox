@@ -1,0 +1,48 @@
+# Coding standards
+
+The rules for the firmware code. Anyone writing or reviewing code follows them, people and agents alike.
+
+## Test-driven development
+
+- Every behaviour starts as a failing test (**red**), then gets the smallest code that passes it (**green**), then a refactor with all tests still green. Production code exists only because a test asked for it.
+- One behaviour per test. The test name says the behaviour in domain words, for example `testSongFeedbackNeverExceedsLimit`.
+- A test checks behaviour through the public interface of the unit, never its private state.
+- A test uses the numbers from `fx_config.h`, so tuning a constant by ear does not break it. Tolerances are named constants in the test, with a short reason.
+- Signals in tests come from the test support library (generators, analyzers). Recordings of real voices are not committed.
+- Tests run on the host: `pio test -e native`. The core also has to build for the device: `pio run -e esp32dev`.
+
+## Levels of abstraction
+
+The code reads top-down. Each level uses only the level directly below it, and lower levels know nothing about the levels above.
+
+| Level | Folder | Holds |
+|---|---|---|
+| 1. Panel | `lib/fx_core/src/panel/` | what is on the panel and what each control means musically |
+| 2. Effects and routing | `lib/fx_core/src/effects/` | how each effect behaves and how the effects are connected |
+| 3. Technical details | `lib/fx_core/src/dsp/`, `lib/fx_core/src/controls/` | DSP building blocks, control conditioning, handoff between CPU cores |
+
+Tests mirror the levels: `test/test_panel/`, `test/test_effects/`, `test/test_dsp/`, `test/test_controls/`.
+
+- Orchestration stays separate from calculation: a function that coordinates steps calls well-named functions and contains no arithmetic, conversion or hardware access.
+- Names come from the domain (send, repeats, glide, focus), so the code needs few comments. A comment explains why, never what.
+- A concept lives in the module that owns it, not in whichever caller needed it first.
+
+## C++
+
+- C++17. Samples are `float` in the range -1..1, mono, 44.1 kHz.
+- The core is hardware-free: no Arduino, ESP-IDF or driver headers under `lib/fx_core/`.
+- Real-time code (`process()` and everything it calls) allocates no memory, takes no locks, does no I/O and throws no exceptions.
+- State lives in objects, never in globals or namespace-level variables, so each test gets a fresh instance.
+- Buffers are passed in from outside, never allocated by the effect.
+- Control values arrive once per block. Every parameter the audio can hear is smoothed per sample inside the effect, so no control change makes a click.
+- Long silent tails end in exact zeros, never in denormals.
+
+## Configuration
+
+- Every tuning number lives in `lib/fx_core/src/fx_config.h`, in a namespace per area, with a unit in its name (`TIME_GLIDE_MS`, `SEND_HIGHPASS_HZ`) and a `static_assert` on its valid range.
+- No magic numbers in the code. Mathematical constants and array sizes derived from configuration are fine.
+
+## Language and format
+
+- Everything is in English: code, identifiers, comments, file names, documentation, commit messages.
+- In Markdown, each paragraph and list item is one source line.

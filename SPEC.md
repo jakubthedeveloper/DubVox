@@ -1,6 +1,6 @@
 # ESP32 Vocal FX - specification
 
-Draft 0.4, 2026-12-13. Points marked **(proposal)** are not confirmed by Jakub yet. Numbers are a starting point for tuning by ear.
+Draft 0.5, 2026-12-13. Points marked **(proposal)** are not confirmed by Jakub yet. Numbers are a starting point for tuning by ear.
 
 ## 1. Goal
 
@@ -12,7 +12,7 @@ The panel is a creative tool, like on the Sirenotron: you can experiment without
 
 - **Knobs at a higher level of abstraction** (like SPACE) instead of raw parameters, because that helps on stage.
 - **Every setting of the knobs and switches is safe and musical:** no uncontrolled feedback inside the box and no pops in the speakers.
-- In CHAOS the delay may self-oscillate, but with a ceiling on the level, and turning FEEDBACK down stops it.
+- In CHAOS the delay may self-oscillate, but with a ceiling on the level, and turning FEEDBACK down or switching to SONG stops it.
 - Parameters that are set once go into the device (firmware configuration or trimmers), not onto the panel.
 - Without the pedal the box can do as much as with it.
 - The box cannot rule out acoustic feedback (microphone and speakers), but it must not provoke it.
@@ -45,7 +45,7 @@ send = PEDAL_MIN + pedal * (SEND - PEDAL_MIN)        (pedal = 1.0 when unplugged
 - The pedal changes only the delay input. The reverb always gets the voice.
 - The filter sits between the delay and the reverb, outside the feedback loop. It acts on the repeats you hear and on what goes into the reverb.
 - The reverb block has its own dry and wet: dry is the filtered delay repeats, wet is the reverb alone.
-- The voice goes into the reverb through a filter with the same settings **(proposal)**. It does not go to the reverb dry, because it is already in the analog path (a digital copy would cause comb filtering).
+- The voice goes into the reverb through a filter with the same settings. It does not go to the reverb dry, because it is already in the analog path (a digital copy would cause comb filtering).
 
 ## 5. Analog section (new board)
 
@@ -61,16 +61,21 @@ send = PEDAL_MIN + pedal * (SEND - PEDAL_MIN)        (pedal = 1.0 when unplugged
 
 ## 6. Digital section
 
-General: mono, 44.1 kHz, wet only at the output, analog bypass in the codec disabled, on-board power amplifier disabled, WiFi and Bluetooth disabled.
+General: mono, 44.1 kHz, wet only at the output, analog bypass in the codec disabled, on-board power amplifier disabled, WiFi and Bluetooth disabled. Audio runs on its own CPU core; the other core reads the controls and drives the LED.
 
 ### Delay
 
 - TIME by knob only, no tap tempo.
-- TIME works like tape: while the time changes, the repeats change pitch, and the change glides with inertia. No sudden jumps. The glide time is a constant to tune and something to refine.
-- Time range about 50 ms to 1.5 s (proposal).
+- TIME works like tape: while the time changes, the repeats change pitch, and the change glides with inertia. No sudden jumps. It is modelled on a tape motor: the tape speed glides with inertia and the delay time follows from it, so the pitch of the repeats moves by the ratio of the speeds, whatever the absolute time. The glide time is a constant in the firmware configuration.
+- Time range 50 ms to 1.5 s to start with, set in the firmware configuration.
+- The time you hear is the time that is set: the latency of the codec and the audio buffers is subtracted from the internal delay.
+- The TIME knob has an exponential curve to start with. Planned: the knob becomes SPEED, with long times at the minimum and short times at the maximum.
 - FEEDBACK in two modes:
   - SONG: maximum 0.95 to start with.
-  - CHAOS: behaves like the current delay (self-oscillation allowed). Details to be discussed.
+  - The lower part of the FEEDBACK knob (0.8 of its travel to start with) works the same in both modes. Only the top part differs: it goes up to 0.95 in SONG and above 1 in CHAOS. So the switch matters only at high feedback, and no part of the knob is dead.
+  - CHAOS: feedback may go above the SONG limit, so the delay can self-oscillate like the current delay. Switching back to SONG brings the feedback down on its own and the tails fade out.
+- SONG/CHAOS is a switch.
+- A low-pass and a high-pass filter inside the feedback loop shape the repeats. Their frequencies are set in the firmware configuration.
 - Repeat level fixed in the configuration. You play with the send.
 - One repeat sound that works well, instead of several TYPE options. To be discussed.
 
@@ -87,7 +92,7 @@ General: mono, 44.1 kHz, wet only at the output, analog bypass in the codec disa
 
 ### Protection
 
-- A soft clipper in the delay loop and on the wet output. It does not protect the dry path.
+- A soft clipper in the delay loop and on the wet output, with the output ceiling at 0.9 of full scale. It does not protect the dry path.
 - Boost happens only in the filter, outside the feedback loop. Filters inside the loop only cut.
 - The delay send has its low end slightly cut.
 
@@ -108,7 +113,7 @@ General: mono, 44.1 kHz, wet only at the output, analog bypass in the codec disa
 
 - PEDAL_MIN parameter in the firmware configuration, 0 by default.
 - Pedal jack with a switching contact: with nothing plugged in, the input sees full voltage, so the firmware does not need to detect the pedal **(proposal)**.
-- The existing LED shows that the codec input is close to clipping **(proposal)**.
+- The existing LED shows that the codec input is close to clipping: the input peak is above -3 dBFS. It stays on for 150 ms, so short peaks are visible.
 - The red button stays without a function for now.
 
 ## 8. Control electronics
@@ -120,8 +125,9 @@ General: mono, 44.1 kHz, wet only at the output, analog bypass in the codec disa
 
 ## 9. Firmware
 
-- **(proposal)** A new firmware project built on the RudeBox drivers (ES8388, ADS7830, I2S). The RudeBox repository stays a drum synth.
-- Delay buffer in PSRAM, reverb buffers in internal RAM.
+- A new firmware project built on the RudeBox drivers (ES8388, ADS7830, I2S), taking over what was solved there. The RudeBox repository stays a drum synth.
+- Delay buffer in PSRAM as `float`, reverb buffers in internal RAM.
+- The hardware-independent FX core is planned in [FX_CORE_PLAN.md](FX_CORE_PLAN.md).
 
 ## 10. Stages
 
@@ -141,8 +147,7 @@ General: mono, 44.1 kHz, wet only at the output, analog bypass in the codec disa
 
 ## 12. Open questions
 
-- CHAOS: a switch or a "normal -> cosmic" knob? What it does under the hood. A knob could take the place and the channel of the SONG/CHAOS switch.
-- The sound of the delay repeats.
+- The sound of the delay repeats beyond the loop filters, the delay interpolation (linear or cubic) and the plate algorithm: chosen by ear from rendered candidates.
 - Filter modulation, to be considered.
 - Model and wiring of the expression pedal (the one from the EHX Blurst).
 
