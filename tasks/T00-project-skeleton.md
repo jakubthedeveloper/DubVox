@@ -134,3 +134,8 @@ none
 - **fx-spec-reviewer:** APPROVE, no findings. It also built a clean copy and confirmed `-std=gnu++17` is the only `-std` flag on `src/main.cpp`.
 - **fx-architect:** APPROVE, no findings. It confirmed that a C++11 build now fails on the `__cplusplus` check. Outside scope: two facts to add to `docs/platform/FACTS.md` (the RudeBox-tested platform, and float on the FPU versus double as a software call).
 
+
+### Close
+
+- Committed as `65b904b` on `firmware/fx-core-skeleton` and pushed with Jakub's go-ahead. CI run 49152357995 (`Native tests`) passed in 21 s, so the task is done: native tests pass locally and in CI, and `esp32dev` builds the core.
+- After the run, GitHub warned that `checkout@v4`, `setup-python@v5` and `cache@v4` run on the deprecated Node.js 20. The workflow now uses `checkout@v7`, `setup-python@v7` and `cache@v6`, which run on Node.js 24.
