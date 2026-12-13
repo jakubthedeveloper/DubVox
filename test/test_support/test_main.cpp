@@ -5,6 +5,13 @@
 
 #include "test_artifacts.h"
 
+void runSignalTests();
+void runGeneratorTests();
+void runAnalyzerTests();
+void runClickDetectorTests();
+void runWavFileTests();
+void runWaveformSvgTests();
+
 void setUp() {}
 void tearDown() {}
 
@@ -21,5 +28,11 @@ void testArtifactsDirectoryIsCreatedWhenMissing() {
 int main() {
     UNITY_BEGIN();
     RUN_TEST(testArtifactsDirectoryIsCreatedWhenMissing);
+    runSignalTests();
+    runGeneratorTests();
+    runAnalyzerTests();
+    runClickDetectorTests();
+    runWavFileTests();
+    runWaveformSvgTests();
     return UNITY_END();
 }

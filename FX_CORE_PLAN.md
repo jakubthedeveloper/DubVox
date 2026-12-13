@@ -116,7 +116,7 @@ The tests need a small, well tested set of tools, built before the first effect:
 
 - Generators: silence, impulse, sine, sine burst, white noise with a fixed seed, slow sweep.
 - Analyzers: peak, RMS, DC, "contains NaN or Inf", gain at a frequency (Goertzel), arrival time of the first impulse, decay time to -60 dB, pitch from zero crossings, and a click detector.
-- **The click detector is required.** It has to flag clicks without flagging normal music. Starting point **(proposal)**: with a low sine at the input, the largest sample-to-sample step of the output must stay below a fixed multiple of the largest step of a clean sine at the same level. It is checked against known good and known bad signals in its own tests.
+- **The click detector is required.** It has to flag clicks without flagging normal music. Method (decided in T1): the test drives the effect with a low sine, and the detector compares the second difference of the output, `x[n] - 2x[n-1] + x[n-2]`, with the largest value a clean sine at `fMax` can give at the local level, `(2 sin(π fMax / fs))²` times the largest sample within one period of `fMax`. A click is a ratio above 3 with a step above -100 dBFS, and any NaN or Inf sample. The second difference catches kinks as well as jumps. A test chooses `fMax` as the highest input tone times the largest pitch ratio times 2; the factor 2 lets properly smoothed control changes (10 ms or more) pass. It is checked against known good and known bad signals in its own tests.
 - Writers for listening and looking: a WAV writer, and SVG waveform plots like the ones RudeBox writes to `test/artifacts/` (ignored by git).
 
 ## 6. Tasks
@@ -225,7 +225,7 @@ Delay done when: all T7 tests pass. This is the core part of stage 3; the device
 | CLIP LED | Input peak above -3 dBFS, held for 150 ms |
 | Output | Soft clip with a ceiling of 0.9 of full scale |
 | Delay buffer | `float` |
-| Click detector in tests | Required |
+| Click detector in tests | Required. Second difference against the bound of a clean sine at `fMax`, at the local level; `fMax` = highest tone × pitch ratio × 2 |
 | Code conventions | [CODING_STANDARDS.md](CODING_STANDARDS.md), audio on its own CPU core |
 | Firmware base | A new project built on the RudeBox drivers, taking what worked there (section 8) |
 
