@@ -1,0 +1,8 @@
+# PlatformIO build output and editor settings
+.pio/
+.vscode/
+
+# Local secrets and overrides
+.env
+*.local
+secrets.h
