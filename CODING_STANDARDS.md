@@ -23,6 +23,8 @@ The code reads top-down. Each level uses only the level directly below it, and l
 
 Tests mirror the levels: `test/test_panel/`, `test/test_effects/`, `test/test_dsp/`, `test/test_controls/`.
 
+`lib/fx_test_support/` and `test/test_support/` hold the test tools and their own tests.
+
 - Orchestration stays separate from calculation: a function that coordinates steps calls well-named functions and contains no arithmetic, conversion or hardware access.
 - Names come from the domain (send, repeats, glide, focus), so the code needs few comments. A comment explains why, never what.
 - A concept lives in the module that owns it, not in whichever caller needed it first.
