@@ -8,6 +8,8 @@ VocalFxBox is a public project, documented while it is being developed.
 2. **No unfinished work on `main`.**
 3. **Current work lives on branches.**
 4. **A pull request is opened only when a stage is complete and has tests.**
+   For hardware stages the test is a written checklist with measured results,
+   based on the "done when" criteria of each stage in the specification.
 
 A branch pushed to a public repository is public too, including its whole history.
 Removing a file later does not remove it from that history.
@@ -26,8 +28,6 @@ Removing a file later does not remove it from that history.
 
 - Firmware: automated tests on the host for DSP and control mapping.
   DSP code stays independent of the hardware drivers.
-- Hardware stages: a written checklist with measured results, based on the
-  "done when" criteria of each stage in the specification.
 
 ### Branch names
 
