@@ -1,0 +1,210 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="210mm" height="297mm" viewBox="0 0 1050 1485" font-family="DejaVu Sans, Liberation Sans, Arial, sans-serif" xmlns:c2pa="http://c2pa.org/manifest"><title>VocalFxBox manual page</title><defs><marker id="analog" viewBox="0 0 10 10" refX="8.5" refY="5" markerWidth="9" markerHeight="9" markerUnits="userSpaceOnUse" orient="auto"><path d="M0 0L10 5L0 10z" fill="#1d1d1f"/></marker><marker id="digital" viewBox="0 0 10 10" refX="8.5" refY="5" markerWidth="9" markerHeight="9" markerUnits="userSpaceOnUse" orient="auto"><path d="M0 0L10 5L0 10z" fill="#0b6fb8"/></marker><marker id="control" viewBox="0 0 10 10" refX="8.5" refY="5" markerWidth="9" markerHeight="9" markerUnits="userSpaceOnUse" orient="auto"><path d="M0 0L10 5L0 10z" fill="#77777d"/></marker></defs><rect width="1050" height="1485" fill="#ffffff"/><text x="50" y="82" font-size="46" font-weight="bold" text-anchor="start" fill="#1d1d1f" letter-spacing="0">VocalFxBox</text>
+<text x="50" y="112" font-size="17" font-weight="normal" text-anchor="start" fill="#444449" letter-spacing="0">Delay, filter and reverb for voice and melodica, with a fully analog dry path</text>
+<text x="1000" y="78" font-size="17" font-weight="bold" text-anchor="end" fill="#1d1d1f" letter-spacing="0">Draft v0.3</text>
+<text x="1000" y="102" font-size="14" font-weight="normal" text-anchor="end" fill="#77777d" letter-spacing="0">2026-12-13</text>
+<line x1="50" y1="130" x2="1000" y2="130" stroke="#1d1d1f" stroke-width="3"/>
+<text x="50" y="167" font-size="22" font-weight="bold" text-anchor="start" fill="#1d1d1f" letter-spacing="0">1  Signal flow</text>
+<path d="M 520 161 L 554 161" fill="none" stroke="#1d1d1f" stroke-width="2.2" stroke-linejoin="round"/>
+<text x="562" y="166" font-size="12.5" font-weight="normal" text-anchor="start" fill="#1d1d1f" letter-spacing="0">analog audio</text>
+<path d="M 680 161 L 714 161" fill="none" stroke="#0b6fb8" stroke-width="2.2" stroke-linejoin="round"/>
+<text x="722" y="166" font-size="12.5" font-weight="normal" text-anchor="start" fill="#1d1d1f" letter-spacing="0">digital audio</text>
+<path d="M 840 161 L 874 161" fill="none" stroke="#77777d" stroke-width="2.2" stroke-linejoin="round" stroke-dasharray="6 4"/>
+<text x="882" y="166" font-size="12.5" font-weight="normal" text-anchor="start" fill="#1d1d1f" letter-spacing="0">control</text>
+<rect x="175" y="182" width="700" height="162" rx="10" fill="#f5efe2" stroke="none" stroke-width="1.6"/>
+<text x="188" y="201" font-size="11.5" font-weight="bold" text-anchor="start" fill="#7a6a45" letter-spacing="1">ANALOG BOARD · 9 V</text>
+<rect x="175" y="354" width="700" height="290" rx="10" fill="#eaf3fb" stroke="none" stroke-width="1.6"/>
+<text x="735" y="373" font-size="11.5" font-weight="bold" text-anchor="end" fill="#0b6fb8" letter-spacing="1">DIGITAL · ESP32-A1S + ES8388 · WET ONLY</text>
+<rect x="50" y="186" width="100" height="38" rx="6" fill="#ffffff" stroke="#1d1d1f" stroke-width="2"/>
+<text x="100.0" y="210.0" font-size="13.5" font-weight="bold" text-anchor="middle" fill="#1d1d1f" letter-spacing="0">SM58</text>
+<rect x="50" y="238" width="100" height="46" rx="6" fill="#ffffff" stroke="#1d1d1f" stroke-width="2"/>
+<text x="100.0" y="258.0" font-size="13.5" font-weight="bold" text-anchor="middle" fill="#1d1d1f" letter-spacing="0">DI</text>
+<text x="100.0" y="275.0" font-size="11" font-weight="normal" text-anchor="middle" fill="#444449" letter-spacing="0">reversed</text>
+<rect x="900" y="238" width="100" height="46" rx="6" fill="#ffffff" stroke="#1d1d1f" stroke-width="2"/>
+<text x="950.0" y="258.0" font-size="13.5" font-weight="bold" text-anchor="middle" fill="#1d1d1f" letter-spacing="0">DI</text>
+<text x="950.0" y="275.0" font-size="11" font-weight="normal" text-anchor="middle" fill="#444449" letter-spacing="0">passive</text>
+<rect x="900" y="310" width="100" height="38" rx="6" fill="#ffffff" stroke="#1d1d1f" stroke-width="2"/>
+<text x="950.0" y="334.0" font-size="13.5" font-weight="bold" text-anchor="middle" fill="#1d1d1f" letter-spacing="0">MIXER</text>
+<path d="M 100 224 L 100 236" fill="none" stroke="#1d1d1f" stroke-width="2.2" stroke-linejoin="round" marker-end="url(#analog)"/>
+<path d="M 150 261 L 188 261" fill="none" stroke="#1d1d1f" stroke-width="2.2" stroke-linejoin="round" marker-end="url(#analog)"/>
+<path d="M 950 284 L 950 308" fill="none" stroke="#1d1d1f" stroke-width="2.2" stroke-linejoin="round" marker-end="url(#analog)"/>
+<rect x="190" y="236" width="130" height="50" rx="6" fill="#ffffff" stroke="#1d1d1f" stroke-width="2"/>
+<text x="255.0" y="258.0" font-size="13.5" font-weight="bold" text-anchor="middle" fill="#1d1d1f" letter-spacing="0">GAIN</text>
+<text x="255.0" y="275.0" font-size="11" font-weight="normal" text-anchor="middle" fill="#444449" letter-spacing="0">+ BOOST switch</text>
+<rect x="470" y="239" width="120" height="44" rx="6" fill="#ffffff" stroke="#1d1d1f" stroke-width="2"/>
+<text x="530.0" y="266.0" font-size="13.5" font-weight="bold" text-anchor="middle" fill="#1d1d1f" letter-spacing="0">DRY switch</text>
+<circle cx="800" cy="261" r="22" fill="#ffffff" stroke="#1d1d1f" stroke-width="2"/>
+<text x="800" y="266" font-size="12.5" font-weight="bold" text-anchor="middle" fill="#1d1d1f" letter-spacing="0">SUM</text>
+<path d="M 320 261 L 468 261" fill="none" stroke="#1d1d1f" stroke-width="2.2" stroke-linejoin="round" marker-end="url(#analog)"/>
+<path d="M 590 261 L 776 261" fill="none" stroke="#1d1d1f" stroke-width="2.2" stroke-linejoin="round" marker-end="url(#analog)"/>
+<path d="M 822 261 L 898 261" fill="none" stroke="#1d1d1f" stroke-width="2.2" stroke-linejoin="round" marker-end="url(#analog)"/>
+<circle cx="350" cy="261" r="4.5" fill="#1d1d1f" stroke="none" stroke-width="1.6"/>
+<path d="M 350 261 L 350 300" fill="none" stroke="#1d1d1f" stroke-width="2.2" stroke-linejoin="round" marker-end="url(#analog)"/>
+<rect x="285" y="302" width="130" height="32" rx="6" fill="#ffffff" stroke="#1d1d1f" stroke-width="2"/>
+<text x="350.0" y="323.0" font-size="13.5" font-weight="bold" text-anchor="middle" fill="#1d1d1f" letter-spacing="0">protection</text>
+<path d="M 350 334 L 350 386" fill="none" stroke="#1d1d1f" stroke-width="2.2" stroke-linejoin="round" marker-end="url(#analog)"/>
+<rect x="315" y="388" width="70" height="42" rx="6" fill="#ffffff" stroke="#1d1d1f" stroke-width="2"/>
+<text x="350.0" y="414.0" font-size="13.5" font-weight="bold" text-anchor="middle" fill="#1d1d1f" letter-spacing="0">ADC</text>
+<path d="M 350 430 L 350 500 L 388 500" fill="none" stroke="#0b6fb8" stroke-width="2.2" stroke-linejoin="round" marker-end="url(#digital)"/>
+<rect x="390" y="474" width="80" height="52" rx="6" fill="#ffffff" stroke="#1ea7e8" stroke-width="2"/>
+<text x="430.0" y="497.0" font-size="13.5" font-weight="bold" text-anchor="middle" fill="#1d1d1f" letter-spacing="0">SEND</text>
+<text x="430.0" y="514.0" font-size="11" font-weight="normal" text-anchor="middle" fill="#444449" letter-spacing="0">+ pedal</text>
+<path d="M 470 500 L 498 500" fill="none" stroke="#0b6fb8" stroke-width="2.2" stroke-linejoin="round" marker-end="url(#digital)"/>
+<rect x="500" y="474" width="110" height="52" rx="6" fill="#ffffff" stroke="#1ea7e8" stroke-width="2"/>
+<text x="555.0" y="497.0" font-size="13.5" font-weight="bold" text-anchor="middle" fill="#1d1d1f" letter-spacing="0">DELAY</text>
+<text x="555.0" y="514.0" font-size="11" font-weight="normal" text-anchor="middle" fill="#444449" letter-spacing="0">TIME, FEEDBACK</text>
+<path d="M 610 500 L 633 500" fill="none" stroke="#0b6fb8" stroke-width="2.2" stroke-linejoin="round" marker-end="url(#digital)"/>
+<rect x="635" y="474" width="102" height="52" rx="6" fill="#ffffff" stroke="#24b33a" stroke-width="2"/>
+<text x="686.0" y="497.0" font-size="13.5" font-weight="bold" text-anchor="middle" fill="#1d1d1f" letter-spacing="0">FILTER</text>
+<text x="686.0" y="514.0" font-size="11" font-weight="normal" text-anchor="middle" fill="#444449" letter-spacing="0">FILTER, FOCUS</text>
+<path d="M 737 500 L 785 500" fill="none" stroke="#0b6fb8" stroke-width="2.2" stroke-linejoin="round" marker-end="url(#digital)"/>
+<path d="M 592 526 L 592 547 L 518 547 L 518 528" fill="none" stroke="#0b6fb8" stroke-width="2.2" stroke-linejoin="round" marker-end="url(#digital)"/>
+<text x="555" y="562" font-size="10.5" font-weight="normal" text-anchor="middle" fill="#0b6fb8" letter-spacing="0">feedback + soft clip</text>
+<text x="555" y="576" font-size="10.5" font-weight="bold" text-anchor="middle" fill="#0b6fb8" letter-spacing="0">SONG / CHAOS</text>
+<circle cx="350" cy="500" r="4.5" fill="#0b6fb8" stroke="none" stroke-width="1.6"/>
+<path d="M 350 500 L 350 608 L 633 608" fill="none" stroke="#0b6fb8" stroke-width="2.2" stroke-linejoin="round" marker-end="url(#digital)"/>
+<rect x="635" y="582" width="102" height="52" rx="6" fill="#ffffff" stroke="#24b33a" stroke-width="2"/>
+<text x="686.0" y="605.0" font-size="13.5" font-weight="bold" text-anchor="middle" fill="#1d1d1f" letter-spacing="0">FILTER *</text>
+<text x="686.0" y="622.0" font-size="11" font-weight="normal" text-anchor="middle" fill="#444449" letter-spacing="0">same knobs</text>
+<path d="M 686 527 L 686 581" fill="none" stroke="#77777d" stroke-width="2.2" stroke-linejoin="round" stroke-dasharray="6 4"/>
+<path d="M 737 608 L 749 608" fill="none" stroke="#0b6fb8" stroke-width="2.2" stroke-linejoin="round" marker-end="url(#digital)"/>
+<circle cx="762" cy="500" r="4.5" fill="#0b6fb8" stroke="none" stroke-width="1.6"/>
+<path d="M 762 500 L 762 593" fill="none" stroke="#0b6fb8" stroke-width="2.2" stroke-linejoin="round" marker-end="url(#digital)"/>
+<circle cx="762" cy="608" r="13" fill="#ffffff" stroke="#0b6fb8" stroke-width="2"/>
+<text x="762" y="614" font-size="19" font-weight="bold" text-anchor="middle" fill="#0b6fb8" letter-spacing="0">+</text>
+<path d="M 775 608 L 784 608" fill="none" stroke="#0b6fb8" stroke-width="2.2" stroke-linejoin="round" marker-end="url(#digital)"/>
+<rect x="786" y="582" width="80" height="52" rx="6" fill="#ffffff" stroke="#f4c60d" stroke-width="2"/>
+<text x="826.0" y="605.0" font-size="13.5" font-weight="bold" text-anchor="middle" fill="#1d1d1f" letter-spacing="0">REVERB</text>
+<text x="826.0" y="622.0" font-size="11" font-weight="normal" text-anchor="middle" fill="#444449" letter-spacing="0">SPACE</text>
+<path d="M 800 582 L 800 516" fill="none" stroke="#0b6fb8" stroke-width="2.2" stroke-linejoin="round" marker-end="url(#digital)"/>
+<circle cx="800" cy="500" r="13" fill="#ffffff" stroke="#0b6fb8" stroke-width="2"/>
+<text x="800" y="506" font-size="19" font-weight="bold" text-anchor="middle" fill="#0b6fb8" letter-spacing="0">+</text>
+<path d="M 800 487 L 800 470" fill="none" stroke="#0b6fb8" stroke-width="2.2" stroke-linejoin="round" marker-end="url(#digital)"/>
+<rect x="765" y="442" width="70" height="28" rx="6" fill="#ffffff" stroke="#1d1d1f" stroke-width="2"/>
+<text x="800.0" y="461.0" font-size="13.5" font-weight="bold" text-anchor="middle" fill="#1d1d1f" letter-spacing="0">soft clip</text>
+<path d="M 800 442 L 800 420" fill="none" stroke="#0b6fb8" stroke-width="2.2" stroke-linejoin="round" marker-end="url(#digital)"/>
+<rect x="765" y="388" width="70" height="32" rx="6" fill="#ffffff" stroke="#1d1d1f" stroke-width="2"/>
+<text x="800.0" y="409.0" font-size="13.5" font-weight="bold" text-anchor="middle" fill="#1d1d1f" letter-spacing="0">DAC</text>
+<path d="M 800 388 L 800 285" fill="none" stroke="#1d1d1f" stroke-width="2.2" stroke-linejoin="round" marker-end="url(#analog)"/>
+<text x="400" y="414" font-size="11" font-weight="normal" text-anchor="start" fill="#77777d" letter-spacing="0">drives CLIP LED *</text>
+<rect x="390" y="668" width="270" height="52" rx="6" fill="#ffffff" stroke="#1d1d1f" stroke-width="2"/>
+<text x="525.0" y="691.0" font-size="13.5" font-weight="bold" text-anchor="middle" fill="#1d1d1f" letter-spacing="0">ADS7830 · I2C</text>
+<text x="525.0" y="708.0" font-size="11" font-weight="normal" text-anchor="middle" fill="#444449" letter-spacing="0">6 knobs, pedal, SONG/CHAOS</text>
+<rect x="50" y="668" width="120" height="52" rx="6" fill="#ffffff" stroke="#1d1d1f" stroke-width="2"/>
+<text x="110.0" y="691.0" font-size="13.5" font-weight="bold" text-anchor="middle" fill="#1d1d1f" letter-spacing="0">EXPRESSION</text>
+<text x="110.0" y="708.0" font-size="11" font-weight="normal" text-anchor="middle" fill="#444449" letter-spacing="0">PEDAL</text>
+<path d="M 170 694 L 388 694" fill="none" stroke="#77777d" stroke-width="2.2" stroke-linejoin="round" stroke-dasharray="6 4" marker-end="url(#control)"/>
+<path d="M 525 668 L 525 646" fill="none" stroke="#77777d" stroke-width="2.2" stroke-linejoin="round" stroke-dasharray="6 4" marker-end="url(#control)"/>
+<text x="1000" y="690" font-size="11.5" font-weight="normal" text-anchor="end" fill="#444449" letter-spacing="0">Power: 9 V DC feeds the analog board,</text>
+<text x="1000" y="708" font-size="11.5" font-weight="normal" text-anchor="end" fill="#444449" letter-spacing="0">a 9 V to 5 V converter feeds the ESP32.</text>
+<text x="50" y="766" font-size="22" font-weight="bold" text-anchor="start" fill="#1d1d1f" letter-spacing="0">2  Front panel</text>
+<text x="1000" y="766" font-size="12.5" font-weight="normal" text-anchor="end" fill="#77777d" letter-spacing="0">Knobs read left to right, like the signal path *</text>
+<text x="175" y="806" font-size="12" font-weight="normal" text-anchor="start" fill="#77777d" letter-spacing="0">Rear edge (positions open):</text>
+<circle cx="400" cy="801" r="13" fill="#d9d9dc" stroke="#1d1d1f" stroke-width="2"/>
+<circle cx="400" cy="801" r="5" fill="#1d1d1f" stroke="none" stroke-width="1.6"/>
+<text x="420" y="800" font-size="12.5" font-weight="bold" text-anchor="start" fill="#1d1d1f" letter-spacing="0">IN</text>
+<text x="420" y="814" font-size="10.5" font-weight="normal" text-anchor="start" fill="#77777d" letter-spacing="0">from DI</text>
+<circle cx="525" cy="801" r="13" fill="#d9d9dc" stroke="#1d1d1f" stroke-width="2"/>
+<circle cx="525" cy="801" r="5" fill="#1d1d1f" stroke="none" stroke-width="1.6"/>
+<text x="545" y="800" font-size="12.5" font-weight="bold" text-anchor="start" fill="#1d1d1f" letter-spacing="0">OUT</text>
+<text x="545" y="814" font-size="10.5" font-weight="normal" text-anchor="start" fill="#77777d" letter-spacing="0">to DI</text>
+<circle cx="650" cy="801" r="13" fill="#d9d9dc" stroke="#1d1d1f" stroke-width="2"/>
+<circle cx="650" cy="801" r="5" fill="#1d1d1f" stroke="none" stroke-width="1.6"/>
+<text x="670" y="800" font-size="12.5" font-weight="bold" text-anchor="start" fill="#1d1d1f" letter-spacing="0">PEDAL</text>
+<text x="670" y="814" font-size="10.5" font-weight="normal" text-anchor="start" fill="#77777d" letter-spacing="0">new TRS *</text>
+<circle cx="785" cy="801" r="13" fill="#d9d9dc" stroke="#1d1d1f" stroke-width="2"/>
+<circle cx="785" cy="801" r="5" fill="#1d1d1f" stroke="none" stroke-width="1.6"/>
+<text x="805" y="800" font-size="12.5" font-weight="bold" text-anchor="start" fill="#1d1d1f" letter-spacing="0">9 V</text>
+<text x="805" y="814" font-size="10.5" font-weight="normal" text-anchor="start" fill="#77777d" letter-spacing="0">DC in</text>
+<rect x="175" y="830" width="700" height="440" rx="14" fill="#171717" stroke="none" stroke-width="1.6"/>
+<path d="M 205 876 L 205 868 L 509 868 L 509 876" fill="none" stroke="#1ea7e8" stroke-width="2"/>
+<text x="357.0" y="861" font-size="12.5" font-weight="bold" text-anchor="middle" fill="#1ea7e8" letter-spacing="2">DELAY</text>
+<path d="M 541 876 L 541 868 L 733 868 L 733 876" fill="none" stroke="#24b33a" stroke-width="2"/>
+<text x="637.0" y="861" font-size="12.5" font-weight="bold" text-anchor="middle" fill="#24b33a" letter-spacing="2">TONE</text>
+<path d="M 765 876 L 765 868 L 845 868 L 845 876" fill="none" stroke="#f4c60d" stroke-width="2"/>
+<text x="805.0" y="861" font-size="12.5" font-weight="bold" text-anchor="middle" fill="#f4c60d" letter-spacing="2">REVERB</text>
+<circle cx="245" cy="922" r="34" fill="#2b2b2e" stroke="#55555a" stroke-width="2"/>
+<circle cx="245" cy="922" r="30" fill="none" stroke="#0c0c0d" stroke-width="5" stroke-dasharray="3 3"/>
+<circle cx="245" cy="922" r="22" fill="#1ea7e8" stroke="none" stroke-width="1.6"/>
+<line x1="245" y1="922" x2="245" y2="889" stroke="#1ea7e8" stroke-width="7" stroke-linecap="round" transform="rotate(20 245 922)"/>
+<text x="245" y="982" font-size="16" font-weight="bold" text-anchor="middle" fill="#f4d84a" letter-spacing="1">SEND</text>
+<circle cx="357" cy="922" r="34" fill="#2b2b2e" stroke="#55555a" stroke-width="2"/>
+<circle cx="357" cy="922" r="30" fill="none" stroke="#0c0c0d" stroke-width="5" stroke-dasharray="3 3"/>
+<circle cx="357" cy="922" r="22" fill="#1ea7e8" stroke="none" stroke-width="1.6"/>
+<line x1="357" y1="922" x2="357" y2="889" stroke="#1ea7e8" stroke-width="7" stroke-linecap="round" transform="rotate(-10 357 922)"/>
+<text x="357" y="982" font-size="16" font-weight="bold" text-anchor="middle" fill="#f4d84a" letter-spacing="1">TIME</text>
+<circle cx="469" cy="922" r="34" fill="#2b2b2e" stroke="#55555a" stroke-width="2"/>
+<circle cx="469" cy="922" r="30" fill="none" stroke="#0c0c0d" stroke-width="5" stroke-dasharray="3 3"/>
+<circle cx="469" cy="922" r="22" fill="#1ea7e8" stroke="none" stroke-width="1.6"/>
+<line x1="469" y1="922" x2="469" y2="889" stroke="#1ea7e8" stroke-width="7" stroke-linecap="round" transform="rotate(-40 469 922)"/>
+<text x="469" y="982" font-size="16" font-weight="bold" text-anchor="middle" fill="#f4d84a" letter-spacing="1">FEEDBACK</text>
+<circle cx="581" cy="922" r="34" fill="#2b2b2e" stroke="#55555a" stroke-width="2"/>
+<circle cx="581" cy="922" r="30" fill="none" stroke="#0c0c0d" stroke-width="5" stroke-dasharray="3 3"/>
+<circle cx="581" cy="922" r="22" fill="#24b33a" stroke="none" stroke-width="1.6"/>
+<line x1="581" y1="922" x2="581" y2="889" stroke="#24b33a" stroke-width="7" stroke-linecap="round" transform="rotate(0 581 922)"/>
+<text x="581" y="982" font-size="16" font-weight="bold" text-anchor="middle" fill="#f4d84a" letter-spacing="1">FILTER</text>
+<circle cx="693" cy="922" r="34" fill="#2b2b2e" stroke="#55555a" stroke-width="2"/>
+<circle cx="693" cy="922" r="30" fill="none" stroke="#0c0c0d" stroke-width="5" stroke-dasharray="3 3"/>
+<circle cx="693" cy="922" r="22" fill="#24b33a" stroke="none" stroke-width="1.6"/>
+<line x1="693" y1="922" x2="693" y2="889" stroke="#24b33a" stroke-width="7" stroke-linecap="round" transform="rotate(-135 693 922)"/>
+<text x="693" y="982" font-size="16" font-weight="bold" text-anchor="middle" fill="#f4d84a" letter-spacing="1">FOCUS</text>
+<circle cx="805" cy="922" r="34" fill="#2b2b2e" stroke="#55555a" stroke-width="2"/>
+<circle cx="805" cy="922" r="30" fill="none" stroke="#0c0c0d" stroke-width="5" stroke-dasharray="3 3"/>
+<circle cx="805" cy="922" r="22" fill="#f4c60d" stroke="none" stroke-width="1.6"/>
+<line x1="805" y1="922" x2="805" y2="889" stroke="#f4c60d" stroke-width="7" stroke-linecap="round" transform="rotate(-30 805 922)"/>
+<text x="805" y="982" font-size="16" font-weight="bold" text-anchor="middle" fill="#f4d84a" letter-spacing="1">SPACE</text>
+<text x="245" y="999" font-size="11" font-weight="normal" text-anchor="middle" fill="#f4d84a" letter-spacing="0">+ pedal</text>
+<circle cx="245" cy="1068" r="15" fill="#b9bcc2" stroke="none" stroke-width="1.6"/>
+<circle cx="245" cy="1068" r="10" fill="#e0362f" stroke="none" stroke-width="1.6"/>
+<text x="245" y="1128" font-size="16" font-weight="bold" text-anchor="middle" fill="#f4d84a" letter-spacing="1">CLIP *</text>
+<text x="357" y="1034" font-size="11.5" font-weight="bold" text-anchor="middle" fill="#f4d84a" letter-spacing="0">SONG</text>
+<circle cx="357" cy="1068" r="17" fill="#b9bcc2" stroke="#6d7076" stroke-width="2"/>
+<circle cx="357" cy="1068" r="9" fill="#6d7076" stroke="none" stroke-width="1.6"/>
+<line x1="357" y1="1068" x2="357" y2="1044" stroke="#e6e8ec" stroke-width="9" stroke-linecap="round"/>
+<text x="357" y="1103" font-size="11.5" font-weight="bold" text-anchor="middle" fill="#f4d84a" letter-spacing="0">CHAOS</text>
+<text x="357" y="1128" font-size="16" font-weight="bold" text-anchor="middle" fill="#f4d84a" letter-spacing="1">MODE</text>
+<text x="581" y="1034" font-size="11.5" font-weight="bold" text-anchor="middle" fill="#f4d84a" letter-spacing="0">ON</text>
+<circle cx="581" cy="1068" r="17" fill="#b9bcc2" stroke="#6d7076" stroke-width="2"/>
+<circle cx="581" cy="1068" r="9" fill="#6d7076" stroke="none" stroke-width="1.6"/>
+<line x1="581" y1="1068" x2="581" y2="1044" stroke="#e6e8ec" stroke-width="9" stroke-linecap="round"/>
+<text x="581" y="1103" font-size="11.5" font-weight="bold" text-anchor="middle" fill="#f4d84a" letter-spacing="0">OFF</text>
+<text x="581" y="1128" font-size="16" font-weight="bold" text-anchor="middle" fill="#f4d84a" letter-spacing="1">DRY</text>
+<text x="693" y="1034" font-size="11.5" font-weight="bold" text-anchor="middle" fill="#f4d84a" letter-spacing="0">ON</text>
+<circle cx="693" cy="1068" r="17" fill="#b9bcc2" stroke="#6d7076" stroke-width="2"/>
+<circle cx="693" cy="1068" r="9" fill="#6d7076" stroke="none" stroke-width="1.6"/>
+<line x1="693" y1="1068" x2="693" y2="1044" stroke="#e6e8ec" stroke-width="9" stroke-linecap="round"/>
+<text x="693" y="1103" font-size="11.5" font-weight="bold" text-anchor="middle" fill="#f4d84a" letter-spacing="0">OFF</text>
+<text x="693" y="1128" font-size="16" font-weight="bold" text-anchor="middle" fill="#f4d84a" letter-spacing="1">BOOST</text>
+<circle cx="805" cy="1068" r="14" fill="#5a5a60" stroke="#8c8c92" stroke-width="2"/>
+<text x="805" y="1128" font-size="13" font-weight="normal" text-anchor="middle" fill="#9a9aa0" letter-spacing="0">spare</text>
+<path d="M 541 1134 L 541 1142 L 733 1142 L 733 1134" fill="none" stroke="#e9e2d0" stroke-width="2"/>
+<text x="637.0" y="1159" font-size="12.5" font-weight="bold" text-anchor="middle" fill="#e9e2d0" letter-spacing="2">VOICE · ANALOG</text>
+<text x="211" y="1240" font-family="DejaVu Sans Mono, Liberation Mono, Consolas, monospace" font-size="34" letter-spacing="3" fill="#f4d84a">DubVox</text>
+<text x="855" y="1250" font-size="11.5" font-weight="normal" text-anchor="end" fill="#9a9aa0" letter-spacing="0">switches sit in existing holes *</text>
+<text x="50" y="1307" font-size="22" font-weight="bold" text-anchor="start" fill="#1d1d1f" letter-spacing="0">3  Controls</text>
+<text x="50" y="1338" font-size="12.5" font-weight="bold" text-anchor="start" fill="#1d1d1f" letter-spacing="0">SEND</text>
+<text x="140" y="1338" font-size="12.5" font-weight="normal" text-anchor="start" fill="#1d1d1f" letter-spacing="0">Voice into the delay. Pedal goes up to this.</text>
+<text x="50" y="1357" font-size="12.5" font-weight="bold" text-anchor="start" fill="#1d1d1f" letter-spacing="0">TIME</text>
+<text x="140" y="1357" font-size="12.5" font-weight="normal" text-anchor="start" fill="#1d1d1f" letter-spacing="0">Delay time. Glides like tape when turned.</text>
+<text x="50" y="1376" font-size="12.5" font-weight="bold" text-anchor="start" fill="#1d1d1f" letter-spacing="0">FEEDBACK</text>
+<text x="140" y="1376" font-size="12.5" font-weight="normal" text-anchor="start" fill="#1d1d1f" letter-spacing="0">Number of repeats. Up to 0.95 in SONG.</text>
+<text x="50" y="1395" font-size="12.5" font-weight="bold" text-anchor="start" fill="#1d1d1f" letter-spacing="0">FILTER</text>
+<text x="140" y="1395" font-size="12.5" font-weight="normal" text-anchor="start" fill="#1d1d1f" letter-spacing="0">Filter frequency for repeats and reverb.</text>
+<text x="50" y="1414" font-size="12.5" font-weight="bold" text-anchor="start" fill="#1d1d1f" letter-spacing="0">FOCUS</text>
+<text x="140" y="1414" font-size="12.5" font-weight="normal" text-anchor="start" fill="#1d1d1f" letter-spacing="0">Flat at minimum, then narrow with a light boost.</text>
+<text x="50" y="1433" font-size="12.5" font-weight="bold" text-anchor="start" fill="#1d1d1f" letter-spacing="0">SPACE</text>
+<text x="140" y="1433" font-size="12.5" font-weight="normal" text-anchor="start" fill="#1d1d1f" letter-spacing="0">Reverb level and length together.</text>
+<text x="540" y="1338" font-size="12.5" font-weight="bold" text-anchor="start" fill="#1d1d1f" letter-spacing="0">MODE</text>
+<text x="630" y="1338" font-size="12.5" font-weight="normal" text-anchor="start" fill="#1d1d1f" letter-spacing="0">SONG or CHAOS (self-oscillation allowed).</text>
+<text x="540" y="1357" font-size="12.5" font-weight="bold" text-anchor="start" fill="#1d1d1f" letter-spacing="0">DRY</text>
+<text x="630" y="1357" font-size="12.5" font-weight="normal" text-anchor="start" fill="#1d1d1f" letter-spacing="0">Analog voice on or off. Effects keep running.</text>
+<text x="540" y="1376" font-size="12.5" font-weight="bold" text-anchor="start" fill="#1d1d1f" letter-spacing="0">BOOST</text>
+<text x="630" y="1376" font-size="12.5" font-weight="normal" text-anchor="start" fill="#1d1d1f" letter-spacing="0">Extra input level for voice or melodica.</text>
+<text x="540" y="1395" font-size="12.5" font-weight="bold" text-anchor="start" fill="#1d1d1f" letter-spacing="0">CLIP *</text>
+<text x="630" y="1395" font-size="12.5" font-weight="normal" text-anchor="start" fill="#1d1d1f" letter-spacing="0">Codec input is close to clipping.</text>
+<text x="540" y="1414" font-size="12.5" font-weight="bold" text-anchor="start" fill="#1d1d1f" letter-spacing="0">PEDAL</text>
+<text x="630" y="1414" font-size="12.5" font-weight="normal" text-anchor="start" fill="#1d1d1f" letter-spacing="0">Optional. Without it SEND works as usual.</text>
+<text x="540" y="1433" font-size="12.5" font-weight="bold" text-anchor="start" fill="#1d1d1f" letter-spacing="0">spare</text>
+<text x="630" y="1433" font-size="12.5" font-weight="normal" text-anchor="start" fill="#1d1d1f" letter-spacing="0">Existing button, no function yet.</text>
+<line x1="50" y1="1448" x2="1000" y2="1448" stroke="#1d1d1f" stroke-width="1.5"/>
+<text x="50" y="1468" font-size="12" font-weight="normal" text-anchor="start" fill="#77777d" letter-spacing="0">* proposed, not confirmed yet</text>
+<text x="1000" y="1468" font-size="12" font-weight="bold" text-anchor="end" fill="#1d1d1f" letter-spacing="0">CHAOS is level capped. Turn FEEDBACK down to stop it.</text><metadata><c2pa:manifest>AAAWgmp1bWIAAAAeanVtZGMycGEAEQAQgAAAqgA4m3EDYzJwYQAAABZcanVtYgAAAEdqdW1kYzJtYQARABCAAACqADibcQN1cm46YzJwYToxNmIwMzEyOS00YjBiLTRhYmItYjZiOC0yMDJmZmQ4NTAzMjYAAAADl2p1bWIAAAApanVtZGMyYXMAEQAQgAAAqgA4m3EDYzJwYS5hc3NlcnRpb25zAAAAALxqdW1iAAAARGp1bWRjYm9yABEAEIAAAKoAOJtxE2MycGEuaW5ncmVkaWVudC52MwAAAAAYYzJzaBEGCET9SmzeOs9LQMRXfY8AAABwY2JvcqNpZGM6Zm9ybWF0bWltYWdlL3N2Zyt4bWxqaW5zdGFuY2VJRHgseG1wOmlpZDpkOTU5YzE1Ny0wYTY1LTRmMzUtYmMyZi03OGIxODRlMDhkZmZscmVsYXRpb25zaGlwaHBhcmVudE9mAAAB4mp1bWIAAABBanVtZGNib3IAEQAQgAAAqgA4m3ETYzJwYS5hY3Rpb25zLnYyAAAAABhjMnNovZSvCX+/ovY+7rjGhQ/c1gAAAZljYm9yomdhY3Rpb25zgqJmYWN0aW9ua2MycGEub3BlbmVkanBhcmFtZXRlcnOha2luZ3JlZGllbnRzgaJjdXJseC1zZWxmI2p1bWJmPWMycGEuYXNzZXJ0aW9ucy9jMnBhLmluZ3JlZGllbnQudjNkaGFzaFggXg+pRGqJ5VQILPotdwe7G6F2BS1VHA+Mbn2+FwnmitukZmFjdGlvbngdY29tLmFudGhyb3BpYy5jbGF1ZGUucHJvdmlkZWRqcGFyYW1ldGVyc6F4H2NvbS5hbnRocm9waWMub3JpZ2luLWNvbmZpZGVuY2VndW5rbm93bmtkZXNjcmlwdGlvbnhmQ2xhdWRlIHByb3ZpZGVkIHRoaXMgZmlsZSBhdCB0aGUgcmVxdWVzdCBvZiBhIHVzZXIgYW5kIG1heSBoYXZlIGNyZWF0ZWQgb3IgbW9kaWZpZWQgdGhlIGZpbGUgY29udGVudHMubXNvZnR3YXJlQWdlbnShZG5hbWVmQ2xhdWRlcmFsbEFjdGlvbnNJbmNsdWRlZPUAAADIanVtYgAAAEBqdW1kY2JvcgARABCAAACqADibcRNjMnBhLmhhc2guZGF0YQAAAAAYYzJzaIpKV0jRhaqarxkRUxDCjcIAAACAY2JvcqVjYWxnZnNoYTI1NmNwYWRMAAAAAAAAAAAAAAAAZGhhc2hYIBAxbn3bK2MdFiyB/rYC39QW+18OK/N5t69GoZwHTSMJZG5hbWVuanVtYmYgbWFuaWZlc3RqZXhjbHVzaW9uc4GiZXN0YXJ0GWaJZmxlbmd0aBkeBAAAAj5qdW1iAAAAJ2p1bWRjMmNsABEAEIAAAKoAOJtxA2MycGEuY2xhaW0udjIAAAACD2Nib3KlY2FsZ2ZzaGEyNTZpc2lnbmF0dXJleE1zZWxmI2p1bWJmPS9jMnBhL3VybjpjMnBhOjE2YjAzMTI5LTRiMGItNGFiYi1iNmI4LTIwMmZmZDg1MDMyNi9jMnBhLnNpZ25hdHVyZWppbnN0YW5jZUlEeCx4bXA6aWlkOjFkZTA5ZmYxLWMzNDUtNDhhMC1hNzE0LWZiY2RlMzUxNGRjMHJjcmVhdGVkX2Fzc2VydGlvbnODomN1cmx4LXNlbGYjanVtYmY9YzJwYS5hc3NlcnRpb25zL2MycGEuaW5ncmVkaWVudC52M2RoYXNoWCBeD6lEaonlVAgs+i13B7sboXYFLVUcD4xufb4XCeaK26JjdXJseCpzZWxmI2p1bWJmPWMycGEuYXNzZXJ0aW9ucy9jMnBhLmFjdGlvbnMudjJkaGFzaFggEFSNod9kWliyxuFS0gkaHDJxiUuvvHZB4ENtFxch1v+iY3VybHgpc2VsZiNqdW1iZj1jMnBhLmFzc2VydGlvbnMvYzJwYS5oYXNoLmRhdGFkaGFzaFggVmsKEdouFajtZgUv5nFoRyt9jvu8aRYQlxDOYFmHCwl0Y2xhaW1fZ2VuZXJhdG9yX2luZm+jZG5hbWVvQW50aHJvcGljIEZpbGVzZ3ZlcnNpb25lMS4wLjBrc3BlY1ZlcnNpb25lMi40LjAAABA4anVtYgAAAChqdW1kYzJjcwARABCAAACqADibcQNjMnBhLnNpZ25hdHVyZQAAABAIY2JvctKEWQISogEmGCFZAgowggIGMIIBjaADAgECAhRA5aAK7sI50L64g/oGQgU9Z1UTADAKBggqhkjOPQQDAzBJMRcwFQYDVQQKEw5BbnRocm9waWMsIFBCQzEuMCwGA1UEAxMlQW50aHJvcGljIENvbnRlbnQgQ3JlZGVudGlhbHMgUm9vdCBDQTAeFw0yNjA4MDcxODQzNTZaFw0yODA4MDYxOTQzNTZaMEQxFzAVBgNVBAoTDkFudGhyb3BpYywgUEJDMSkwJwYDVQQDEyBBbnRocm9waWMgQ2xhdWRlIENvbnRlbnQgU2lnbmluZzBZMBMGByqGSM49AgEGCCqGSM49AwEHA0IABJh6CmvLUBgFFNU0vUKlOVtE6djd17L5SuwX0LemFisBM3dkd/3cyjxFA3Qo5S46fX0/ihY0VZ7mfb9KF703t5OjWDBWMA4GA1UdDwEB/wQEAwIHgDAVBgNVHSUEDjAMBgorBgEEAYPoXgIBMAwGA1UdEwEB/wQCMAAwHwYDVR0jBBgwFoAUzlHiBIFOZFsj+OPEz5o+nMHXXMIwCgYIKoZIzj0EAwMDZwAwZAIwMXMdFJ4BetLLVY7ORuE9noqbbAZOZn/aArXyTwFAZfKrPzxF2vPoJNf1+UCdg1XGAjBwX1zd9WGqYkqmL5SFqw1QySjr1zJfpJM9+1rdDwSPLMOPOjKuiXjoU/pUUeG9RwmhY3BhZFkNngAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAPZYQNJFrQB7prPZI67J29EPXZAgV1nv2xF/LGZWZn5Y8T1MC8NJxSNRtcsdw3YuZn9i3BCut4kHqemZXBGBWFGEYv8=</c2pa:manifest></metadata></svg>
