@@ -10,6 +10,10 @@ VocalFxBox is a public project, documented while it is being developed.
 4. **A pull request is opened only when a stage is complete and has tests.**
    For hardware stages the test is a written checklist with measured results,
    based on the "done when" criteria of each stage in the specification.
+5. **Everything in the project is in English:** documentation, code, comments,
+   file names, commit messages, branch names, issues and pull requests.
+   A conversation about the project may be in another language,
+   but whatever is written into the repository or onto GitHub is in English.
 
 A branch pushed to a public repository is public too, including its whole history.
 Removing a file later does not remove it from that history.
