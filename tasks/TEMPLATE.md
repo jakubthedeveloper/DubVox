@@ -1,7 +1,7 @@
 # Txx - <task title>
 
 - **Implementer:** `fx-implementer` | `fx-dsp-implementer`
-- **Reviewers:** `fx-spec-reviewer`, `fx-code-reviewer`[, `fx-dsp-reviewer`]
+- **Reviewers:** `fx-spec-reviewer`, `fx-code-reviewer`[, `fx-dsp-reviewer`], and always `fx-architect`
 - **Level:** 1 panel | 2 effects and routing | 3 technical details
 - **Branch:** `<area>/<topic>`
 - **Base:** `<commit the work starts from>`
@@ -31,6 +31,10 @@
 
 1. <One observable behaviour, checkable by an automated test.>
 2. <...>
+
+## Sound guide
+
+<For a feature a musician can hear: what the guide page must show, as pairs of input and settings, for example "a short burst with FEEDBACK at noon: repeats getting quieter". For other tasks: "none".>
 
 ## Out of scope
 

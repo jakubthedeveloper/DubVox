@@ -12,7 +12,7 @@ Out of scope here: ES8388, ADS7830, I2S and LED drivers, task setup on the two C
 
 - Code is written test first, level by level, as set out in [CODING_STANDARDS.md](CODING_STANDARDS.md).
 - **Outside-in.** Each feature starts with an acceptance test at the panel level (what a musician would notice), then goes down a level at a time until that test passes. The task order in section 6 follows this.
-- Tasks are carried out by agents, each working from a self-contained brief in `tasks/`, and checked by review agents. The workflow is in [tasks/README.md](tasks/README.md).
+- Tasks are carried out by agents, each working from a self-contained brief in `tasks/`, checked by review agents and by the architect, and every audible feature gets a page in the [sound guide](docs/guide/README.md). The workflow is in [tasks/README.md](tasks/README.md).
 - **Public repository:** test fixtures are generated signals. Recordings of voice or melodica are not committed unless their licence and consent are clear (CONTRIBUTING, "Check before sharing").
 
 ## 3. Levels of abstraction
@@ -131,7 +131,7 @@ Done when: the native tests pass locally and in CI, and the `esp32dev` build com
 **T1. Test toolkit.** Section 5, with its own tests in `test/test_support` (a known sine gives the expected Goertzel gain, a known impulse gives the expected arrival time, a known exponential decay gives the expected decay time, a clean sine does not trip the click detector, a sine with a jump or a kink does).
 Done when: every tool has at least one test that would fail if the tool were wrong.
 
-**T2. Listening render.** A native-only tool that runs a generated or local test signal through the box (or through a single effect) with a given panel state, a scripted knob movement, and writes a WAV and an SVG plot. Rendered files are not committed. Used to compare options by ear: delay interpolation, plate candidates, glide behaviour.
+**T2. Listening render.** A native-only tool that runs an input through the box (or through a single effect) as described by a scenario file (input signal, panel settings, knob moves over time, length) and writes a WAV and an SVG with the input on top and the output below on one time axis. Inputs are generated signals (a sung-like vowel, a melodica-like tone, a short pluck, a burst) or a WAV file. Used to compare options by ear (delay interpolation, plate candidates, glide behaviour) and to draw the pictures of the [sound guide](docs/guide/README.md). Listening renders are not committed; guide pictures and their scenarios are.
 
 ### Walking skeleton (all levels, thinnest possible)
 

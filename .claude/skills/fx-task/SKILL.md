@@ -14,8 +14,9 @@ You are the **orchestrator**. You know the whole project; the agents you dispatc
    - **Files:** the shortest list that is enough.
    - **Acceptance criteria:** one numbered, testable behaviour each. Every test the plan lists for this task becomes a criterion.
    - **Implementer:** `fx-dsp-implementer` when the core of the task is a signal-processing algorithm, otherwise `fx-implementer`.
-   - **Reviewers:** always `fx-spec-reviewer` and `fx-code-reviewer`; add `fx-dsp-reviewer` whenever the change processes audio samples.
-3. Check the brief with one question: could someone who has never seen this repository do the task from the brief alone? Fill each gap you find.
+   - **Reviewers:** always `fx-spec-reviewer` and `fx-code-reviewer`; add `fx-dsp-reviewer` whenever the change processes audio samples. `fx-architect` reviews every task.
+   - **Sound guide:** for a feature a musician can hear, the input and settings pairs the guide page must show; otherwise "none".
+3. Check the brief with one question: could someone who has never seen this repository do the task from the brief alone? Fill each gap you find. When the task touches the hardware seams, memory or the CPU budget, have `fx-architect` check the Interfaces and Specification sections first.
 4. Show Jakub the goal, the criteria and the agent choice, and wait for his go-ahead, unless he said in this conversation to run without stopping.
 
 Done when the brief has an approved go-ahead and you are on the task's branch from section 9 of the plan (create it from the base if it does not exist).
@@ -23,15 +24,19 @@ Done when the brief has an approved go-ahead and you are on the task's branch fr
 ## 2. Run the rounds
 
 1. Dispatch the implementer with the brief path and the base commit. Keep its agent id: fix rounds go to the same agent through `SendMessage`, so it keeps its context.
-2. On `BLOCKED`: answer from your knowledge of the project and add the answer to the brief, or ask Jakub when it is a decision about the device. Then send the answer to the implementer.
+2. On `BLOCKED`: send `[ARCHITECTURE]` and `[PLATFORM]` questions to `fx-architect` (one architect per task, reached again through `SendMessage`), take `[SPEC]` questions and the architect's `DECISION FOR JAKUB` to Jakub. Add each answer to the brief's Specification, then send it to the implementer.
 3. On `DONE`: dispatch `fx-test-runner`. Failing tests or build go straight back to the implementer, without review.
-4. With tests green, dispatch the brief's reviewers in parallel, each with the brief path, the base commit and the file list from the implementer's report.
-5. Read every finding before passing it on. Drop a finding that contradicts the brief or the standards and note why in the log. Send the remaining blocking findings to the implementer in one message.
+4. With tests green, dispatch the brief's reviewers and `fx-architect` in parallel, each with the brief path, the base commit and the file list from the implementer's report.
+5. Read every finding before passing it on. Drop a reviewer finding that contradicts the brief or the standards and note why in the log. The architect's findings are never dropped: one that disagrees with the brief goes to Jakub together with its `BRIEF CHANGES`. Send the remaining blocking findings to the implementer in one message.
 6. Decide each `DEVIATIONS` entry yourself, or ask Jakub when it touches how the device behaves.
 7. Append the round to the brief's **Log**: implementer status, test result, each reviewer's verdict and finding ids, what you dropped and why.
 
-Repeat until every reviewer returns `APPROVE`, at most three rounds. After the third round with blocking findings left, stop and put them to Jakub with your recommendation.
+Repeat until every reviewer and the architect return `APPROVE`, at most three rounds. After the third round with blocking findings left, stop and put them to Jakub with your recommendation.
 
-## 3. Close
+## 3. Sound guide
 
-Report to Jakub in a few lines: what now works, the criteria and their tests, minor findings left open, `OUTSIDE SCOPE` notes worth a decision. Ask whether to commit; commit only on his yes, with the brief and its log in the same commit.
+When the brief's **Sound guide** section is not "none", dispatch `fx-guide-writer` with the brief path. Open each picture it lists and check that it shows what its caption says. A `MISMATCHES` entry is a defect: send it back to the implementer as a finding, or to the guide writer when the scenario is wrong.
+
+## 4. Close
+
+Report to Jakub in a few lines: what now works, the criteria and their tests, the link to the guide page, minor findings left open, `OUTSIDE SCOPE` notes worth a decision. Ask whether to commit; commit only on his yes, with the brief, its log and the guide page in the same commit.

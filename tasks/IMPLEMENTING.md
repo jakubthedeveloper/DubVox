@@ -6,7 +6,7 @@ For the implementer agents. You get the path to one brief in `tasks/`. The brief
 
 Read the brief, [CODING_STANDARDS.md](../CODING_STANDARDS.md) and the files listed under **Read** in the brief, plus the code and tests you change. Leave the rest of the repository unread, including the specification, the plan and other briefs: the brief already holds what applies to you, and the rest would pull you outside your scope.
 
-When the brief is not enough to meet a criterion, stop and report `BLOCKED` with the question. A guess built into code costs more than a question.
+When the brief is not enough to meet a criterion, stop and report `BLOCKED` with the question. A guess built into code costs more than a question. Questions about the architecture or the hardware platform (ESP32, codec, converter) are answered by the project's architect, who cites the datasheets; ask them as precisely as you can.
 
 ## Work
 
@@ -32,7 +32,7 @@ CRITERIA:
 FILES: <every file created or changed>
 TESTS: <command> - <passed/failed counts>
 BUILD: <command> - <ok/failed/not available yet>
-QUESTIONS: <for BLOCKED: the question and what it blocks; otherwise "none">
+QUESTIONS: <for BLOCKED: each question tagged [ARCHITECTURE], [PLATFORM] or [SPEC], and what it blocks; otherwise "none">
 DEVIATIONS: <anything done differently from the brief, and why; otherwise "none">
 ```
 

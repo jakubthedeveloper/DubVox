@@ -19,12 +19,15 @@ The firmware is built task by task from [FX_CORE_PLAN.md](../FX_CORE_PLAN.md). E
 | `fx-spec-reviewer` | Sonnet | Checks the change against the brief: every criterion met and tested, nothing outside scope |
 | `fx-code-reviewer` | Sonnet | Checks the change against CODING_STANDARDS.md: levels, real-time rules, readability |
 | `fx-dsp-reviewer` | Opus | Checks the signal processing: numerical correctness, stability, clicks, denormals, CPU cost on the ESP32 |
+| `fx-architect` | Opus | Knows the whole project and the platform datasheets ([docs/platform/](../docs/platform/README.md)). Answers questions from the other agents, and reviews every task for fit with the architecture and the platform, independently of the reviewers |
+| `fx-guide-writer` | Sonnet | After a feature is approved, writes its page in the [sound guide](../docs/guide/README.md): what the musician hears, with pictures of the input and the output |
 
 ## Flow
 
 1. The orchestrator writes the brief and shows it to Jakub.
-2. The implementer named in the brief does the work and reports.
+2. The implementer named in the brief does the work and reports. Its questions about the architecture or the platform go to `fx-architect`, through the orchestrator.
 3. `fx-test-runner` confirms the tests and the build.
-4. The reviewers named in the brief review in parallel.
+4. The reviewers named in the brief and `fx-architect` review in parallel. The architect's verdict is its own: the orchestrator never sets it aside without Jakub.
 5. Blocking findings go back to the same implementer, then steps 3 and 4 repeat, at most three rounds.
-6. The orchestrator records the rounds in the brief's log and reports to Jakub. Commits happen only on his word.
+6. For a feature a musician can hear, `fx-guide-writer` writes its sound guide page.
+7. The orchestrator records the rounds in the brief's log and reports to Jakub with a link to the guide page. Commits happen only on his word.

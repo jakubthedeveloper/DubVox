@@ -6,3 +6,8 @@
 .env
 *.local
 secrets.h
+
+# Third-party datasheets, local only (tools/platform-docs.sh)
+docs/platform/sources/
+docs/platform/text/
+docs/platform/pages/
