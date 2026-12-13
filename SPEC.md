@@ -1,6 +1,6 @@
 # ESP32 Vocal FX - specyfikacja
 
-Wersja robocza 0.3, 2026-12-13. Punkty oznaczone **(propozycja)** nie są jeszcze zatwierdzone przez Jakuba. Liczby to punkt startu do strojenia uchem.
+Wersja robocza 0.4, 2026-12-13. Punkty oznaczone **(propozycja)** nie są jeszcze zatwierdzone przez Jakuba. Liczby to punkt startu do strojenia uchem.
 
 ## 1. Cel
 
@@ -27,7 +27,7 @@ Panel jest narzędziem kreatywnym, jak w Sirenotronie: można eksperymentować b
 ## 4. Tor sygnału
 
 ```
-Analog:   SM58 -> reversed DI -> GAIN/BOOST -+-> DRY switch ----------> SUM -> DI -> mixer
+Analog:   SM58 -> reversed DI -> GAIN/BOOST -+-> DRY switch ----------> SUM -> VOLUME -> DI -> mixer
                                              |                           ^
                                              +-> codec ADC   codec DAC --+
 
@@ -53,6 +53,8 @@ send = PEDAL_MIN + pedal * (SEND - PEDAL_MIN)        (pedal = 1.0 when unplugged
 - Przełącznik BOOST. Siła boostu ustawiana raz trymerem w środku, zakres około 0 do +12 dB. Boost jest przed rozdziałem, więc działa na dry i na efekty.
 - Przełącznik DRY wycisza tylko dry na sumatorze. Efekty nadal dostają głos.
 - Sumator dry i wet. Dry nigdy nie przechodzi przez kodek.
+- Główna głośność (VOLUME) stoi za sumatorem i reguluje dry i wet razem. Obecny potencjometr VOL zostaje w swoim miejscu na panelu.
+- Za VOLUME bufor, żeby DI nie obciążało potencjometru **(propozycja)**.
 - Przełączanie i włączanie zasilania bez stuków.
 - **Zabezpieczenie wejścia kodeka jest obowiązkowe.** Stopień zasilany z 9 V może przesterować wejście kodeka pracującego na 3,3 V. Stare diody Schottky do masy zniekształciłyby sygnał liniowy, więc nie można ich użyć w obecnej formie.
 - Zasilanie z 9 V z własną filtracją i napięciem odniesienia w połowie zasilania. Z dala od przetwornicy i ESP32.
@@ -99,6 +101,7 @@ Ogólnie: mono, 44,1 kHz, na wyjściu tylko wet, analogowy bypass w kodeku wył�
 | SPACE | gałka | tak | poziom i długość reverbu |
 | FILTER | gałka | tak | częstotliwość filtra |
 | FOCUS | gałka | tak | zwężenie i lekkie podbicie |
+| VOLUME | gałka | nie (analog) | głośność wyjścia, dry i wet razem |
 | DRY | przełącznik | nie (analog) | dry wł./wył. |
 | BOOST | przełącznik | nie (analog) | boost wł./wył. |
 | SONG/CHAOS | przełącznik | tak | tryb delaya |
@@ -110,8 +113,9 @@ Ogólnie: mono, 44,1 kHz, na wyjściu tylko wet, analogowy bypass w kodeku wył�
 
 ## 8. Elektronika sterowania
 
-- Wystarczy obecny ADS7830: 6 gałek, pedał i SONG/CHAOS to 8 kanałów.
-- Gałki w górnym rzędzie, przełączniki w otworach dolnego rzędu **(propozycja)**.
+- Wystarczy obecny ADS7830: 6 gałek (SEND, TIME, FEEDBACK, FILTER, FOCUS, SPACE), pedał i SONG/CHAOS to 8 kanałów. VOLUME nie idzie na ADS7830.
+- Górny rząd panelu: SEND, TIME, FEEDBACK, FILTER, FOCUS, VOLUME.
+- Dolny rząd: dioda, SPACE (na gotowym potencjometrze), SONG/CHAOS (w dziś pustym miejscu), DRY, BOOST, czerwony przycisk.
 - ADS7830 ma 8 bitów: wygładzanie i histereza nie mogą dawać słyszalnych schodków ani falowania, zwłaszcza na TIME.
 
 ## 9. Firmware
@@ -124,7 +128,7 @@ Ogólnie: mono, 44,1 kHz, na wyjściu tylko wet, analogowy bypass w kodeku wył�
 | Etap | Zakres | Gotowe, gdy |
 |---|---|---|
 | 0 | Otworzyć pudełko: zmierzyć 9 V i 5 V, usunąć układ pada | Fakty wpisane do tej specyfikacji |
-| 1 | Płytka analogowa na płytce stykowej: gain, boost, przełącznik DRY, sumator, zabezpieczenie | SM58 brzmi czysto i dość głośno przy głośności z próby, bez brumu i pisków przy włączonym ESP32 |
+| 1 | Płytka analogowa na płytce stykowej: gain, boost, przełącznik DRY, sumator, VOLUME, zabezpieczenie | SM58 brzmi czysto i dość głośno przy głośności z próby, bez brumu i pisków przy włączonym ESP32 |
 | 2 | Przelot przez kodek w torze wet oraz test obciążenia procesora wstępnym delayem, filtrem i plate | Szum i poziom zaakceptowane, zapas procesora potwierdzony |
 | 3 | Delay: send, pedał, TIME jak w taśmie, limit SONG, klipper | TIME działa płynnie, pedał działa z wtyczką i bez |
 | 4 | Filtr i reverb | Długie pady z ruchem filtra, bez niekontrolowanego dzwonienia |
