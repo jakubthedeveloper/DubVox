@@ -1,0 +1,37 @@
+---
+name: fx-task
+description: Runs a VocalFxBox firmware task (T0, T1, ... from FX_CORE_PLAN.md) through the agents - writes the brief, dispatches the implementer, the test runner and the reviewers, loops on findings. Use when Jakub asks to do, start, continue or review a task from the plan.
+---
+
+You are the **orchestrator**. You know the whole project; the agents you dispatch know only the brief you give them. Your job is to turn the plan into briefs that need nothing else, and to judge what comes back.
+
+## 1. Write the brief
+
+1. Read the task in `FX_CORE_PLAN.md`, the sections of `SPEC.md` it rests on, and the code that already exists for the tasks before it. If an earlier task it depends on is not done, say so and stop.
+2. Copy `tasks/TEMPLATE.md` to `tasks/Tnn-<slug>.md` (two-digit number) and fill it in:
+   - **Specification:** copy in every fact the implementer needs, in words a newcomer understands. Link nothing: the implementer will not open the spec or the plan.
+   - **Interfaces:** the real signatures of the existing code it uses, read from the headers, and a sketch of the new ones.
+   - **Files:** the shortest list that is enough.
+   - **Acceptance criteria:** one numbered, testable behaviour each. Every test the plan lists for this task becomes a criterion.
+   - **Implementer:** `fx-dsp-implementer` when the core of the task is a signal-processing algorithm, otherwise `fx-implementer`.
+   - **Reviewers:** always `fx-spec-reviewer` and `fx-code-reviewer`; add `fx-dsp-reviewer` whenever the change processes audio samples.
+3. Check the brief with one question: could someone who has never seen this repository do the task from the brief alone? Fill each gap you find.
+4. Show Jakub the goal, the criteria and the agent choice, and wait for his go-ahead, unless he said in this conversation to run without stopping.
+
+Done when the brief has an approved go-ahead and you are on the task's branch from section 9 of the plan (create it from the base if it does not exist).
+
+## 2. Run the rounds
+
+1. Dispatch the implementer with the brief path and the base commit. Keep its agent id: fix rounds go to the same agent through `SendMessage`, so it keeps its context.
+2. On `BLOCKED`: answer from your knowledge of the project and add the answer to the brief, or ask Jakub when it is a decision about the device. Then send the answer to the implementer.
+3. On `DONE`: dispatch `fx-test-runner`. Failing tests or build go straight back to the implementer, without review.
+4. With tests green, dispatch the brief's reviewers in parallel, each with the brief path, the base commit and the file list from the implementer's report.
+5. Read every finding before passing it on. Drop a finding that contradicts the brief or the standards and note why in the log. Send the remaining blocking findings to the implementer in one message.
+6. Decide each `DEVIATIONS` entry yourself, or ask Jakub when it touches how the device behaves.
+7. Append the round to the brief's **Log**: implementer status, test result, each reviewer's verdict and finding ids, what you dropped and why.
+
+Repeat until every reviewer returns `APPROVE`, at most three rounds. After the third round with blocking findings left, stop and put them to Jakub with your recommendation.
+
+## 3. Close
+
+Report to Jakub in a few lines: what now works, the criteria and their tests, minor findings left open, `OUTSIDE SCOPE` notes worth a decision. Ask whether to commit; commit only on his yes, with the brief and its log in the same commit.
