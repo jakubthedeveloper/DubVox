@@ -18,6 +18,9 @@ constexpr uint32_t RETRY_PERIOD_MS = 1000;
 constexpr uint8_t CHANNEL_COUNT = 8;
 constexpr int SAMPLES_PER_READ = 8;
 constexpr int FULL_SCALE = 255;
+// SPEC.md section 8.
+constexpr const char* NAMES[CHANNEL_COUNT] = {"SEND",  "TIME",  "FEEDBACK", "FILTER",
+                                              "FOCUS", "SPACE", "-",        "-"};
 // A smaller change is taken as noise.
 constexpr int MOVE_THRESHOLD = 4;
 // Bit n set skips CHn. A channel with no knob on it floats and reports movement on its own.
@@ -77,8 +80,8 @@ bool hasMoved(const Channel& channel, int value) {
 }
 
 void printChannel(uint8_t index, const Channel& channel) {
-    Serial.printf("CH%u  %3d%%  (raw %3d, seen %3d..%3d)\n", index, percent(channel.reported),
-                  channel.reported, channel.lowest, channel.highest);
+    Serial.printf("CH%u %-8s %3d%%  (raw %3d, seen %3d..%3d)\n", index, NAMES[index],
+                  percent(channel.reported), channel.reported, channel.lowest, channel.highest);
 }
 
 bool scan() {
