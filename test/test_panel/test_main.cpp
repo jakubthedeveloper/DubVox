@@ -9,6 +9,7 @@ void runPanelVoicingTests();
 void runFirstRepeatTests();
 void runWholeWetPathTests();
 void runSilentTailsTests();
+void runDelayPanelTests();
 
 void setUp() {}
 void tearDown() {}
@@ -27,5 +28,6 @@ int main() {
     runFirstRepeatTests();
     runWholeWetPathTests();
     runSilentTailsTests();
+    runDelayPanelTests();
     return UNITY_END();
 }

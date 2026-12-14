@@ -33,6 +33,50 @@ inline constexpr float TIME_AT_KNOB_MAX_MS = 1500.0f;
 static_assert(TIME_AT_KNOB_MAX_MS >= 10.0f && TIME_AT_KNOB_MAX_MS <= 3000.0f,
               "TIME_AT_KNOB_MAX_MS must be between 10 and 3000");
 static_assert(TIME_AT_KNOB_MIN_MS != TIME_AT_KNOB_MAX_MS, "the TIME knob must change the delay time");
+
+// The send gain with the pedal fully down; the pedal moves the send from here (down) to SEND (up). With SEND below
+// this the pedal works in reverse.
+inline constexpr float PEDAL_MIN = 0.0f;
+static_assert(PEDAL_MIN >= 0.0f && PEDAL_MIN <= 1.0f, "PEDAL_MIN must be between 0 and 1");
+
+// The most feedback in SONG, as loop gain: below 1, so the repeats always die out.
+inline constexpr float SONG_FEEDBACK_MAX = 0.95f;
+static_assert(SONG_FEEDBACK_MAX >= 0.5f && SONG_FEEDBACK_MAX <= 0.99f,
+              "SONG_FEEDBACK_MAX must be between 0.5 and 0.99");
+// The most feedback in CHAOS, as loop gain: above 1, so the delay can self-oscillate.
+inline constexpr float CHAOS_FEEDBACK_MAX = 1.1f;
+static_assert(CHAOS_FEEDBACK_MAX > 1.0f && CHAOS_FEEDBACK_MAX <= 1.5f,
+              "CHAOS_FEEDBACK_MAX must be above 1 and at most 1.5");
+// The part of the FEEDBACK knob, from the bottom, where SONG and CHAOS give the same feedback.
+inline constexpr float FEEDBACK_SHARED_KNOB_RANGE = 0.8f;
+static_assert(FEEDBACK_SHARED_KNOB_RANGE >= 0.5f && FEEDBACK_SHARED_KNOB_RANGE <= 0.95f,
+              "FEEDBACK_SHARED_KNOB_RANGE must be between 0.5 and 0.95");
+
+// The corner of the high-pass that cuts the low end of the voice going into the delay.
+inline constexpr float SEND_HIGHPASS_HZ = 80.0f;
+static_assert(SEND_HIGHPASS_HZ >= 20.0f && SEND_HIGHPASS_HZ <= 300.0f, "SEND_HIGHPASS_HZ must be between 20 and 300");
+
+// How long the tape speed takes to follow a TIME change (the glide), and the smoothing times of SEND and FEEDBACK. Each
+// is the time to reach the target within 1 % (a one-pole with tau = T / 4.6).
+inline constexpr float TIME_GLIDE_MS = 300.0f;
+static_assert(TIME_GLIDE_MS >= 20.0f && TIME_GLIDE_MS <= 2000.0f, "TIME_GLIDE_MS must be between 20 and 2000");
+// 50 ms (tau about 10.9 ms) and not shorter: the test click detector is calibrated for gain changes with a time
+// constant of 10 ms or more, and a correct one-pole send smoothing of 10 ms (tau 2.2 ms) would read as a click there.
+inline constexpr float SEND_SMOOTHING_MS = 50.0f;
+// The lower bound of 50 ms for both smoothing times follows from the same click detector calibration.
+static_assert(SEND_SMOOTHING_MS >= 50.0f && SEND_SMOOTHING_MS <= 100.0f,
+              "SEND_SMOOTHING_MS must be between 50 and 100");
+inline constexpr float FEEDBACK_SMOOTHING_MS = 50.0f;
+static_assert(FEEDBACK_SMOOTHING_MS >= 50.0f && FEEDBACK_SMOOTHING_MS <= 500.0f,
+              "FEEDBACK_SMOOTHING_MS must be between 50 and 500");
+
+// The low-pass and the high-pass inside the feedback loop; they only cut.
+inline constexpr float DELAY_LOOP_LOWPASS_HZ = 6000.0f;
+static_assert(DELAY_LOOP_LOWPASS_HZ >= 1000.0f && DELAY_LOOP_LOWPASS_HZ <= 18000.0f,
+              "DELAY_LOOP_LOWPASS_HZ must be between 1000 and 18000");
+inline constexpr float DELAY_LOOP_HIGHPASS_HZ = 100.0f;
+static_assert(DELAY_LOOP_HIGHPASS_HZ >= 20.0f && DELAY_LOOP_HIGHPASS_HZ <= 500.0f,
+              "DELAY_LOOP_HIGHPASS_HZ must be between 20 and 500");
 }  // namespace fx::delay
 
 namespace fx::filter {

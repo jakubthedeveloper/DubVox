@@ -22,5 +22,8 @@ jobs:
             pio-6.1.19-
       - run: pip install platformio==6.1.19
       - run: pio test -e native
+      # Informational: shows which tests marked FX_PENDING_UNTIL still fail, and any that pass and lost their mark.
+      - run: pio test -e pending -f test_panel
+        continue-on-error: true
       - run: pio run -e render
       - run: tools/bench.sh --runs 1

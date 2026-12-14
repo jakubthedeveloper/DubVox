@@ -41,3 +41,7 @@ A task already under way (T7) finishes as its brief says, with the old names; th
 5. Blocking findings go back to the same implementer, then steps 3 and 4 repeat, at most three rounds.
 6. For a feature a musician can hear, `fx-guide-writer` writes its sound guide page.
 7. The orchestrator records the rounds in the brief's log and reports to Jakub with a link to the guide page. Commits happen only on his word.
+
+## Pending tests
+
+A test written before the behaviour it checks exists starts with `FX_PENDING_UNTIL("T9");` (from `pending.h` in `fx_test_support`), naming the task that makes it pass. In `pio test -e native` that line skips the test with the message "pending until T9", so the gate stays green and the run lists the pending tests. In `pio test -e pending` the line does nothing and the test runs, failing until the task is done; a pending test that passes there has lost its reason to be marked, so the task that makes it pass removes the mark. Rule: a stage's pull request is opened only when no `FX_PENDING_UNTIL` mark is left for its tasks. The mark goes at the top of the test body, not in a helper. CI runs the informational step with `-f test_panel`: its filter has to cover every suite that holds marks, so add a suite there when it gets its first mark.
