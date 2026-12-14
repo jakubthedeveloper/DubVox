@@ -1,0 +1,121 @@
+#include <unity.h>
+
+#include <cmath>
+#include <cstddef>
+#include <cstdint>
+#include <cstdio>
+
+#include "audio_signal.h"
+#include "fx_config.h"
+#include "generators.h"
+#include "panel/panel_state.h"
+#include "render_target.h"
+#include "targets.h"
+
+using fx::delay::TIME_AT_KNOB_MAX_MS;
+using fx::delay::TIME_AT_KNOB_MIN_MS;
+using fx::panel::PanelState;
+using fx::test::Signal;
+
+namespace {
+constexpr float FULL_SCALE = 1.0f;
+constexpr size_t IMPULSE_FRAME = 1000;
+// Render after the repeat, so a second or a late repeat would show up.
+constexpr float AFTER_REPEAT_SECONDS = 0.5f;
+constexpr float FULL_SEND = 1.0f;
+constexpr float HALF_SEND = 0.5f;
+constexpr float QUARTER_TIME = 0.25f;
+constexpr float NOISE_SECONDS = 1.0f;
+constexpr uint32_t NOISE_SEED = 17;
+
+// The straight-line TIME mapping, computed independently of the core, in double.
+double delayMsAt(float time) {
+    const double atMin = static_cast<double>(TIME_AT_KNOB_MIN_MS);
+    const double atMax = static_cast<double>(TIME_AT_KNOB_MAX_MS);
+    return atMin + static_cast<double>(time) * (atMax - atMin);
+}
+
+size_t delayFramesAt(float time) {
+    return static_cast<size_t>(std::lround(delayMsAt(time) * fx::test::SAMPLE_RATE_HZ_DOUBLE / 1000.0));
+}
+
+PanelState panelWith(float send, float time) {
+    PanelState panel;
+    panel.send = send;
+    panel.time = time;
+    panel.feedback = 0.0f;
+    panel.space = 0.0f;
+    return panel;
+}
+
+Signal throughNewBox(const Signal& input, const PanelState& panel) {
+    fx::test::BoxTarget box;
+    return fx::test::processInBlocks(box, input, panel);
+}
+
+// Exact equality, sample for sample; NaN never equals anything.
+void assertSameSamples(const Signal& expected, const Signal& actual) {
+    TEST_ASSERT_EQUAL_size_t(expected.size(), actual.size());
+    for (size_t n = 0; n < expected.size(); ++n) {
+        if (actual[n] == expected[n]) continue;
+        char message[64];
+        std::snprintf(message, sizeof message, "first difference at frame %zu", n);
+        TEST_ASSERT_EQUAL_FLOAT_MESSAGE(expected[n], actual[n], message);
+        TEST_FAIL_MESSAGE(message);
+    }
+}
+
+void assertOneRepeatOfAnImpulse(float send, float time) {
+    const size_t repeatFrame = IMPULSE_FRAME + delayFramesAt(time);
+    const size_t frames = repeatFrame + fx::test::framesFor(AFTER_REPEAT_SECONDS);
+    const Signal voice = fx::test::impulse(frames, IMPULSE_FRAME, FULL_SCALE);
+
+    assertSameSamples(fx::test::impulse(frames, repeatFrame, send * FULL_SCALE),
+                      throughNewBox(voice, panelWith(send, time)));
+}
+
+Signal fullScaleNoise() {
+    return fx::test::whiteNoise(fx::test::framesFor(NOISE_SECONDS), FULL_SCALE, NOISE_SEED);
+}
+
+void testWithTimeAtZeroTheVoiceComesBackOnceAfterTheShortestTime() {
+    assertOneRepeatOfAnImpulse(FULL_SEND, 0.0f);
+}
+
+void testWithTimeAtOneTheVoiceComesBackOnceAfterTheLongestTime() {
+    assertOneRepeatOfAnImpulse(FULL_SEND, 1.0f);
+}
+
+void testWithTimeAtAQuarterTheVoiceComesBackOnTheStraightLineBetweenTheEnds() {
+    assertOneRepeatOfAnImpulse(FULL_SEND, QUARTER_TIME);
+}
+
+void testTheRepeatFollowsSend() {
+    assertOneRepeatOfAnImpulse(HALF_SEND, 0.0f);
+}
+
+void testNothingOfTheVoiceComesOutBeforeTheRepeat() {
+    const Signal wet = throughNewBox(fullScaleNoise(), panelWith(FULL_SEND, 0.0f));
+    const size_t delayFrames = delayFramesAt(0.0f);
+
+    for (size_t n = 0; n < delayFrames; ++n) TEST_ASSERT_TRUE_MESSAGE(wet[n] == 0.0f, "direct sound before the repeat");
+}
+
+void testTheRepeatIsTheVoiceDelayedSampleForSample() {
+    const Signal voice = fullScaleNoise();
+    const size_t delayFrames = delayFramesAt(0.0f);
+    Signal delayed(voice.size(), 0.0f);
+    for (size_t n = delayFrames; n < voice.size(); ++n) delayed[n] = voice[n - delayFrames];
+
+    assertSameSamples(delayed, throughNewBox(voice, panelWith(FULL_SEND, 0.0f)));
+}
+}  // namespace
+
+void runFirstRepeatTests() {
+    RUN_TEST(testWithTimeAtZeroTheVoiceComesBackOnceAfterTheShortestTime);
+    RUN_TEST(testWithTimeAtOneTheVoiceComesBackOnceAfterTheLongestTime);
+    RUN_TEST(testWithTimeAtAQuarterTheVoiceComesBackOnTheStraightLineBetweenTheEnds);
+    RUN_TEST(testTheRepeatFollowsSend);
+    RUN_TEST(testNothingOfTheVoiceComesOutBeforeTheRepeat);
+    RUN_TEST(testTheRepeatIsTheVoiceDelayedSampleForSample);
+}

@@ -4,6 +4,9 @@
 
 void runSilentBoxTests();
 void runAllocationTests();
+void runBoxMemoryTests();
+void runPanelVoicingTests();
+void runFirstRepeatTests();
 
 void setUp() {}
 void tearDown() {}
@@ -17,5 +20,8 @@ int main() {
     RUN_TEST(testPanelSuiteSeesCoreConfig);
     runSilentBoxTests();
     runAllocationTests();
+    runBoxMemoryTests();
+    runPanelVoicingTests();
+    runFirstRepeatTests();
     return UNITY_END();
 }

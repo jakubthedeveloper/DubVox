@@ -1,9 +1,14 @@
 #include "panel/vocal_fx_box.h"
 
+#include "panel/panel_voicing.h"
+
 namespace fx::panel {
 VocalFxBox::VocalFxBox(fx::effects::FxMemory memory) : chain_(memory) {}
 
 void VocalFxBox::setPanel(const PanelState& panel) { panel_ = panel; }
 
-void VocalFxBox::process(const float* voice, float* wet, size_t frames) { chain_.process(voice, wet, frames); }
+void VocalFxBox::process(const float* voice, float* wet, size_t frames) {
+    chain_.apply(parametersFor(panel_));
+    chain_.process(voice, wet, frames);
+}
 }  // namespace fx::panel

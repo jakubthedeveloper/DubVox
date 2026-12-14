@@ -8,6 +8,7 @@
 #include <vector>
 
 #include "analyzers.h"
+#include "box_memory.h"
 #include "fx_config.h"
 #include "generators.h"
 #include "panel/panel_state.h"
@@ -144,7 +145,8 @@ void testNoCornerOfThePanelGivesNanOrInfForASineBurst() {
 }
 
 void assertProcessWritesExactly(size_t frames) {
-    fx::panel::VocalFxBox box{fx::effects::FxMemory{}};
+    fx::test::BoxMemory memory;
+    fx::panel::VocalFxBox box{memory.memory()};
     std::array<float, BLOCK_FRAMES> voice{};
     std::array<float, BLOCK_FRAMES + 1> wet;
     wet.fill(GUARD_VALUE);

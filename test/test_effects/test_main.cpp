@@ -2,6 +2,10 @@
 
 #include "fx_config.h"
 
+void runFxMemoryTests();
+void runTapeDelayTests();
+void runWetChainTests();
+
 void setUp() {}
 void tearDown() {}
 
@@ -12,5 +16,8 @@ void testEffectsSuiteSeesCoreConfig() {
 int main() {
     UNITY_BEGIN();
     RUN_TEST(testEffectsSuiteSeesCoreConfig);
+    runFxMemoryTests();
+    runTapeDelayTests();
+    runWetChainTests();
     return UNITY_END();
 }

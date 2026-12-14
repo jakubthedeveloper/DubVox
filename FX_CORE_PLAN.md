@@ -149,6 +149,7 @@ Done when: every tool has at least one test that would fail if the tool were wro
 - the pedal: unplugged equals SEND; pedal at 0 gives `PEDAL_MIN`; the formula from spec section 4 holds in between;
 - TIME covers the range from the configuration (50 ms to 1.5 s to start with);
 - turning TIME while repeats are playing makes no click and shifts their pitch;
+- moving SEND or the pedal while the voice plays makes no click;
 - in SONG, at maximum FEEDBACK and any TIME, the repeats die out;
 - in CHAOS, feedback can go above the SONG limit and the delay can self-oscillate, but the output never goes over the ceiling;
 - in CHAOS, turning FEEDBACK down stops the oscillation within a set time (measured with SPACE at 0);
@@ -158,6 +159,7 @@ Done when: every tool has at least one test that would fail if the tool were wro
 **T8. Panel voicing for the delay.** Level 1 unit tests:
 - send and pedal formula;
 - TIME curve: exponential between `TIME_AT_KNOB_MIN_MS` and `TIME_AT_KNOB_MAX_MS`, monotonic, exact at both ends. Swapping the two constants reverses the knob, so the planned SPEED knob (long times at minimum, short at maximum) is a configuration change, and the tests are written for both directions;
+- I/O latency, once measured in stage 2 (if T8 comes before the measurement, in the first delay task after it): `IO_LATENCY_MS` is subtracted from TIME in `PanelVoicing`, the `box` render target delays its output by the same latency so renders show what the musician hears, and a `static_assert` keeps `min(TIME_AT_KNOB_MIN_MS, TIME_AT_KNOB_MAX_MS)` above `IO_LATENCY_MS`;
 - FEEDBACK: below `FEEDBACK_SHARED_KNOB_RANGE` (0.8 of the knob to start with) both modes give the same feedback, so flipping the switch there changes nothing; above it the knob rises to `SONG_FEEDBACK_MAX` (0.95) in SONG and to `CHAOS_FEEDBACK_MAX` (about 1.1) in CHAOS; the curve is continuous and monotonic in both modes, with no dead zone at the top.
 
 **T9. Tape delay behaviour.** Level 2 tests on `TapeDelay`:
@@ -166,6 +168,7 @@ Done when: every tool has at least one test that would fail if the tool were wro
 - loop gain is never above the feedback setting at any frequency (the loop low-pass at `DELAY_LOOP_LOWPASS_HZ` and high-pass at `DELAY_LOOP_HIGHPASS_HZ` only cut);
 - the in-loop soft clip bounds the level even with feedback above 1;
 - a feedback change (knob or mode switch) is smoothed, never a step;
+- a send change (knob or pedal) is smoothed, never a step;
 - the send high-pass removes low end below `SEND_HIGHPASS_HZ`;
 - the repeat level comes from the configuration.
 

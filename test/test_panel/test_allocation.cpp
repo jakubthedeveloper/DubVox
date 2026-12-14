@@ -7,6 +7,7 @@
 #include <cstdlib>
 #include <new>
 
+#include "box_memory.h"
 #include "fx_config.h"
 #include "generators.h"
 #include "panel/vocal_fx_box.h"
@@ -43,7 +44,8 @@ void testTheAllocationCounterSeesAnAllocation() {
 
 void testSetPanelAndProcessAllocateNoMemory() {
     constexpr size_t frames = fx::audio::BLOCK_FRAMES;
-    fx::panel::VocalFxBox box{fx::effects::FxMemory{}};
+    fx::test::BoxMemory memory;
+    fx::panel::VocalFxBox box{memory.memory()};
     const fx::test::Signal noise = fx::test::whiteNoise(frames, NOISE_LEVEL, NOISE_SEED);
     std::array<float, frames> voice;
     std::copy(noise.begin(), noise.end(), voice.begin());

@@ -2,6 +2,9 @@
 
 #include "fx_config.h"
 
+void runDelayLineTests();
+void runFramesTests();
+
 void setUp() {}
 void tearDown() {}
 
@@ -12,5 +15,7 @@ void testDspSuiteSeesCoreConfig() {
 int main() {
     UNITY_BEGIN();
     RUN_TEST(testDspSuiteSeesCoreConfig);
+    runDelayLineTests();
+    runFramesTests();
     return UNITY_END();
 }

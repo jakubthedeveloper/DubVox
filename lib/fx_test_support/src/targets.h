@@ -2,7 +2,7 @@
 #include <memory>
 #include <string>
 
-#include "effects/fx_memory.h"
+#include "box_memory.h"
 #include "panel/vocal_fx_box.h"
 #include "render_target.h"
 #include "target_names.h"
@@ -24,7 +24,7 @@ class BoxTarget : public RenderTarget {
 
  private:
     // The buffers behind the memory belong here, declared before the box so they outlive it.
-    fx::effects::FxMemory memory_;
+    BoxMemory memory_;
     fx::panel::VocalFxBox box_;
 };
 

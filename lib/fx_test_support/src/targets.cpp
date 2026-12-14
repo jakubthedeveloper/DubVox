@@ -31,7 +31,7 @@ void BypassTarget::process(const float* input, float* output, size_t frames) {
     std::memcpy(output, input, frames * sizeof(float));
 }
 
-BoxTarget::BoxTarget() : box_(memory_) {}
+BoxTarget::BoxTarget() : box_(memory_.memory()) {}
 
 void BoxTarget::setPanel(const fx::panel::PanelState& panel) { box_.setPanel(panel); }
 

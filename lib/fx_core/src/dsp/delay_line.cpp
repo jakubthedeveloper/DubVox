@@ -1,0 +1,32 @@
+#include "dsp/delay_line.h"
+
+#include <algorithm>
+
+namespace fx::dsp {
+namespace {
+bool isEmpty(const float* memory, size_t frames) { return memory == nullptr || frames == 0; }
+}  // namespace
+
+DelayLine::DelayLine(float* memory, size_t frames)
+    : memory_(isEmpty(memory, frames) ? nullptr : memory), frames_(isEmpty(memory, frames) ? 0 : frames) {
+    std::fill(memory_, memory_ + frames_, 0.0f);
+}
+
+// Circular buffer with a moving write index (the standard ring-buffer delay line, e.g. Zoelzer, DAFX ch. 2);
+// a compare instead of a modulo keeps the index cheap and inside the memory.
+void DelayLine::write(float sample) {
+    if (frames_ == 0) return;
+    latest_ = (latest_ + 1 == frames_) ? 0 : latest_ + 1;
+    memory_[latest_] = sample;
+}
+
+float DelayLine::read(size_t delayFrames) const {
+    if (frames_ == 0) return 0.0f;
+    const size_t index = (delayFrames <= latest_) ? latest_ - delayFrames : latest_ + frames_ - delayFrames;
+    return memory_[index];
+}
+
+size_t DelayLine::frames() const { return frames_; }
+
+size_t DelayLine::longestDelay() const { return frames_ == 0 ? 0 : frames_ - 1; }
+}  // namespace fx::dsp
