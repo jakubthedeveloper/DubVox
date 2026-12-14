@@ -12,7 +12,7 @@
 #include "fx_config.h"
 #include "generators.h"
 #include "instruments.h"
-#include "render.h"
+#include "targets.h"
 #include "wav_file.h"
 
 namespace fx::test {
@@ -22,7 +22,6 @@ constexpr float NYQUIST_HZ = static_cast<float>(fx::audio::SAMPLE_RATE_HZ) / 2.0
 constexpr double SAME_TIME_TOLERANCE_SECONDS = 1e-6;
 constexpr float KNOB_MAX = 1.0f;
 constexpr float DEFAULT_KNOB = 0.0f;
-constexpr float DEFAULT_PEDAL = 1.0f;
 constexpr float MODE_SONG_VALUE = 0.0f;
 constexpr float MODE_CHAOS_VALUE = 1.0f;
 // Words in `set <CONTROL> <value>`, in `set <CONTROL> <value> at <s>` and in a whole `move`.
@@ -314,7 +313,7 @@ class Parser {
 
 float defaultValueOf(Control control) {
     switch (control) {
-        case Control::Pedal: return DEFAULT_PEDAL;
+        case Control::Pedal: return fx::panel::PEDAL_UNPLUGGED;
         case Control::Mode: return MODE_SONG_VALUE;
         default: return DEFAULT_KNOB;
     }
@@ -397,9 +396,9 @@ float lengthSeconds(const Scenario& scenario) { return scenario.lengthSeconds; }
 
 const std::string& targetName(const Scenario& scenario) { return scenario.targetName; }
 
-ScenarioPanel panelAt(const Scenario& scenario, float seconds) {
+fx::panel::PanelState panelAt(const Scenario& scenario, float seconds) {
     const double t = static_cast<double>(seconds);
-    ScenarioPanel panel;
+    fx::panel::PanelState panel;
     panel.send = valueAt(scenario, Control::Send, t);
     panel.time = valueAt(scenario, Control::Time, t);
     panel.feedback = valueAt(scenario, Control::Feedback, t);
@@ -407,7 +406,8 @@ ScenarioPanel panelAt(const Scenario& scenario, float seconds) {
     panel.focus = valueAt(scenario, Control::Focus, t);
     panel.space = valueAt(scenario, Control::Space, t);
     panel.pedal = valueAt(scenario, Control::Pedal, t);
-    panel.mode = valueAt(scenario, Control::Mode, t) >= MODE_CHAOS_VALUE ? PanelMode::Chaos : PanelMode::Song;
+    const bool chaos = valueAt(scenario, Control::Mode, t) >= MODE_CHAOS_VALUE;
+    panel.mode = chaos ? fx::panel::DelayMode::Chaos : fx::panel::DelayMode::Song;
     return panel;
 }
 

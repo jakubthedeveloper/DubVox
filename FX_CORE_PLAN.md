@@ -135,9 +135,9 @@ Done when: every tool has at least one test that would fail if the tool were wro
 
 ### Walking skeleton (all levels, thinnest possible)
 
-**T3. Silent box.** Level 1 tests: a new box with silence at the input gives exact zeros; with SEND at 0 and SPACE at 0 the output is silent for any input (the box is wet only); no setting produces NaN or Inf. Code: `PanelState`, `VocalFxBox`, `FxParameters`, `FxMemory`, an empty `WetChain`.
+**T3. Silent box.** Level 1 tests: a new box with silence at the input gives exact zeros; with SEND at 0 and SPACE at 0 the output is silent for any input (the box is wet only); no setting produces NaN or Inf. Code: `PanelState`, `VocalFxBox`, `FxMemory`, an empty `WetChain`.
 
-**T4. First repeat.** Level 1 test: an impulse with SEND up and FEEDBACK at 0 comes back once, after the TIME delay, with no direct sound. Goes down through `PanelVoicing` (linear placeholder mapping), `WetChain`, a plain `TapeDelay` and `DelayLine` with an integer read, each test first.
+**T4. First repeat.** Level 1 test: an impulse with SEND up and FEEDBACK at 0 comes back once, after the TIME delay, with no direct sound. Goes down through `PanelVoicing` (linear placeholder mapping) and `FxParameters`, `WetChain`, a plain `TapeDelay` and `DelayLine` with an integer read, each test first.
 
 **T5. Rough filter and rough plate.** Placeholder `FocusFilter` (one filter section) and a first plate structure, so the whole path from section 4 of the spec exists. Level 2 routing tests: with SEND at 0 and SPACE up, the reverb still gets the voice, through the filter; with SPACE at 0 only the filtered repeats come out; the voice never appears in the output without delay or reverb.
 

@@ -5,6 +5,8 @@
 #include <vector>
 
 #include "audio_signal.h"
+#include "panel/panel_state.h"
+#include "target_names.h"
 
 namespace fx::test {
 inline constexpr float SCENARIO_MAX_LENGTH_SECONDS = 120.0f;
@@ -12,23 +14,8 @@ inline constexpr float DEFAULT_GENERATED_LEVEL = 0.5f;
 inline constexpr float DEFAULT_WAV_GAIN = 1.0f;
 inline constexpr float BURST_FADE_SECONDS = 0.005f;
 inline constexpr unsigned NOISE_INPUT_SEED = 1;
-// The name of the target that passes the input through; also the default target.
-inline constexpr const char* BYPASS_TARGET_NAME = "bypass";
+// The target a scenario without a `target` statement uses.
 inline constexpr const char* DEFAULT_TARGET_NAME = BYPASS_TARGET_NAME;
-
-enum class PanelMode { Song, Chaos };
-
-// The eight panel controls at one moment. The knobs and the pedal are positions 0..1.
-struct ScenarioPanel {
-    float send = 0.0f;
-    float time = 0.0f;
-    float feedback = 0.0f;
-    float filter = 0.0f;
-    float focus = 0.0f;
-    float space = 0.0f;
-    float pedal = 1.0f;  // no pedal plugged in reads as fully open
-    PanelMode mode = PanelMode::Song;
-};
 
 enum class Control { Send, Time, Feedback, Filter, Focus, Space, Pedal, Mode };
 
@@ -79,7 +66,7 @@ float lengthSeconds(const Scenario& scenario);
 const std::string& targetName(const Scenario& scenario);
 
 // The controls at a moment: each one found by applying its changes in time order.
-ScenarioPanel panelAt(const Scenario& scenario, float seconds);
+fx::panel::PanelState panelAt(const Scenario& scenario, float seconds);
 
 // The summed input signal of the whole render. No value when a WAV input cannot be read or is
 // not at the project's sample rate.

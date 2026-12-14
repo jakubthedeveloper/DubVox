@@ -23,7 +23,7 @@ Pictures and listening renders come from the render tool, built from a scenario 
 tools/render.sh <scenario file> [--wav <path>] [--svg <path>]
 ```
 
-It writes `renders/<scenario name>.wav` (the output, 16-bit mono) and `.svg` (the input on top, the output below) in `renders/` in the project root, which git ignores. `--wav` and `--svg` choose other paths, for example `docs/guide/img/...` for a guide picture. It prints the length, the input and output peaks in dBFS and whether the output contains NaN or Inf, and exits with 1 and a message with the line number when the scenario is wrong. The only target today is `bypass` (output = input).
+It writes `renders/<scenario name>.wav` (the output, 16-bit mono) and `.svg` (the input on top, the output below) in `renders/` in the project root, which git ignores. `--wav` and `--svg` choose other paths, for example `docs/guide/img/...` for a guide picture. It prints the length, the input and output peaks in dBFS and whether the output contains NaN or Inf, and exits with 1 and a message with the line number when the scenario is wrong. The targets are `bypass` (output = input) and `box` (the FX core, silent until the effects arrive).
 
 **Start listening at low volume.** A render can reach full scale, for example a delay that feeds back on itself in CHAOS mode, and a loud sound can hurt your hearing and your speakers.
 

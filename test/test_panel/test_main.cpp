@@ -2,6 +2,9 @@
 
 #include "fx_config.h"
 
+void runSilentBoxTests();
+void runAllocationTests();
+
 void setUp() {}
 void tearDown() {}
 
@@ -12,5 +15,7 @@ void testPanelSuiteSeesCoreConfig() {
 int main() {
     UNITY_BEGIN();
     RUN_TEST(testPanelSuiteSeesCoreConfig);
+    runSilentBoxTests();
+    runAllocationTests();
     return UNITY_END();
 }

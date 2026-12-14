@@ -2,11 +2,13 @@
 
 #include <vector>
 
+#include "analyzers.h"
 #include "audio_signal.h"
 #include "fx_config.h"
 #include "generators.h"
 #include "render.h"
 #include "scenario.h"
+#include "targets.h"
 
 using fx::audio::BLOCK_FRAMES;
 using fx::audio::SAMPLE_RATE_HZ;
@@ -19,7 +21,7 @@ constexpr float BLOCK_TIME_TOLERANCE = 1e-6f;
 
 class RecordingTarget : public fx::test::RenderTarget {
  public:
-    void setPanel(const fx::test::ScenarioPanel& panel) override {
+    void setPanel(const fx::panel::PanelState& panel) override {
         panels.push_back(panel);
         current = panel;
         panelSet = true;
@@ -30,9 +32,9 @@ class RecordingTarget : public fx::test::RenderTarget {
         panelsInEffect.push_back(current);
         for (size_t i = 0; i < frames; ++i) output[i] = input[i];
     }
-    std::vector<fx::test::ScenarioPanel> panels;
-    std::vector<fx::test::ScenarioPanel> panelsInEffect;  // the last setPanel, at each process call
-    fx::test::ScenarioPanel current;
+    std::vector<fx::panel::PanelState> panels;
+    std::vector<fx::panel::PanelState> panelsInEffect;  // the last setPanel, at each process call
+    fx::panel::PanelState current;
     bool panelSet = false;
     bool panelSetBeforeEachBlock = true;
     std::vector<size_t> blockFrames;
@@ -100,11 +102,78 @@ void testBypassIsATargetAndAnUnknownNameIsNot() {
 }
 
 void testEveryKnownTargetNameMakesATarget() {
-    for (const char* name : {"bypass", "no-such-target"}) {
+    for (const char* name : {"bypass", "box", "no-such-target"}) {
         TEST_ASSERT_EQUAL_MESSAGE(fx::test::isKnownTarget(name), fx::test::makeTarget(name) != nullptr, name);
     }
     TEST_ASSERT_TRUE(fx::test::isKnownTarget("bypass"));
+    TEST_ASSERT_TRUE(fx::test::isKnownTarget("box"));
     TEST_ASSERT_FALSE(fx::test::isKnownTarget("no-such-target"));
+}
+
+void testBoxIsATarget() {
+    TEST_ASSERT_TRUE(fx::test::isKnownTarget(fx::test::BOX_TARGET_NAME));
+    TEST_ASSERT_NOT_NULL(fx::test::makeTarget("box").get());
+}
+
+void testAScenarioWithTheBoxTargetRendersAsLongAsTheInputWithoutNanOrInf() {
+    const Scenario scenario = parsed("length 1\ntarget box\ninput noise\nset SEND 0.7\n");
+    TEST_ASSERT_EQUAL_STRING("box", fx::test::targetName(scenario).c_str());
+    const Signal input = *fx::test::buildInput(scenario);
+    const auto target = fx::test::makeTarget(fx::test::targetName(scenario));
+
+    const fx::test::RenderResult result = fx::test::render(input, scenario, *target);
+
+    TEST_ASSERT_EQUAL_size_t(input.size(), result.output.size());
+    TEST_ASSERT_FALSE(fx::test::containsNanOrInf(result.output));
+}
+
+void testProcessInBlocksGivesTheFixedPanelBeforeEveryBlockAndWholeBlocks() {
+    const size_t shortLast = 10;
+    const Signal input = fx::test::silence(3 * BLOCK_FRAMES + shortLast);
+    fx::panel::PanelState panel;
+    panel.send = 0.25f;
+    RecordingTarget target;
+
+    const Signal output = fx::test::processInBlocks(target, input, panel);
+
+    TEST_ASSERT_EQUAL_size_t(input.size(), output.size());
+    TEST_ASSERT_EQUAL_size_t(4, target.blockFrames.size());
+    for (size_t b = 0; b < 3; ++b) TEST_ASSERT_EQUAL_size_t(BLOCK_FRAMES, target.blockFrames[b]);
+    TEST_ASSERT_EQUAL_size_t(shortLast, target.blockFrames[3]);
+    TEST_ASSERT_TRUE(target.panelSetBeforeEachBlock);
+    TEST_ASSERT_EQUAL_size_t(4, target.panels.size());
+    for (const auto& given : target.panels) TEST_ASSERT_EQUAL_FLOAT(0.25f, given.send);
+    for (const auto& inEffect : target.panelsInEffect) TEST_ASSERT_EQUAL_FLOAT(0.25f, inEffect.send);
+}
+
+class SkippingTarget : public fx::test::RenderTarget {
+ public:
+    void setPanel(const fx::panel::PanelState&) override {}
+    void process(const float*, float*, size_t) override {}
+};
+
+void testASampleTheTargetDoesNotWriteShowsUpAsNan() {
+    SkippingTarget target;
+
+    const Signal output = fx::test::processInBlocks(target, fx::test::silence(BLOCK_FRAMES), fx::panel::PanelState{});
+
+    TEST_ASSERT_TRUE(fx::test::containsNanOrInf(output));
+}
+
+void testProcessInBlocksAsksForThePanelAtEachBlockStartFrame() {
+    const Signal input = fx::test::silence(2 * BLOCK_FRAMES + 1);
+    RecordingTarget target;
+
+    fx::test::processInBlocks(target, input, [](size_t startFrame) {
+        fx::panel::PanelState panel;
+        panel.time = static_cast<float>(startFrame);
+        return panel;
+    });
+
+    TEST_ASSERT_EQUAL_size_t(3, target.panelsInEffect.size());
+    for (size_t b = 0; b < 3; ++b) {
+        TEST_ASSERT_EQUAL_FLOAT(static_cast<float>(b * BLOCK_FRAMES), target.panelsInEffect[b].time);
+    }
 }
 }  // namespace
 
@@ -115,4 +184,9 @@ void runRenderTests() {
     RUN_TEST(testTheKnobsAreReadAtTheStartOfEachBlock);
     RUN_TEST(testBypassIsATargetAndAnUnknownNameIsNot);
     RUN_TEST(testEveryKnownTargetNameMakesATarget);
+    RUN_TEST(testBoxIsATarget);
+    RUN_TEST(testAScenarioWithTheBoxTargetRendersAsLongAsTheInputWithoutNanOrInf);
+    RUN_TEST(testProcessInBlocksGivesTheFixedPanelBeforeEveryBlockAndWholeBlocks);
+    RUN_TEST(testASampleTheTargetDoesNotWriteShowsUpAsNan);
+    RUN_TEST(testProcessInBlocksAsksForThePanelAtEachBlockStartFrame);
 }

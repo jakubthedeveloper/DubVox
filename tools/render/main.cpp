@@ -11,6 +11,7 @@
 #include "analyzers.h"
 #include "render.h"
 #include "scenario.h"
+#include "targets.h"
 #include "wav_file.h"
 #include "waveform_svg.h"
 

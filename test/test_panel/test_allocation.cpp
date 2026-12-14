@@ -1,0 +1,66 @@
+#include <unity.h>
+
+#include <algorithm>
+#include <array>
+#include <cstddef>
+#include <cstdint>
+#include <cstdlib>
+#include <new>
+
+#include "fx_config.h"
+#include "generators.h"
+#include "panel/vocal_fx_box.h"
+
+namespace {
+// Counts every allocation of the test program; file-local, as the no-globals rule is for the core.
+size_t allocationCount = 0;
+
+constexpr int BLOCKS_PROCESSED = 100;
+constexpr float NOISE_LEVEL = 0.5f;
+constexpr uint32_t NOISE_SEED = 3;
+
+void* counted(size_t bytes) {
+    ++allocationCount;
+    if (void* memory = std::malloc(bytes == 0 ? 1 : bytes)) return memory;
+    throw std::bad_alloc();
+}
+}  // namespace
+
+void* operator new(size_t bytes) { return counted(bytes); }
+void* operator new[](size_t bytes) { return counted(bytes); }
+void operator delete(void* memory) noexcept { std::free(memory); }
+void operator delete[](void* memory) noexcept { std::free(memory); }
+void operator delete(void* memory, size_t) noexcept { std::free(memory); }
+void operator delete[](void* memory, size_t) noexcept { std::free(memory); }
+
+namespace {
+void testTheAllocationCounterSeesAnAllocation() {
+    const size_t before = allocationCount;
+    int* volatile allocated = new int(0);
+    delete allocated;
+    TEST_ASSERT_EQUAL_size_t(before + 1, allocationCount);
+}
+
+void testSetPanelAndProcessAllocateNoMemory() {
+    constexpr size_t frames = fx::audio::BLOCK_FRAMES;
+    fx::panel::VocalFxBox box{fx::effects::FxMemory{}};
+    const fx::test::Signal noise = fx::test::whiteNoise(frames, NOISE_LEVEL, NOISE_SEED);
+    std::array<float, frames> voice;
+    std::copy(noise.begin(), noise.end(), voice.begin());
+    std::array<float, frames> wet{};
+    fx::panel::PanelState panel;
+    panel.send = 1.0f;
+    panel.space = 1.0f;
+
+    const size_t before = allocationCount;
+    box.setPanel(panel);
+    for (int block = 0; block < BLOCKS_PROCESSED; ++block) box.process(voice.data(), wet.data(), frames);
+
+    TEST_ASSERT_EQUAL_size_t(before, allocationCount);
+}
+}  // namespace
+
+void runAllocationTests() {
+    RUN_TEST(testTheAllocationCounterSeesAnAllocation);
+    RUN_TEST(testSetPanelAndProcessAllocateNoMemory);
+}

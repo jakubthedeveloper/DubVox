@@ -13,10 +13,10 @@
 #include "wav_file.h"
 
 using fx::test::framesFor;
-using fx::test::PanelMode;
+using fx::panel::DelayMode;
+using fx::panel::PanelState;
 using fx::test::Scenario;
 using fx::test::ScenarioError;
-using fx::test::ScenarioPanel;
 
 namespace {
 // Values go through float parsing and a straight-line interpolation.
@@ -51,7 +51,7 @@ void assertErrorAtLine(int line, const std::string& text) {
     TEST_ASSERT_FALSE_MESSAGE(error->message.empty(), text.c_str());
 }
 
-void assertPanel(const ScenarioPanel& panel, float send, float time, float feedback, PanelMode mode) {
+void assertPanel(const PanelState& panel, float send, float time, float feedback, DelayMode mode) {
     TEST_ASSERT_FLOAT_WITHIN(PANEL_TOLERANCE, send, panel.send);
     TEST_ASSERT_FLOAT_WITHIN(PANEL_TOLERANCE, time, panel.time);
     TEST_ASSERT_FLOAT_WITHIN(PANEL_TOLERANCE, feedback, panel.feedback);
@@ -70,20 +70,20 @@ void testTheExampleScenarioParsesAndTheKnobsFollowIt() {
     TEST_ASSERT_EQUAL_FLOAT(6.0f, fx::test::lengthSeconds(scenario));
     TEST_ASSERT_EQUAL_STRING("bypass", fx::test::targetName(scenario).c_str());
     TEST_ASSERT_EQUAL_size_t(1, scenario.inputs.size());
-    assertPanel(fx::test::panelAt(scenario, 0.0f), 0.7f, 0.3f, 0.5f, PanelMode::Song);
-    assertPanel(fx::test::panelAt(scenario, 2.5f), 0.7f, 0.3f, 0.5f, PanelMode::Song);
-    assertPanel(fx::test::panelAt(scenario, 3.0f), 0.7f, 0.55f, 0.5f, PanelMode::Song);
-    assertPanel(fx::test::panelAt(scenario, 3.5f), 0.7f, 0.8f, 0.5f, PanelMode::Song);
-    assertPanel(fx::test::panelAt(scenario, 4.5f), 0.7f, 0.8f, 0.5f, PanelMode::Chaos);
-    assertPanel(fx::test::panelAt(scenario, 5.9f), 0.7f, 0.8f, 0.5f, PanelMode::Chaos);
+    assertPanel(fx::test::panelAt(scenario, 0.0f), 0.7f, 0.3f, 0.5f, DelayMode::Song);
+    assertPanel(fx::test::panelAt(scenario, 2.5f), 0.7f, 0.3f, 0.5f, DelayMode::Song);
+    assertPanel(fx::test::panelAt(scenario, 3.0f), 0.7f, 0.55f, 0.5f, DelayMode::Song);
+    assertPanel(fx::test::panelAt(scenario, 3.5f), 0.7f, 0.8f, 0.5f, DelayMode::Song);
+    assertPanel(fx::test::panelAt(scenario, 4.5f), 0.7f, 0.8f, 0.5f, DelayMode::Chaos);
+    assertPanel(fx::test::panelAt(scenario, 5.9f), 0.7f, 0.8f, 0.5f, DelayMode::Chaos);
 }
 
 void testWithoutOtherStatementsTheTargetIsBypassAndThePanelIsAtItsDefaults() {
     const Scenario scenario = parsed("length 2\ninput sine 440\n");
 
     TEST_ASSERT_EQUAL_STRING("bypass", fx::test::targetName(scenario).c_str());
-    assertPanel(fx::test::panelAt(scenario, 0.0f), 0.0f, 0.0f, 0.0f, PanelMode::Song);
-    assertPanel(fx::test::panelAt(scenario, 1.9f), 0.0f, 0.0f, 0.0f, PanelMode::Song);
+    assertPanel(fx::test::panelAt(scenario, 0.0f), 0.0f, 0.0f, 0.0f, DelayMode::Song);
+    assertPanel(fx::test::panelAt(scenario, 1.9f), 0.0f, 0.0f, 0.0f, DelayMode::Song);
 }
 
 void testCommentsBlankLinesAndWhitespaceAreIgnoredAndOptionsComeInAnyOrder() {
