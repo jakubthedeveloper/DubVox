@@ -1,7 +1,9 @@
 #include <unity.h>
 
+#include <cmath>
 #include <cstddef>
 #include <cstdint>
+#include <cstring>
 #include <filesystem>
 #include <fstream>
 #include <iterator>
@@ -47,6 +49,229 @@ int16_t pcmSampleAt(const std::vector<uint8_t>& bytes, size_t frame) {
 Signal halfSecondBurst() {
     const size_t frames = fx::test::framesFor(0.5f);
     return fx::test::sineBurst(frames, 440.0f, 0.8f, 0, frames, fx::test::framesFor(0.01f));
+}
+
+
+// A WAV file built byte by byte, so the tests do not depend on writeWav.
+using Bytes = std::vector<uint8_t>;
+
+constexpr uint16_t FORMAT_PCM = 1;
+constexpr uint16_t FORMAT_FLOAT = 3;
+constexpr uint16_t FORMAT_EXTENSIBLE = 0xFFFE;
+constexpr uint32_t EXTENSIBLE_FMT_BYTES = 40;
+constexpr uint16_t EXTENSIBLE_EXTRA_BYTES = 22;
+// The 14 bytes of the sub-format GUID after its first two bytes (the format code).
+constexpr uint8_t GUID_TAIL[14] = {0x00, 0x00, 0x00, 0x00, 0x10, 0x00, 0x80, 0x00, 0x00, 0xAA, 0x00, 0x38, 0x9B, 0x71};
+
+void put(Bytes& bytes, uint32_t value, size_t width) {
+    for (size_t i = 0; i < width; ++i) bytes.push_back(static_cast<uint8_t>(value >> (8 * i)));
+}
+
+void putText(Bytes& bytes, const std::string& text) { bytes.insert(bytes.end(), text.begin(), text.end()); }
+
+Bytes chunk(const std::string& id, const Bytes& data) {
+    Bytes bytes;
+    putText(bytes, id);
+    put(bytes, static_cast<uint32_t>(data.size()), 4);
+    bytes.insert(bytes.end(), data.begin(), data.end());
+    if (data.size() % 2 == 1) bytes.push_back(0);
+    return bytes;
+}
+
+struct Format {
+    uint16_t code = FORMAT_PCM;
+    uint16_t channels = 1;
+    uint32_t sampleRate = 44100;
+    uint16_t bits = 16;
+    bool extensible = false;
+};
+
+Bytes fmtChunk(const Format& format) {
+    const uint16_t blockAlign = static_cast<uint16_t>(format.channels * format.bits / 8);
+    Bytes data;
+    put(data, format.extensible ? FORMAT_EXTENSIBLE : format.code, 2);
+    put(data, format.channels, 2);
+    put(data, format.sampleRate, 4);
+    put(data, format.sampleRate * blockAlign, 4);
+    put(data, blockAlign, 2);
+    put(data, format.bits, 2);
+    if (format.extensible) {
+        put(data, EXTENSIBLE_EXTRA_BYTES, 2);
+        put(data, format.bits, 2);  // valid bits
+        put(data, 0, 4);            // channel mask
+        put(data, format.code, 2);  // sub-format
+        data.insert(data.end(), GUID_TAIL, GUID_TAIL + sizeof(GUID_TAIL));
+    }
+    return chunk("fmt ", data);
+}
+
+std::string writeFile(const std::string& name, const std::vector<Bytes>& chunks) {
+    Bytes body;
+    putText(body, "WAVE");
+    for (const Bytes& c : chunks) body.insert(body.end(), c.begin(), c.end());
+    Bytes file;
+    putText(file, "RIFF");
+    put(file, static_cast<uint32_t>(body.size()), 4);
+    file.insert(file.end(), body.begin(), body.end());
+    const std::string path = artifactPath(name);
+    std::ofstream out(path, std::ios::binary);
+    out.write(reinterpret_cast<const char*>(file.data()), static_cast<std::streamsize>(file.size()));
+    return path;
+}
+
+Bytes pcm24Frames(const std::vector<int32_t>& values) {
+    Bytes data;
+    for (int32_t value : values) put(data, static_cast<uint32_t>(value) & 0xFFFFFFu, 3);
+    return data;
+}
+
+Bytes float32Frames(const std::vector<float>& values) {
+    Bytes data;
+    for (float value : values) {
+        uint32_t bits;
+        std::memcpy(&bits, &value, sizeof(bits));
+        put(data, bits, 4);
+    }
+    return data;
+}
+
+Bytes pcm16Frames(const std::vector<int16_t>& values) {
+    Bytes data;
+    for (int16_t value : values) put(data, static_cast<uint16_t>(value), 2);
+    return data;
+}
+
+// writeWav scales by 32767 and rounds; readWavAudio divides the integer by 32768. The result is
+// exact up to the float rounding of that division.
+constexpr float EXACT_TOLERANCE = 1e-7f;
+
+void testReadWavAudioReadsWhatWriteWavWrote() {
+    const std::string path = artifactPath("wav_audio_round_trip.wav");
+    const Signal signal = halfSecondBurst();
+    TEST_ASSERT_TRUE(fx::test::writeWav(path, signal));
+
+    const auto audio = fx::test::readWavAudio(path);
+
+    TEST_ASSERT_TRUE(audio.has_value());
+    TEST_ASSERT_EQUAL_INT(SAMPLE_RATE_HZ, audio->sampleRateHz);
+    TEST_ASSERT_EQUAL_size_t(signal.size(), audio->samples.size());
+    for (size_t n = 0; n < signal.size(); ++n) {
+        const float expected = static_cast<float>(std::lround(static_cast<double>(signal[n]) * 32767.0) / 32768.0);
+        TEST_ASSERT_FLOAT_WITHIN(EXACT_TOLERANCE, expected, audio->samples[n]);
+    }
+}
+
+void testReadWavAudioMixesStereo24BitToTheAverage() {
+    const int32_t full = 8388607;
+    const std::vector<int32_t> frames = {full, -full, 4194304, 0, 1000, -3000};  // L R, L R, L R
+    Format format;
+    format.channels = 2;
+    format.bits = 24;
+    const std::string path = writeFile("wav_stereo24.wav", {fmtChunk(format), chunk("data", pcm24Frames(frames))});
+
+    const auto audio = fx::test::readWavAudio(path);
+
+    TEST_ASSERT_TRUE(audio.has_value());
+    TEST_ASSERT_EQUAL_size_t(3, audio->samples.size());
+    const float tolerance = 1.0f / 8388608.0f + 1e-7f;  // one 24-bit step plus float rounding
+    TEST_ASSERT_FLOAT_WITHIN(tolerance, 0.0f, audio->samples[0]);
+    TEST_ASSERT_TRUE(audio->samples[1] == 0.25f);  // exactly 4194304 / 8388608
+    TEST_ASSERT_FLOAT_WITHIN(tolerance, -1000.0f / 8388608.0f, audio->samples[2]);
+}
+
+const std::vector<float> FLOAT_VALUES = {0.0f, 0.5f, -0.25f, 1.5f, -0.123456789f};
+
+Format floatFormat(bool extensible) {
+    Format format;
+    format.code = FORMAT_FLOAT;
+    format.bits = 32;
+    format.extensible = extensible;
+    return format;
+}
+
+void testReadWavAudioReadsFloat32Exactly() {
+    const std::string path = writeFile("wav_float.wav", {fmtChunk(floatFormat(false)), chunk("data", float32Frames(FLOAT_VALUES))});
+
+    const auto audio = fx::test::readWavAudio(path);
+
+    TEST_ASSERT_TRUE(audio.has_value());
+    TEST_ASSERT_TRUE(FLOAT_VALUES == audio->samples);
+}
+
+void testReadWavAudioReadsExtensibleFloat32LikePlainFloat32() {
+    const std::string path = writeFile("wav_float_ext.wav", {fmtChunk(floatFormat(true)), chunk("data", float32Frames(FLOAT_VALUES))});
+
+    const auto audio = fx::test::readWavAudio(path);
+
+    TEST_ASSERT_TRUE(audio.has_value());
+    TEST_ASSERT_TRUE(FLOAT_VALUES == audio->samples);
+}
+
+void testReadWavAudioSkipsAnOddSizedChunkBeforeTheData() {
+    const Bytes odd = {'a', 'b', 'c'};
+    const std::vector<int16_t> values = {1000, -2000, 3000};
+    const std::string path = writeFile("wav_odd_chunk.wav", {fmtChunk(Format{}), chunk("LIST", odd),
+                                                              chunk("data", pcm16Frames(values)),
+                                                              chunk("LIST", odd)});
+
+    const auto audio = fx::test::readWavAudio(path);
+
+    TEST_ASSERT_TRUE(audio.has_value());
+    TEST_ASSERT_EQUAL_size_t(values.size(), audio->samples.size());
+    for (size_t n = 0; n < values.size(); ++n) {
+        TEST_ASSERT_FLOAT_WITHIN(1e-7f, static_cast<float>(values[n]) / 32768.0f, audio->samples[n]);
+    }
+}
+
+void testReadWavAudioReportsTheFileSampleRate() {
+    Format format;
+    format.sampleRate = 22050;
+    const std::string path = writeFile("wav_22k.wav", {fmtChunk(format), chunk("data", pcm16Frames({1, 2}))});
+
+    const auto audio = fx::test::readWavAudio(path);
+
+    TEST_ASSERT_TRUE(audio.has_value());
+    TEST_ASSERT_EQUAL_INT(22050, audio->sampleRateHz);
+}
+
+void assertRefused(const std::string& path) { TEST_ASSERT_FALSE(fx::test::readWavAudio(path).has_value()); }
+
+void testReadWavAudioRefusesAMissingFile() { assertRefused(artifactPath("wav_audio_missing.wav")); }
+
+void testReadWavAudioRefusesAFileThatIsNotRiffWave() {
+    const std::string path = artifactPath("wav_audio_not_riff.wav");
+    std::ofstream(path) << "this is not a wave file at all, just text";
+    assertRefused(path);
+}
+
+void testReadWavAudioRefuses8BitPcm() {
+    Format format;
+    format.bits = 8;
+    assertRefused(writeFile("wav_8bit.wav", {fmtChunk(format), chunk("data", Bytes{1, 2})}));
+}
+
+void testReadWavAudioRefusesThreeChannels() {
+    Format format;
+    format.channels = 3;
+    assertRefused(writeFile("wav_3ch.wav", {fmtChunk(format), chunk("data", pcm16Frames({1, 2, 3}))}));
+}
+
+void testReadWavAudioRefusesAFileWithoutDataChunk() { assertRefused(writeFile("wav_no_data.wav", {fmtChunk(Format{})})); }
+
+void testReadWavAudioRefusesAFileWithoutFmtChunk() {
+    assertRefused(writeFile("wav_no_fmt.wav", {chunk("data", pcm16Frames({1, 2}))}));
+}
+
+void testReadWavAudioRefusesABlockAlignThatDoesNotMatchTheFormat() {
+    Bytes fmt = fmtChunk(Format{});
+    fmt[8 + 12] = 4;  // block align of 16-bit mono is 2; the fmt data starts after the 8-byte chunk header
+    assertRefused(writeFile("wav_bad_align.wav", {fmt, chunk("data", pcm16Frames({1, 2}))}));
+}
+
+void testReadWavAudioRefusesAnExtensibleFormatWithAnotherGuid() {
+    Bytes fmt = fmtChunk(floatFormat(true));
+    fmt[8 + 24 + 2] = 0x55;  // first byte of the GUID after the two-byte format code
+    assertRefused(writeFile("wav_bad_guid.wav", {fmt, chunk("data", float32Frames(FLOAT_VALUES))}));
 }
 
 void testWavRoundTripKeepsEverySample() {
@@ -121,4 +346,18 @@ void runWavFileTests() {
     RUN_TEST(testWavClampsBeyondFullScale);
     RUN_TEST(testReadWavOfAMissingFileIsNone);
     RUN_TEST(testReadWavOfAnotherFormatIsNone);
+    RUN_TEST(testReadWavAudioReadsWhatWriteWavWrote);
+    RUN_TEST(testReadWavAudioMixesStereo24BitToTheAverage);
+    RUN_TEST(testReadWavAudioReadsFloat32Exactly);
+    RUN_TEST(testReadWavAudioReadsExtensibleFloat32LikePlainFloat32);
+    RUN_TEST(testReadWavAudioSkipsAnOddSizedChunkBeforeTheData);
+    RUN_TEST(testReadWavAudioReportsTheFileSampleRate);
+    RUN_TEST(testReadWavAudioRefusesAMissingFile);
+    RUN_TEST(testReadWavAudioRefusesAFileThatIsNotRiffWave);
+    RUN_TEST(testReadWavAudioRefuses8BitPcm);
+    RUN_TEST(testReadWavAudioRefusesThreeChannels);
+    RUN_TEST(testReadWavAudioRefusesAFileWithoutDataChunk);
+    RUN_TEST(testReadWavAudioRefusesAFileWithoutFmtChunk);
+    RUN_TEST(testReadWavAudioRefusesABlockAlignThatDoesNotMatchTheFormat);
+    RUN_TEST(testReadWavAudioRefusesAnExtensibleFormatWithAnotherGuid);
 }

@@ -22,3 +22,4 @@ jobs:
             pio-6.1.19-
       - run: pip install platformio==6.1.19
       - run: pio test -e native
+      - run: pio run -e render

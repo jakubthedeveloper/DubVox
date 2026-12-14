@@ -11,6 +11,9 @@ void runAnalyzerTests();
 void runClickDetectorTests();
 void runWavFileTests();
 void runWaveformSvgTests();
+void runInstrumentTests();
+void runScenarioTests();
+void runRenderTests();
 
 void setUp() {}
 void tearDown() {}
@@ -34,5 +37,8 @@ int main() {
     runClickDetectorTests();
     runWavFileTests();
     runWaveformSvgTests();
+    runInstrumentTests();
+    runScenarioTests();
+    runRenderTests();
     return UNITY_END();
 }

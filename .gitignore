@@ -12,3 +12,6 @@ docs/platform/sources/
 docs/platform/text/
 docs/platform/pages/
 test/artifacts/
+
+# Output of the listening render tool (tools/render.sh)
+renders/
