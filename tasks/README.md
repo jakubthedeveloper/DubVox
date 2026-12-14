@@ -2,6 +2,16 @@
 
 The firmware is built task by task from [FX_CORE_PLAN.md](../FX_CORE_PLAN.md). Each task is carried out by an agent that sees only the task's brief, then checked by review agents. The agents are defined in `.claude/agents/`; the orchestrator is the main Claude Code session, following the `fx-task` skill in `.claude/skills/fx-task/`.
 
+## Pending design changes
+
+Decided, written into the specification, not yet in the code. Check this list before writing a brief. The task that applies a change removes its entry.
+
+| Decided | Change | Applied by |
+|---|---|---|
+| 2026-12-14 | Knobs FILTER and FOCUS are replaced by LEVEL (delay repeats) and TONE (one-knob high-pass), spec 0.6 | T7a in [FX_CORE_PLAN.md](../FX_CORE_PLAN.md): after T7, before T8 |
+
+A task already under way (T7) finishes as its brief says, with the old names; they are not a review finding until T7a.
+
 ## Files
 
 - `TEMPLATE.md`: the shape of a brief.

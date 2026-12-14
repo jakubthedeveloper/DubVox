@@ -1,10 +1,12 @@
 # FX core - task plan
 
-Draft 0.2, 2026-12-13. A plan for the hardware-independent firmware core: everything in the wet path that can be written and tested on a PC, without the ESP32 board. Based on [SPEC.md](SPEC.md) draft 0.5. Points marked **(proposal)** are not confirmed yet.
+Draft 0.3, 2026-12-14. A plan for the hardware-independent firmware core: everything in the wet path that can be written and tested on a PC, without the ESP32 board. Based on [SPEC.md](SPEC.md) draft 0.6. Points marked **(proposal)** are not confirmed yet.
+
+> **Panel change, not yet in the code (2026-12-14).** The knobs FILTER and FOCUS are gone. New knobs: LEVEL (delay repeats) and TONE (one-knob high-pass). Task **T7a** applies it: after T7, before T8. Code, tests and tools still using FILTER or FOCUS before T7a are expected.
 
 ## 1. Scope
 
-In scope: the digital section of the spec (send, pedal, delay, filter, reverb, soft clip), the meaning of the panel controls, conditioning of the raw 8-bit control values, the handoff of control values to the audio core, and the clip indicator logic.
+In scope: the digital section of the spec (send, pedal, delay, level, tone, reverb, soft clip), the meaning of the panel controls, conditioning of the raw 8-bit control values, the handoff of control values to the audio core, and the clip indicator logic.
 
 Out of scope here: ES8388, ADS7830, I2S and LED drivers, task setup on the two CPU cores, PSRAM allocation, the analog board, measurements on the device. These attach to the core through narrow seams (section 4.5) in later stages. Section 8 lists what to take from RudeBox for them.
 
@@ -22,7 +24,7 @@ Level 1  PANEL                 what is on the panel and what it means musically
          VocalFxBox, PanelState, PanelVoicing
 
 Level 2  EFFECTS AND ROUTING   how the effects sound and how they are connected
-         WetChain, TapeDelay, FocusFilter, PlateReverb, OutputStage, ClipMeter
+         WetChain, TapeDelay, ToneFilter, PlateReverb, OutputStage, ClipMeter
 
 Level 3  TECHNICAL DETAILS     DSP building blocks, control conditioning, core handoff
          DelayLine, Interpolator, Glide, Smoother, Svf, SoftClip, DcBlocker,
@@ -43,23 +45,24 @@ And one level lower, the routing from section 4 of the spec:
 
 ```cpp
 float WetChain::processSample(float voice) {
-  float repeats = repeatFilter_.process(delay_.process(sendFilter_.process(voice * send_)));
-  float reverb = reverb_.process(repeats + voiceFilter_.process(voice));
+  float delayed = delay_.process(sendFilter_.process(voice * send_));
+  float repeats = repeatTone_.process(delayed * level_);
+  float reverb = reverb_.process(repeats + voiceTone_.process(voice));
   return outputStage_.process(repeats + reverb);
 }
 ```
 
 ### 3.1 Level 1 - panel
 
-- `PanelState`: knob positions as 0..1 (SEND, TIME, FEEDBACK, FILTER, FOCUS, SPACE), `pedal` 0..1 (1.0 when unplugged), `mode` SONG or CHAOS. Nothing else: VOLUME, DRY and BOOST are analog and do not exist here.
-- `PanelVoicing`: turns a `PanelState` into `FxParameters` in physical units (send gain, delay ms, feedback gain, filter Hz, focus amount, reverb level and decay). Pure functions. This is where the panel decisions live: the pedal formula, the TIME curve and its direction, the SONG limit, one SPACE knob driving two reverb parameters.
+- `PanelState`: knob positions as 0..1 (SEND, TIME, FEEDBACK, LEVEL, TONE, SPACE), `pedal` 0..1 (1.0 when unplugged), `mode` SONG or CHAOS. Nothing else: VOLUME, DRY and BOOST are analog and do not exist here.
+- `PanelVoicing`: turns a `PanelState` into `FxParameters` in physical units (send gain, delay ms, feedback gain, delay level, tone Hz, reverb level and decay). Pure functions. This is where the panel decisions live: the pedal formula, the TIME curve and its direction, the SONG limit, one SPACE knob driving two reverb parameters.
 - `VocalFxBox`: the facade. `setPanel()`, `process()`, `clipIndicator()`. Its tests express the panel principles from section 2 of the spec.
 
 ### 3.2 Level 2 - effects and routing
 
-- `WetChain`: the digital signal path from section 4 of the spec. Owns one instance of each effect and the two filters with shared settings.
-- `TapeDelay`: send low cut, tape-like TIME with glide, feedback loop with an in-loop soft clip and in-loop low-pass and high-pass filters (they only cut), fixed repeat level.
-- `FocusFilter`: FILTER frequency and FOCUS (flat at minimum, narrow with a light boost at maximum), smoothed while turning.
+- `WetChain`: the digital signal path from section 4 of the spec. Owns one instance of each effect and the two TONE filters with a shared setting.
+- `TapeDelay`: send low cut, tape-like TIME with glide, feedback loop with an in-loop soft clip and in-loop low-pass and high-pass filters (they only cut), repeat level set by LEVEL.
+- `ToneFilter`: the TONE high-pass (flat at minimum, only cuts), smoothed while turning.
 - `PlateReverb`: one plate algorithm, wet output only, level and decay set from SPACE.
 - `OutputStage`: summing and the output soft clip with a ceiling of 0.9 of full scale.
 - `ClipMeter`: watches the codec input and lights the CLIP LED when the peak passes -3 dBFS, holding it for 150 ms.
@@ -97,7 +100,7 @@ In [CODING_STANDARDS.md](CODING_STANDARDS.md). The style follows the RudeBox arc
 
 ### 4.3 Two CPU cores
 
-Audio runs on its own CPU core and does nothing else. The other core reads the ADS7830, conditions the knobs, drives the LED and passes a `PanelState` to the audio core through `PanelInbox`. The audio core never touches I2C, so a slow or failed control read cannot cause a dropout. (In RudeBox the I2C scan runs in the same loop as the audio, which is fine for a drum voice but risky next to a delay, a filter and a plate.)
+Audio runs on its own CPU core and does nothing else. The other core reads the ADS7830, conditions the knobs, drives the LED and passes a `PanelState` to the audio core through `PanelInbox`. The audio core never touches I2C, so a slow or failed control read cannot cause a dropout. (In RudeBox the I2C scan runs in the same loop as the audio, which is fine for a drum voice but risky next to a delay, the TONE filters and a plate.)
 
 ### 4.4 Memory
 
@@ -161,8 +164,18 @@ Done when: every tool has at least one test that would fail if the tool were wro
 - switching from CHAOS to SONG while the delay is oscillating: feedback drops to the SONG range without a click, and the tails fade out within a set time;
 - the low end of the delay send is cut.
 
+**T7a. Panel change: LEVEL and TONE replace FILTER and FOCUS.** (Added 2026-12-14, spec 0.6.) After T7 is finished, before T8, on the delay branch.
+- `PanelState` knobs in ADS7830 channel order: SEND, TIME, FEEDBACK, LEVEL (CH3, was FILTER), TONE (CH4, was FOCUS), SPACE.
+- `FxParameters`: `delayLevel` and `toneHz` replace `filterHz` and `focus`. `fx_config.h`: `fx::filter` gives way to the TONE range and a delay level maximum of 1.0.
+- `WetChain`: delay output -> LEVEL -> TONE; the voice into the reverb goes through a second TONE filter and not through LEVEL.
+- `ToneFilter` replaces `FocusFilter`: a first high-pass, exactly flat at TONE 0, never boosting (T13 makes the final one).
+- Everything that names the old knobs follows: tests (those that need repeats now set LEVEL to 1, since a knob defaults to 0; tail bounds for a high-pass), scenario controls and `tools/render/examples`, `tools/bench`, `tools/pot_check`, the controls list in `docs/guide/README.md`.
+- Level 1 tests: LEVEL 0 gives no repeats while the reverb still gets the voice; the repeat level follows LEVEL and never exceeds unity; LEVEL does not change the number of repeats or the voice into the reverb; TONE 0 is exactly flat; turning TONE up cuts lows on the repeats and on the reverb input; no boost at any TONE setting; a LEVEL jump makes no click (pending until T9).
+Done when: no FILTER or FOCUS is left in code, tests or tools, and `native`, `esp32dev`, `render`, `bench` and `pot_check` build.
+
 **T8. Panel voicing for the delay.** Level 1 unit tests:
 - send and pedal formula;
+- LEVEL curve: 0 at the minimum, unity at the maximum, monotonic;
 - TIME curve: exponential between `TIME_AT_KNOB_MIN_MS` and `TIME_AT_KNOB_MAX_MS`, monotonic, exact at both ends. Swapping the two constants reverses the knob, so the planned SPEED knob (long times at minimum, short at maximum) is a configuration change, and the tests are written for both directions;
 - I/O latency, once measured in stage 2 (if T8 comes before the measurement, in the first delay task after it): `IO_LATENCY_MS` is subtracted from TIME in `PanelVoicing`, the `box` render target delays its output by the same latency so renders show what the musician hears, and a `static_assert` keeps `min(TIME_AT_KNOB_MIN_MS, TIME_AT_KNOB_MAX_MS)` above `IO_LATENCY_MS`;
 - FEEDBACK: below `FEEDBACK_SHARED_KNOB_RANGE` (0.8 of the knob to start with) both modes give the same feedback, so flipping the switch there changes nothing; above it the knob rises to `SONG_FEEDBACK_MAX` (0.95) in SONG and to `CHAOS_FEEDBACK_MAX` (about 1.1) in CHAOS; the curve is continuous and monotonic in both modes, with no dead zone at the top.
@@ -175,7 +188,7 @@ Done when: every tool has at least one test that would fail if the tool were wro
 - a feedback change (knob or mode switch) is smoothed, never a step;
 - a send change (knob or pedal) is smoothed, never a step;
 - the send high-pass removes low end below `SEND_HIGHPASS_HZ`;
-- the repeat level comes from the configuration.
+- the repeat level follows LEVEL, smoothed, never a step, and reaches exact zero at LEVEL 0.
 
 **T10. Delay building blocks.** Level 3 tests:
 - `DelayLine`: wrap-around, integer read, buffer from injected memory;
@@ -194,11 +207,11 @@ Done when: every tool has at least one test that would fail if the tool were wro
 
 Delay done when: all T7 tests pass. This is the core part of stage 3; the device part (pedal and knobs on the real box) comes on top of it.
 
-### Filter (spec stage 4, part 1)
+### Tone (spec stage 4, part 1)
 
-**T12. Panel-level filter tests.** FOCUS at minimum leaves the repeats and the reverb input flat (within a set tolerance across the audio band); no FILTER and FOCUS setting boosts any frequency more than `FOCUS_MAX_BOOST_DB` (+4 dB to start with) plus tolerance; turning FILTER and FOCUS quickly makes no click; both filters (after the delay and on the voice into the reverb) follow the same knobs.
+**T12. Panel-level tone tests.** TONE at minimum leaves the repeats and the reverb input flat (within a set tolerance across the audio band); turning TONE up cuts more of the low end; no TONE setting boosts any frequency; turning TONE quickly makes no click; both filters (after LEVEL and on the voice into the reverb) follow the same knob.
 
-**T13. Focus filter.** Level 2 and 3. Design: a peaking section whose gain grows from 0 to +4 dB with FOCUS, plus gentle high-pass and low-pass sections around the FILTER frequency whose corners close in as FOCUS goes up, built from TPT state-variable filters because they stay clean while modulated. Tests: flat at FOCUS 0, peak at the FILTER frequency at FOCUS max, bandwidth narrows monotonically with FOCUS, sections stay stable and quiet while their coefficients move per sample.
+**T13. Tone filter.** Level 2 and 3. Design: a high-pass without resonance, its corner rising on an exponential curve to about 2 kHz **(proposal)**, built from TPT sections because they stay clean while modulated; one or two poles, chosen by ear from renders. Tests: flat at TONE 0, the corner rises monotonically with TONE, gain never above unity, stable and quiet while the coefficients move per sample and when TONE leaves or returns to 0.
 
 ### Reverb (spec stage 4, part 2)
 
@@ -228,8 +241,9 @@ Delay done when: all T7 tests pass. This is the core part of stage 3; the device
 | Plate algorithm | Candidates rendered and chosen by ear |
 | I/O latency | Subtracted from the internal delay, so the first repeat comes when TIME says. The latency is a configuration constant measured in stage 2 |
 | Audio block size | Smaller than the 256 frames in RudeBox (for example 64 or 128), to keep the wet latency low, if the CPU allows |
-| FOCUS | Peaking section up to +4 dB, plus high-pass and low-pass closing in with FOCUS |
-| Voice into the reverb | Through a filter with the same settings |
+| LEVEL | Level of the delay repeats, up to unity, outside the feedback loop, before TONE **(proposal)** |
+| TONE | One-knob high-pass, flat at minimum, only cuts. Replaces FILTER and FOCUS |
+| Voice into the reverb | Through a TONE filter with the same setting |
 | CLIP LED | Input peak above -3 dBFS, held for 150 ms |
 | Output | Soft clip with a ceiling of 0.9 of full scale |
 | Delay buffer | `float` |
@@ -272,6 +286,6 @@ Read from the RudeBox code, its history and the "Lessons from debugging" chapter
 Following CONTRIBUTING: work on branches named `<area>/<topic>`, and open a pull request only when a stage is complete with tests. A proposal:
 
 - `firmware/fx-core-skeleton`: T0 to T6a;
-- `firmware/fx-core-delay`: T7 to T11 (the core of stage 3);
-- `firmware/fx-core-filter-reverb`: T12 to T15 (the core of stage 4);
+- `firmware/fx-core-delay`: T7 to T11, T7a included (the core of stage 3);
+- `firmware/fx-core-tone-reverb`: T12 to T15 (the core of stage 4);
 - T16 and T17 go with the stage they first matter for, at the latest stage 5.

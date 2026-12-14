@@ -7,7 +7,7 @@ You are the **orchestrator**. You know the whole project; the agents you dispatc
 
 ## 1. Write the brief
 
-1. Read the task in `FX_CORE_PLAN.md`, the sections of `SPEC.md` it rests on, and the code that already exists for the tasks before it. If an earlier task it depends on is not done, say so and stop.
+1. Check **Pending design changes** in `tasks/README.md`: if a change is due before this task, say so and run its task first; while one is still pending, tell the reviewers and `fx-architect` not to report the old design as a finding. Then read the task in `FX_CORE_PLAN.md`, the sections of `SPEC.md` it rests on, and the code that already exists for the tasks before it. If an earlier task it depends on is not done, say so and stop.
 2. Copy `tasks/TEMPLATE.md` to `tasks/Tnn-<slug>.md` (two-digit number) and fill it in:
    - **Specification:** copy in every fact the implementer needs, in words a newcomer understands. Link nothing: the implementer will not open the spec or the plan.
    - **Interfaces:** the real signatures of the existing code it uses, read from the headers, and a sketch of the new ones.
