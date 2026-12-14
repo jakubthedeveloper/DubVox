@@ -1,0 +1,12 @@
+# "One, two, three" through the delay, the focus filter and the reverb together.
+# The voice: docs/guide/samples/ATTRIBUTION.md
+length 7.5
+target box
+input wav ../../../docs/guide/samples/count-one.wav at 0.2
+input wav ../../../docs/guide/samples/count-two.wav at 2.2
+input wav ../../../docs/guide/samples/count-three.wav at 4.2
+set SEND 0.7
+set TIME 0.6
+set FILTER 0.5
+set FOCUS 0.7
+set SPACE 0.5

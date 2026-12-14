@@ -1,0 +1,3 @@
+# A plucked note at 330 Hz through bypass.
+length 2
+input pluck 330 at 0.1 level 0.8

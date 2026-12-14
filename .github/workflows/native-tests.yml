@@ -1,0 +1,26 @@
+name: Native tests
+
+on:
+  push:
+  pull_request:
+
+jobs:
+  native-tests:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v7
+      - uses: actions/setup-python@v7
+        with:
+          python-version: "3.12"
+      - uses: actions/cache@v6
+        with:
+          path: |
+            ~/.platformio
+            ~/.cache/pip
+          key: pio-6.1.19-${{ hashFiles('platformio.ini') }}
+          restore-keys: |
+            pio-6.1.19-
+      - run: pip install platformio==6.1.19
+      - run: pio test -e native
+      - run: pio run -e render
+      - run: tools/bench.sh --runs 1

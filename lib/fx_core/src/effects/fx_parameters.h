@@ -1,0 +1,19 @@
+#pragma once
+#include "fx_config.h"
+
+namespace fx::effects {
+// The settings of the effects in physical units, made from the panel once per block.
+struct FxParameters {
+    // How much of the voice goes into the effects, 0..1.
+    float sendGain = 0.0f;
+    float delayMs = 0.0f;
+    // The corner of the two focus filters (on the repeats, and on the voice into the reverb).
+    float filterHz = fx::filter::FILTER_AT_KNOB_MIN_HZ;
+    // 0..1: 0 flat, 1 the low-pass alone.
+    float focus = 0.0f;
+    // 0..1, the level of the reverb added to the repeats.
+    float reverbLevel = 0.0f;
+    // The decay time (T60) of the reverb.
+    float reverbDecaySeconds = fx::plate::PLATE_DECAY_AT_SPACE_MIN_S;
+};
+}  // namespace fx::effects

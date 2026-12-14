@@ -1,0 +1,9 @@
+# "One, two, three" through the delay: each word comes back once, after TIME (920 ms).
+# The voice: docs/guide/samples/ATTRIBUTION.md
+length 6.5
+target box
+input wav ../../../docs/guide/samples/count-one.wav at 0.2
+input wav ../../../docs/guide/samples/count-two.wav at 2.2
+input wav ../../../docs/guide/samples/count-three.wav at 4.2
+set SEND 0.7
+set TIME 0.6
