@@ -13,7 +13,9 @@ None yet. The first page comes with the first feature you can hear: the delay.
 - `docs/guide/<feature>.md`: the page.
 - `docs/guide/img/<feature>-<what>.svg`: rendered pictures.
 - `docs/guide/scenarios/<feature>-<what>.<ext>`: the scenario each picture was rendered from, so it can be rendered again after the sound changes.
-- `docs/guide/samples/`: recordings to use as input, only when their licence and consent are clear. Generated signals need no file.
+- `docs/guide/samples/`: recordings to use as input, only when their licence and consent are clear, with their attribution in `ATTRIBUTION.md` next to them. Generated signals need no file.
+
+  Examples that show what an effect does to a voice use `count-one.wav`, `count-two.wav` and `count-three.wav` (a spoken "one", "two", "three").
 
 ## Rendering
 
@@ -49,4 +51,4 @@ move TIME to 0.8 at 2.5 over 1.0
 set MODE CHAOS at 4.5
 ```
 
-Examples are in `tools/render/examples/`.
+Examples are in `tools/render/examples/`; the `count-*` ones play the effects on the recorded voice, for example `tools/render.sh tools/render/examples/count-delay.scenario`.

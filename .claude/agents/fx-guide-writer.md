@@ -24,7 +24,7 @@ Pictures come from the render tool of the project (`docs/guide/README.md` says h
 2. Render it to an SVG in `docs/guide/img/` that shows the input on top and the output below, on the same time axis.
 3. Look at the SVG (read it as an image) before you use it: the effect has to be visible at a glance.
 
-Inputs are generated signals (a sung-like vowel, a melodica-like tone, a short pluck, a burst) or files in `docs/guide/samples/` that Jakub put there himself. Choose the input that makes the effect easiest to see, for example a short burst for repeats, a steady tone for a filter sweep.
+To show what an effect does to a voice, use the spoken words in `docs/guide/samples/` (`count-one.wav`, `count-two.wav`, `count-three.wav`). Use a generated signal (a melodica-like tone, a short pluck, a burst, a steady tone) when the words do not make the effect visible, for example a steady tone for a filter sweep, or when the example is about the melodica. Add no other recordings.
 
 ## Page
 

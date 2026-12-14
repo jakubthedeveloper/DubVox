@@ -1,0 +1,10 @@
+# "One, two, three" with SEND at 0 and SPACE up: only the reverb of the voice comes out.
+# The voice: docs/guide/samples/ATTRIBUTION.md
+length 7
+target box
+input wav ../../../docs/guide/samples/count-one.wav at 0.2
+input wav ../../../docs/guide/samples/count-two.wav at 2.2
+input wav ../../../docs/guide/samples/count-three.wav at 4.2
+set SEND 0
+set SPACE 0.8
+set FOCUS 0
