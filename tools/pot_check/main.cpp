@@ -20,6 +20,9 @@ constexpr int SAMPLES_PER_READ = 8;
 constexpr int FULL_SCALE = 255;
 // A smaller change is taken as noise.
 constexpr int MOVE_THRESHOLD = 4;
+// Bit n set skips CHn. A channel with no knob on it floats and reports movement on its own.
+// CH6 and CH7 have nothing connected at the moment.
+constexpr uint8_t SKIPPED_CHANNELS = (1 << 6) | (1 << 7);
 
 struct Channel {
     int reported = 0;
@@ -57,6 +60,8 @@ bool readAveraged(uint8_t channel, int& value) {
     return true;
 }
 
+bool isSkipped(uint8_t channel) { return (SKIPPED_CHANNELS >> channel) & 1; }
+
 int percent(int value) { return (value * 100 + FULL_SCALE / 2) / FULL_SCALE; }
 
 void track(Channel& channel, int value) {
@@ -78,6 +83,7 @@ void printChannel(uint8_t index, const Channel& channel) {
 
 bool scan() {
     for (uint8_t index = 0; index < CHANNEL_COUNT; ++index) {
+        if (isSkipped(index)) continue;
         int value = 0;
         if (!readAveraged(index, value)) return false;
 
