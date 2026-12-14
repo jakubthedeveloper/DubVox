@@ -18,6 +18,7 @@ constexpr size_t WRAP_ROUNDS = 3;
 constexpr size_t EMPTY_LINE_POINTER_FRAMES = 1000;
 constexpr float UNTOUCHED_SAMPLE = 0.7f;
 constexpr float WRITTEN_SAMPLE = 0.3f;
+constexpr size_t FAR_TOO_LONG_DELAY_FRAMES = 1000;
 
 // The n-th sample written to a line, never 0, so a read of cleared memory cannot pass for it.
 float sampleNumber(size_t n) { return static_cast<float>(n + 1); }
@@ -77,6 +78,43 @@ void testZeroFramesIsAnEmptyLineThatNeverTouchesItsMemory() {
     TEST_ASSERT_TRUE(line.read(0) == 0.0f);
 }
 
+void testReadBeforeWriteGivesTheSampleThatIsDFramesOldAfterTheNextWrite() {
+    std::vector<float> memory(LINE_FRAMES);
+    const size_t written = WRAP_ROUNDS * LINE_FRAMES + 3;
+    DelayLine line(memory.data(), memory.size());
+    writeSamples(line, written);
+
+    for (size_t d = 1; d <= line.longestDelay(); ++d) {
+        TEST_ASSERT_EQUAL_FLOAT(sampleNumber(written - d), line.readBeforeWrite(d));
+    }
+}
+
+void testReadBeforeWriteOfZeroFramesIsOneFrame() {
+    std::vector<float> memory(LINE_FRAMES);
+    DelayLine line(memory.data(), memory.size());
+    writeSamples(line, LINE_FRAMES);
+
+    TEST_ASSERT_EQUAL_FLOAT(line.readBeforeWrite(1), line.readBeforeWrite(0));
+    TEST_ASSERT_EQUAL_FLOAT(sampleNumber(LINE_FRAMES - 1), line.readBeforeWrite(0));
+}
+
+void testReadBeforeWriteOfADelayLongerThanTheLineIsTheLongestDelay() {
+    std::vector<float> memory(LINE_FRAMES);
+    DelayLine line(memory.data(), memory.size());
+    writeSamples(line, WRAP_ROUNDS * LINE_FRAMES);
+
+    TEST_ASSERT_EQUAL_FLOAT(line.readBeforeWrite(line.longestDelay()), line.readBeforeWrite(FAR_TOO_LONG_DELAY_FRAMES));
+    TEST_ASSERT_EQUAL_FLOAT(sampleNumber(WRAP_ROUNDS * LINE_FRAMES - line.longestDelay()),
+                            line.readBeforeWrite(FAR_TOO_LONG_DELAY_FRAMES));
+}
+
+void testReadBeforeWriteOnAnEmptyLineIsZero() {
+    DelayLine line(nullptr, 0);
+    line.write(WRITTEN_SAMPLE);
+    TEST_ASSERT_TRUE(line.readBeforeWrite(1) == 0.0f);
+    TEST_ASSERT_TRUE(line.readBeforeWrite(FAR_TOO_LONG_DELAY_FRAMES) == 0.0f);
+}
+
 static_assert(!std::is_copy_constructible_v<DelayLine>, "two lines must never share one buffer");
 static_assert(!std::is_copy_assignable_v<DelayLine>, "two lines must never share one buffer");
 }  // namespace
@@ -89,4 +127,8 @@ void runDelayLineTests() {
     RUN_TEST(testMemoryFullOfNanReadsBackAsExactZerosOnceTheLineIsBuilt);
     RUN_TEST(testANullPointerIsAnEmptyLine);
     RUN_TEST(testZeroFramesIsAnEmptyLineThatNeverTouchesItsMemory);
+    RUN_TEST(testReadBeforeWriteGivesTheSampleThatIsDFramesOldAfterTheNextWrite);
+    RUN_TEST(testReadBeforeWriteOfZeroFramesIsOneFrame);
+    RUN_TEST(testReadBeforeWriteOfADelayLongerThanTheLineIsTheLongestDelay);
+    RUN_TEST(testReadBeforeWriteOnAnEmptyLineIsZero);
 }

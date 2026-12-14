@@ -7,6 +7,7 @@ void runAllocationTests();
 void runBoxMemoryTests();
 void runPanelVoicingTests();
 void runFirstRepeatTests();
+void runWholeWetPathTests();
 
 void setUp() {}
 void tearDown() {}
@@ -23,5 +24,6 @@ int main() {
     runBoxMemoryTests();
     runPanelVoicingTests();
     runFirstRepeatTests();
+    runWholeWetPathTests();
     return UNITY_END();
 }

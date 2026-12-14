@@ -11,8 +11,17 @@ void testBoxMemoryGivesADelayBufferOfTheFramesTheDelayNeeds() {
     TEST_ASSERT_NOT_NULL(memory.delayBuffer);
     TEST_ASSERT_EQUAL_size_t(fx::effects::DELAY_MEMORY_FRAMES, memory.delayBufferFrames);
 }
+
+void testBoxMemoryGivesAReverbBufferOfTheFramesThePlateNeeds() {
+    fx::test::BoxMemory boxMemory;
+    const fx::effects::FxMemory memory = boxMemory.memory();
+
+    TEST_ASSERT_NOT_NULL(memory.reverbBuffer);
+    TEST_ASSERT_EQUAL_size_t(fx::effects::REVERB_MEMORY_FRAMES, memory.reverbBufferFrames);
+}
 }  // namespace
 
 void runBoxMemoryTests() {
     RUN_TEST(testBoxMemoryGivesADelayBufferOfTheFramesTheDelayNeeds);
+    RUN_TEST(testBoxMemoryGivesAReverbBufferOfTheFramesThePlateNeeds);
 }

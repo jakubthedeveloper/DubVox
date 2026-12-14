@@ -20,6 +20,11 @@ class DelayLine {
     // Not checked here: the caller keeps delayFrames <= longestDelay() (TapeDelay does, in setDelayMs).
     float read(size_t delayFrames) const;
 
+    // For a feedback structure that must not include the current input: called before `write`, it gives the
+    // sample that will be `delayFrames` old once the next sample is written (read(delayFrames - 1) now).
+    // The delay is kept between 1 and longestDelay() (1 on a one-frame line); an empty line gives 0.
+    float readBeforeWrite(size_t delayFrames) const;
+
     size_t frames() const;
 
     // The longest delay this line can read back, 0 for an empty line.

@@ -28,6 +28,7 @@ constexpr float SILENCE_SECONDS = 1.0f;
 // The length of the noise, impulse and burst inputs of the wet-only tests.
 constexpr float WET_ONLY_INPUT_SECONDS = 0.5f;
 constexpr float SAFETY_NOISE_SECONDS = 0.25f;
+constexpr float CEILING_NOISE_SECONDS = 0.5f;
 constexpr size_t IMPULSE_FRAME = 100;
 constexpr float BURST_HZ = 1000.0f;
 constexpr size_t BURST_START_FRAME = 100;
@@ -144,6 +145,13 @@ void testNoCornerOfThePanelGivesNanOrInfForASineBurst() {
     assertFiniteForEveryCorner(sineBurstInput());
 }
 
+void testNoCornerOfThePanelGoesAboveTheOutputCeiling() {
+    const Signal noise = fx::test::whiteNoise(fx::test::framesFor(CEILING_NOISE_SECONDS), FULL_SCALE, NOISE_SEED);
+    for (const PanelState& panel : allCorners()) {
+        TEST_ASSERT_TRUE(fx::test::peak(throughNewBox(noise, panel)) <= fx::output::OUTPUT_CEILING);
+    }
+}
+
 void assertProcessWritesExactly(size_t frames) {
     fx::test::BoxMemory memory;
     fx::panel::VocalFxBox box{memory.memory()};
@@ -178,4 +186,5 @@ void runSilentBoxTests() {
     RUN_TEST(testWithSendAndSpaceAtZeroASineBurstGivesSilence);
     RUN_TEST(testNoCornerOfThePanelGivesNanOrInfForNoise);
     RUN_TEST(testNoCornerOfThePanelGivesNanOrInfForASineBurst);
+    RUN_TEST(testNoCornerOfThePanelGoesAboveTheOutputCeiling);
 }

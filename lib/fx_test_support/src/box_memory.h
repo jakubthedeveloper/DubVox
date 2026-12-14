@@ -16,5 +16,6 @@ class BoxMemory {
 
  private:
     std::vector<float> delayBuffer_;
+    std::vector<float> reverbBuffer_;
 };
 }  // namespace fx::test

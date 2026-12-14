@@ -4,6 +4,10 @@
 
 void runDelayLineTests();
 void runFramesTests();
+void runSoftClipTests();
+void runOnePoleLowpassTests();
+void runAllpassTests();
+void runDampedCombTests();
 
 void setUp() {}
 void tearDown() {}
@@ -17,5 +21,9 @@ int main() {
     RUN_TEST(testDspSuiteSeesCoreConfig);
     runDelayLineTests();
     runFramesTests();
+    runSoftClipTests();
+    runOnePoleLowpassTests();
+    runAllpassTests();
+    runDampedCombTests();
     return UNITY_END();
 }

@@ -66,7 +66,7 @@ float WetChain::processSample(float voice) {
 
 ### 3.3 Level 3 - technical details
 
-- Audio: `DelayLine` (ring buffer of `float` over injected memory), `Interpolator` (fractional read), `Glide` (inertia for TIME), `Smoother` (parameter smoothing), `Svf` (filter sections that stay stable while modulated), `SoftClip` (curve), `DcBlocker`, `Allpass` (reverb diffusion).
+- Audio: `DelayLine` (ring buffer of `float` over injected memory), `Interpolator` (fractional read), `Glide` (inertia for TIME), `Smoother` (parameter smoothing), `Svf` (filter sections that stay stable while modulated), `OnePoleLowpass` (TPT, stable while modulated), `SoftClip` (curve), `DcBlocker`, `Allpass` (reverb diffusion), `DampedComb` (the rough plate of T5).
 - Controls: `KnobConditioner` (8-bit value to a smooth 0..1 without steps or wobble), `SwitchDecoder` (SONG/CHAOS read through an ADC channel, with hysteresis), `PanelReader` (eight raw codes to a `PanelState`).
 - Core handoff: `PanelInbox`, a lock-free single-writer, single-reader slot that carries the latest `PanelState` from the control core to the audio core, and the clip flag back.
 
@@ -105,10 +105,11 @@ Buffers are passed in from outside (`FxMemory`), so the ESP32 code can put the d
 
 ### 4.5 Seams to the hardware (later stages)
 
-- Audio in: codec samples to `float` before `VocalFxBox::process()`. Audio out: `float` to codec samples after it.
+- Audio in: codec samples to `float` before `VocalFxBox::process()`. Audio out: `float` to codec samples after it, saturating at full scale, never wrapping.
 - Controls in: eight raw ADS7830 codes into `PanelReader`, on the control core.
 - Between the cores: `PanelInbox`.
 - Indicator out: the clip flag to the LED driver, on the control core.
+- The stage 2 CPU check (from T5): run the full chain with a tail decaying into silence for about 30 s after the input stops (whether the ESP32 FPU is slow on denormals is unverified), and with an input loud enough to keep the output above the soft clip knee on every sample (`tanhf` per sample; T9 adds a second clip in the loop; its cost on the ESP32 is unverified).
 
 ## 5. Test toolkit
 
@@ -139,7 +140,7 @@ Done when: every tool has at least one test that would fail if the tool were wro
 
 **T4. First repeat.** Level 1 test: an impulse with SEND up and FEEDBACK at 0 comes back once, after the TIME delay, with no direct sound. Goes down through `PanelVoicing` (linear placeholder mapping) and `FxParameters`, `WetChain`, a plain `TapeDelay` and `DelayLine` with an integer read, each test first.
 
-**T5. Rough filter and rough plate.** Placeholder `FocusFilter` (one filter section) and a first plate structure, so the whole path from section 4 of the spec exists. Level 2 routing tests: with SEND at 0 and SPACE up, the reverb still gets the voice, through the filter; with SPACE at 0 only the filtered repeats come out; the voice never appears in the output without delay or reverb.
+**T5. Rough filter and rough plate.** Placeholder `FocusFilter` (one filter section), a first plate structure and the `OutputStage` with its soft clip at the 0.9 ceiling, so the whole path from section 4 of the spec exists. Level 2 routing tests: with SEND at 0 and SPACE up, the reverb still gets the voice, through the filter; with SPACE at 0 only the filtered repeats come out; the voice never appears in the output without delay or reverb.
 
 **T6. Host performance check.** A benchmark (not a pass/fail test) that times one second of audio through the full chain on the host and reports samples per second, so changes that cost CPU are visible. The real CPU budget is measured on the ESP32 in stage 2.
 
@@ -162,7 +163,7 @@ Done when: every tool has at least one test that would fail if the tool were wro
 - I/O latency, once measured in stage 2 (if T8 comes before the measurement, in the first delay task after it): `IO_LATENCY_MS` is subtracted from TIME in `PanelVoicing`, the `box` render target delays its output by the same latency so renders show what the musician hears, and a `static_assert` keeps `min(TIME_AT_KNOB_MIN_MS, TIME_AT_KNOB_MAX_MS)` above `IO_LATENCY_MS`;
 - FEEDBACK: below `FEEDBACK_SHARED_KNOB_RANGE` (0.8 of the knob to start with) both modes give the same feedback, so flipping the switch there changes nothing; above it the knob rises to `SONG_FEEDBACK_MAX` (0.95) in SONG and to `CHAOS_FEEDBACK_MAX` (about 1.1) in CHAOS; the curve is continuous and monotonic in both modes, with no dead zone at the top.
 
-**T9. Tape delay behaviour.** Level 2 tests on `TapeDelay`:
+**T9. Tape delay behaviour.** (From T5: the loop soft clip is its own `fx::dsp::SoftClip{knee, ceiling}`, and its constructor then checks the precondition `ceiling/2 <= knee < ceiling` at compile time; the feedback reads through `DelayLine::readBeforeWrite`.) Level 2 tests on `TapeDelay`:
 - a time change glides with inertia: no jump, reaches the new time within `TIME_GLIDE_MS`, no overshoot that can be heard;
 - during the glide the pitch of a repeated sine moves in the expected direction and returns when the glide ends; the pitch ratio of a repeat equals the tape speed now divided by the tape speed when it was recorded (tape motor model);
 - loop gain is never above the feedback setting at any frequency (the loop low-pass at `DELAY_LOOP_LOWPASS_HZ` and high-pass at `DELAY_LOOP_HIGHPASS_HZ` only cut);
@@ -176,10 +177,10 @@ Done when: every tool has at least one test that would fail if the tool were wro
 - `DelayLine`: wrap-around, integer read, buffer from injected memory;
 - `Interpolator`: fractional read accuracy on a sine, no zipper noise while the read position moves. Linear and cubic Hermite both behind one interface, chosen by ear in T2 and by cost in T6;
 - `Glide`: step response, time to reach the target, no overshoot, no denormals in long silence;
-- `SoftClip`: odd, monotonic, slope 1 near zero, never above the ceiling, continuous slope (no hard corner);
+- `SoftClip` (built in T5 for the output stage): its tests from T5 stay; T10 only checks its use inside the delay loop;
 - `Svf` high-pass and low-pass: response at the corner and far from it matches the design formula, stays quiet while the corner moves.
 
-**T11. Control conditioning and core handoff.** Level 3 tests on `KnobConditioner`, `SwitchDecoder`, `PanelReader` and `PanelInbox`:
+**T11. Control conditioning and core handoff.** (From T5: `PanelReader` gives finite values in 0..1 for any raw code.) Level 3 tests on `KnobConditioner`, `SwitchDecoder`, `PanelReader` and `PanelInbox`:
 - a knob at rest with ±1 LSB of noise gives a value that does not move (no wobble);
 - a slow turn over the full range gives no step bigger than the configured limit (no stairs), with TIME as the hardest case. RudeBox applies a change only after 2 LSB, which is fine for drum settings captured at a hit but would make TIME move in steps;
 - a fast turn reaches the target within the configured time;
@@ -199,11 +200,11 @@ Delay done when: all T7 tests pass. This is the core part of stage 3; the device
 
 **T14. Panel-level reverb tests.** SPACE at 0 gives no reverb; turning SPACE up makes the reverb both louder and longer; the delay repeats do not change level with SPACE; at maximum SPACE the tail decays (no endless ringing) and the output stays under the ceiling; no click when SPACE moves.
 
-**T15. Plate reverb.** Level 2 tests: wet only (nothing at time zero of an impulse response), decay time grows monotonically with the decay parameter and stays finite at maximum, the tail gets dense (no audible single echoes, measured as echo density after a set time), no DC build-up, tails reach exact zero instead of lingering as denormals. Level 3 tests for `Allpass` and the modulated delay taps. The algorithm is chosen by ear: render candidates with T2 (proposal: start from a Dattorro-style plate scaled to 44.1 kHz) and record the buffer sizes in section 4.4.
+**T15. Plate reverb.** Level 2 tests: wet only (nothing at time zero of an impulse response), decay time grows monotonically with the decay parameter and stays finite at maximum, the tail gets dense (no audible single echoes, measured as echo density after a set time), no DC build-up, tails reach exact zero instead of lingering as denormals. Level 3 tests for `Allpass` and the modulated delay taps. (From T5: the rough plate has about +20 dB gain at DC and bends in the output clip at normal levels; give the new plate an input or makeup gain so that at SPACE 1 a voice peaking at the CLIP threshold, -3 dBFS, stays mostly under the output soft clip knee, and keep `reverbDecaySeconds` meaning T60 in seconds; test the feedback per delay line against the setting, since the T5 decay band does not catch every line getting the same feedback.) The algorithm is chosen by ear: render candidates with T2 (proposal: start from a Dattorro-style plate scaled to 44.1 kHz) and record the buffer sizes in section 4.4.
 
 ### Safety and output
 
-**T16. Every setting is safe.** The acceptance test behind spec section 2. Sweep every corner of the panel (each knob at 0 and 1, both modes, pedal at 0 and 1: 256 combinations) with loud noise and with loud sine bursts. For each one: output peak under the ceiling, no NaN or Inf, no DC, silence after the input stops and FEEDBACK goes down. A second test jumps between random corners every block, flips the mode switch, and checks the click detector.
+**T16. Every setting is safe.** The acceptance test behind spec section 2. (From T5: also a `PanelState` with NaN and out-of-range values gives finite output under the ceiling.) Sweep every corner of the panel (each knob at 0 and 1, both modes, pedal at 0 and 1: 256 combinations) with loud noise and with loud sine bursts. For each one: output peak under the ceiling, no NaN or Inf, no DC, silence after the input stops and FEEDBACK goes down. A second test jumps between random corners every block, flips the mode switch, and checks the click detector.
 
 **T17. Clip indicator.** `ClipMeter` tests: the flag comes on when the input peak passes -3 dBFS, stays on for 150 ms so a short peak is visible, and goes off after it.
 

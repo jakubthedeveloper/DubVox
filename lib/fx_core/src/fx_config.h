@@ -1,4 +1,6 @@
 #pragma once
+#include <array>
+#include <cstddef>
 
 static_assert(__cplusplus >= 201703L, "The FX core needs C++17");
 
@@ -24,3 +26,81 @@ static_assert(TIME_AT_KNOB_MAX_MS >= 10.0f && TIME_AT_KNOB_MAX_MS <= 3000.0f,
               "TIME_AT_KNOB_MAX_MS must be between 10 and 3000");
 static_assert(TIME_AT_KNOB_MIN_MS != TIME_AT_KNOB_MAX_MS, "the TIME knob must change the delay time");
 }  // namespace fx::delay
+
+namespace fx::filter {
+// The corner of the FILTER knob at each end, on an exponential curve (equal ratio per turn) between them.
+inline constexpr float FILTER_AT_KNOB_MIN_HZ = 200.0f;
+static_assert(FILTER_AT_KNOB_MIN_HZ >= 20.0f && FILTER_AT_KNOB_MIN_HZ <= 20000.0f,
+              "FILTER_AT_KNOB_MIN_HZ must be between 20 and 20000");
+inline constexpr float FILTER_AT_KNOB_MAX_HZ = 8000.0f;
+static_assert(FILTER_AT_KNOB_MAX_HZ >= 20.0f && FILTER_AT_KNOB_MAX_HZ <= 20000.0f,
+              "FILTER_AT_KNOB_MAX_HZ must be between 20 and 20000");
+static_assert(FILTER_AT_KNOB_MIN_HZ != FILTER_AT_KNOB_MAX_HZ, "the FILTER knob must change the corner");
+
+// Not a tuning value: the highest corner a filter takes, as a share of the sample rate, so tan(pi fc / fs)
+// stays finite and well away from its pole at fs / 2.
+inline constexpr float HIGHEST_CORNER_PER_SAMPLE_RATE = 0.45f;
+static_assert(HIGHEST_CORNER_PER_SAMPLE_RATE > 0.0f && HIGHEST_CORNER_PER_SAMPLE_RATE < 0.5f,
+              "HIGHEST_CORNER_PER_SAMPLE_RATE must be above 0 and below 0.5 (tan has its pole at fs / 2)");
+static_assert(FILTER_AT_KNOB_MIN_HZ < HIGHEST_CORNER_PER_SAMPLE_RATE * static_cast<float>(fx::audio::SAMPLE_RATE_HZ),
+              "FILTER_AT_KNOB_MIN_HZ must be below 0.45 of the sample rate");
+static_assert(FILTER_AT_KNOB_MAX_HZ < HIGHEST_CORNER_PER_SAMPLE_RATE * static_cast<float>(fx::audio::SAMPLE_RATE_HZ),
+              "FILTER_AT_KNOB_MAX_HZ must be below 0.45 of the sample rate");
+}  // namespace fx::filter
+
+namespace fx::output {
+// The wet signal never goes above this, of full scale (spec section 6, "Protection").
+inline constexpr float OUTPUT_CEILING = 0.9f;
+static_assert(OUTPUT_CEILING >= 0.5f && OUTPUT_CEILING <= 1.0f, "OUTPUT_CEILING must be between 0.5 and 1.0");
+// Below this level, of full scale, the output passes unchanged; above it the soft clip bends towards the ceiling.
+inline constexpr float OUTPUT_SOFT_CLIP_KNEE = 0.6f;
+static_assert(OUTPUT_SOFT_CLIP_KNEE >= 0.1f && OUTPUT_SOFT_CLIP_KNEE < OUTPUT_CEILING,
+              "OUTPUT_SOFT_CLIP_KNEE must be between 0.1 and below OUTPUT_CEILING");
+// The soft clip's precondition: from half the ceiling up, ceiling - knee is exact in float (Sterbenz lemma), so the
+// bend ends exactly at the ceiling and never above it.
+static_assert(OUTPUT_SOFT_CLIP_KNEE >= OUTPUT_CEILING / 2.0f,
+              "OUTPUT_SOFT_CLIP_KNEE must be at least half of OUTPUT_CEILING");
+static_assert(OUTPUT_SOFT_CLIP_KNEE + (OUTPUT_CEILING - OUTPUT_SOFT_CLIP_KNEE) <= OUTPUT_CEILING,
+              "the soft clip must end at or below OUTPUT_CEILING in float");
+}  // namespace fx::output
+
+namespace fx::plate {
+// The rough plate, a stand-in until the final plate is chosen by ear. The first four comb and first two allpass
+// lengths of Freeverb at 44.1 kHz (Jezar at Dreampoint, public domain).
+inline constexpr std::array<size_t, 4> PLATE_COMB_FRAMES = {1116, 1188, 1277, 1356};
+static_assert([] {
+    for (size_t frames : PLATE_COMB_FRAMES) {
+        if (frames < 100 || frames > 10000) return false;
+    }
+    return true;
+}(), "each of PLATE_COMB_FRAMES must be between 100 and 10000");
+inline constexpr std::array<size_t, 2> PLATE_ALLPASS_FRAMES = {556, 441};
+static_assert([] {
+    for (size_t frames : PLATE_ALLPASS_FRAMES) {
+        if (frames < 50 || frames > 5000) return false;
+    }
+    return true;
+}(), "each of PLATE_ALLPASS_FRAMES must be between 50 and 5000");
+inline constexpr float PLATE_ALLPASS_GAIN = 0.5f;
+static_assert(PLATE_ALLPASS_GAIN >= 0.0f && PLATE_ALLPASS_GAIN <= 0.9f, "PLATE_ALLPASS_GAIN must be between 0 and 0.9");
+// The share of the previous damped value each comb keeps: more damping, darker and shorter highs.
+inline constexpr float PLATE_DAMPING = 0.2f;
+static_assert(PLATE_DAMPING >= 0.0f && PLATE_DAMPING <= 0.9f, "PLATE_DAMPING must be between 0 and 0.9");
+// The decay time (T60) at each end of SPACE, on a straight line between them; comb feedbacks of about 0.7 and 0.9.
+inline constexpr float PLATE_DECAY_AT_SPACE_MIN_S = 0.55f;
+static_assert(PLATE_DECAY_AT_SPACE_MIN_S >= 0.1f && PLATE_DECAY_AT_SPACE_MIN_S <= 20.0f,
+              "PLATE_DECAY_AT_SPACE_MIN_S must be between 0.1 and 20");
+inline constexpr float PLATE_DECAY_AT_SPACE_MAX_S = 1.9f;
+static_assert(PLATE_DECAY_AT_SPACE_MAX_S >= 0.1f && PLATE_DECAY_AT_SPACE_MAX_S <= 20.0f,
+              "PLATE_DECAY_AT_SPACE_MAX_S must be between 0.1 and 20");
+static_assert(PLATE_DECAY_AT_SPACE_MAX_S >= PLATE_DECAY_AT_SPACE_MIN_S,
+              "PLATE_DECAY_AT_SPACE_MAX_S must not be below PLATE_DECAY_AT_SPACE_MIN_S");
+// Not tuning values: the decay times the plate keeps any setting between (0, negative and NaN give the shortest,
+// infinity the longest), so every comb feedback stays in [0, 1) and the plate stays stable.
+inline constexpr float PLATE_SHORTEST_DECAY_S = 0.01f;
+inline constexpr float PLATE_LONGEST_DECAY_S = 20.0f;
+static_assert(PLATE_SHORTEST_DECAY_S > 0.0f && PLATE_SHORTEST_DECAY_S <= PLATE_DECAY_AT_SPACE_MIN_S,
+              "PLATE_SHORTEST_DECAY_S must be above 0 and not above PLATE_DECAY_AT_SPACE_MIN_S");
+static_assert(PLATE_LONGEST_DECAY_S >= PLATE_DECAY_AT_SPACE_MAX_S && PLATE_LONGEST_DECAY_S <= 20.0f,
+              "PLATE_LONGEST_DECAY_S must be between PLATE_DECAY_AT_SPACE_MAX_S and 20");
+}  // namespace fx::plate

@@ -5,6 +5,9 @@
 void runFxMemoryTests();
 void runTapeDelayTests();
 void runWetChainTests();
+void runFocusFilterTests();
+void runOutputStageTests();
+void runPlateReverbTests();
 
 void setUp() {}
 void tearDown() {}
@@ -19,5 +22,8 @@ int main() {
     runFxMemoryTests();
     runTapeDelayTests();
     runWetChainTests();
+    runFocusFilterTests();
+    runOutputStageTests();
+    runPlateReverbTests();
     return UNITY_END();
 }

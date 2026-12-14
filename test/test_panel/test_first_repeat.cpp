@@ -18,6 +18,9 @@ using fx::panel::PanelState;
 using fx::test::Signal;
 
 namespace {
+// The loudest level the output soft clip passes unchanged, so the repeat can be compared sample for sample.
+// It follows the knee when the knee is tuned.
+constexpr float TEST_LEVEL_BELOW_KNEE = fx::output::OUTPUT_SOFT_CLIP_KNEE;
 constexpr float FULL_SCALE = 1.0f;
 constexpr size_t IMPULSE_FRAME = 1000;
 // Render after the repeat, so a second or a late repeat would show up.
@@ -68,15 +71,13 @@ void assertSameSamples(const Signal& expected, const Signal& actual) {
 void assertOneRepeatOfAnImpulse(float send, float time) {
     const size_t repeatFrame = IMPULSE_FRAME + delayFramesAt(time);
     const size_t frames = repeatFrame + fx::test::framesFor(AFTER_REPEAT_SECONDS);
-    const Signal voice = fx::test::impulse(frames, IMPULSE_FRAME, FULL_SCALE);
+    const Signal voice = fx::test::impulse(frames, IMPULSE_FRAME, TEST_LEVEL_BELOW_KNEE);
 
-    assertSameSamples(fx::test::impulse(frames, repeatFrame, send * FULL_SCALE),
+    assertSameSamples(fx::test::impulse(frames, repeatFrame, send * TEST_LEVEL_BELOW_KNEE),
                       throughNewBox(voice, panelWith(send, time)));
 }
 
-Signal fullScaleNoise() {
-    return fx::test::whiteNoise(fx::test::framesFor(NOISE_SECONDS), FULL_SCALE, NOISE_SEED);
-}
+Signal noiseAt(float level) { return fx::test::whiteNoise(fx::test::framesFor(NOISE_SECONDS), level, NOISE_SEED); }
 
 void testWithTimeAtZeroTheVoiceComesBackOnceAfterTheShortestTime() {
     assertOneRepeatOfAnImpulse(FULL_SEND, 0.0f);
@@ -95,14 +96,14 @@ void testTheRepeatFollowsSend() {
 }
 
 void testNothingOfTheVoiceComesOutBeforeTheRepeat() {
-    const Signal wet = throughNewBox(fullScaleNoise(), panelWith(FULL_SEND, 0.0f));
+    const Signal wet = throughNewBox(noiseAt(FULL_SCALE), panelWith(FULL_SEND, 0.0f));
     const size_t delayFrames = delayFramesAt(0.0f);
 
     for (size_t n = 0; n < delayFrames; ++n) TEST_ASSERT_TRUE_MESSAGE(wet[n] == 0.0f, "direct sound before the repeat");
 }
 
 void testTheRepeatIsTheVoiceDelayedSampleForSample() {
-    const Signal voice = fullScaleNoise();
+    const Signal voice = noiseAt(TEST_LEVEL_BELOW_KNEE);
     const size_t delayFrames = delayFramesAt(0.0f);
     Signal delayed(voice.size(), 0.0f);
     for (size_t n = delayFrames; n < voice.size(); ++n) delayed[n] = voice[n - delayFrames];

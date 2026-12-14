@@ -26,6 +26,12 @@ float DelayLine::read(size_t delayFrames) const {
     return memory_[index];
 }
 
+// Before the write the latest sample is one frame older than it will be after it, so the delay reads one less.
+// At least 1 frame, so the current input is never part of a feedback path.
+float DelayLine::readBeforeWrite(size_t delayFrames) const {
+    return read(std::max<size_t>(1, std::min(delayFrames, longestDelay())) - 1);
+}
+
 size_t DelayLine::frames() const { return frames_; }
 
 size_t DelayLine::longestDelay() const { return frames_ == 0 ? 0 : frames_ - 1; }
