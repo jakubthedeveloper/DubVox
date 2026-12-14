@@ -94,6 +94,11 @@ bool containsNanOrInf(const Signal& signal) {
     return std::any_of(signal.begin(), signal.end(), [](float sample) { return !std::isfinite(sample); });
 }
 
+bool containsSubnormal(const Signal& signal) {
+    return std::any_of(signal.begin(), signal.end(),
+                       [](float sample) { return std::fpclassify(sample) == FP_SUBNORMAL; });
+}
+
 float amplitudeAt(const Signal& signal, float frequencyHz) {
     // Single-bin DTFT with a symmetric Hann window, normalised by the window's coherent gain.
     const size_t frames = signal.size();

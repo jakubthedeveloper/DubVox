@@ -38,6 +38,7 @@ Tests mirror the levels: `test/test_panel/`, `test/test_effects/`, `test/test_ds
 - Buffers are passed in from outside, never allocated by the effect.
 - Control values arrive once per block. Every parameter the audio can hear is smoothed per sample inside the effect, so no control change makes a click.
 - Long silent tails end in exact zeros, never in denormals.
+- Every value stored and fed back from one sample to the next goes through `fx::dsp::flushToZero`.
 
 ## Configuration
 

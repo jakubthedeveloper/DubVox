@@ -1,0 +1,42 @@
+#pragma once
+#include <cstddef>
+
+namespace fx::test {
+// Provable upper bounds on how long the core's recursive blocks take, after their input stops, to hold and give only
+// exact zeros (fx::audio::EXACT_ZERO_BELOW). Computed in double from the formulas, independently of the core, so a
+// test can say "exactly 0 from here on" without a magic number. Every bound is the frame count itself; a test adds
+// its margin with withTailMargin.
+
+// Float rounding (a few parts in 1e7 per step or pass) and the comb's damping low-pass reaching back into the pass
+// before (about 1 % on the time) are not in the bounds; half as long again covers both many times over.
+inline constexpr double TAIL_TIME_MARGIN = 1.5;
+
+// The frames of whole passes a value starting at most at `peakBound` and falling by at most `gainPerPass` (0..1)
+// each pass of `passFrames` needs to fall below EXACT_ZERO_BELOW. 0 when it is below already.
+size_t framesToFallBelow(double peakBound, double gainPerPass, size_t passFrames);
+
+// OnePoleLowpass at `cornerHz` (below fs / 4): with zero input its state falls by exactly (1 - g) / (1 + g) per
+// sample, g = tan(pi fc / fs), from at most the input peak (for g <= 1 the update is a convex mix of state and
+// input). Once the state is flushed the next output is 0: one sample more.
+size_t onePoleFramesToExactZero(float cornerHz, double inputPeak);
+
+// DampedComb: its line holds at most peak / (1 - g). With zero input the line takes g times the damping low-pass
+// output, and that low-pass has gain 1 at DC and an all-positive response, so every M + J frames fall by at most
+// g + d^J (1 - g): about g for J around 10 at d = 0.2, so the true time is about 1 % above passes * M (covered by the
+// margin). Then one round of the line (framesToHold(M)) writes every cell as exact 0.
+size_t combFramesToExactZero(size_t delayFrames, double feedback, double inputPeak);
+
+// Allpass: its line takes (1 - g^2) x + g w[-M], so it holds at most (1 + g) peak and with zero input falls by
+// exactly g per pass of M frames. Then one round of the line writes every cell as exact 0, and the output (delayed
+// minus g times a zero input) is 0.
+size_t allpassFramesToExactZero(size_t delayFrames, double gain, double inputPeak);
+
+// The rough plate at a decay time: each comb with the Moorer feedback 10^(-3 M / (fs T60)), all in parallel (the
+// slowest counts); then the allpasses in series, each with zero input once all before it are silent. The first one
+// gets the average of the comb outputs (each at most its line peak); an allpass passes on at most (1 + 2 g) times its
+// input peak (delayed - g x). Exact zeros in every buffer cell and at the output after this.
+size_t plateFramesToExactZero(double decaySeconds, double inputPeak);
+
+// `frames` times TAIL_TIME_MARGIN, rounded up.
+size_t withTailMargin(size_t frames);
+}  // namespace fx::test

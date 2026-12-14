@@ -8,6 +8,7 @@ void runBoxMemoryTests();
 void runPanelVoicingTests();
 void runFirstRepeatTests();
 void runWholeWetPathTests();
+void runSilentTailsTests();
 
 void setUp() {}
 void tearDown() {}
@@ -25,5 +26,6 @@ int main() {
     runPanelVoicingTests();
     runFirstRepeatTests();
     runWholeWetPathTests();
+    runSilentTailsTests();
     return UNITY_END();
 }

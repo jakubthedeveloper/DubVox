@@ -10,6 +10,7 @@
 #include "dsp/one_pole_lowpass.h"
 #include "fx_config.h"
 #include "generators.h"
+#include "tail_bounds.h"
 
 using fx::dsp::OnePoleLowpass;
 using fx::test::Signal;
@@ -40,6 +41,9 @@ constexpr float AT_THREE_QUARTERS_OF_THE_SAMPLE_RATE_HZ = 0.75f * SAMPLE_RATE_HZ
 // At the highest corner kept (0.45 fs) the impulse response has an L1 norm of about 1.73, the most it can
 // raise a peak; anything kept below fs / 2 stays bounded like this.
 constexpr float HIGHEST_CORNER_PEAK_GAIN = 2.0f;
+constexpr float TAIL_NOISE_SECONDS = 0.1f;
+constexpr float TAIL_SECONDS = 10.0f;
+constexpr size_t IMPULSE_RESPONSE_FRAMES = 2000;
 
 Signal throughLowpass(OnePoleLowpass& lowpass, const Signal& input) {
     Signal output;
@@ -95,6 +99,46 @@ void testACornerAtOrAboveHalfTheSampleRateStaysFiniteAndBounded() {
         TEST_ASSERT_TRUE(fx::test::peak(output) <= HIGHEST_CORNER_PEAK_GAIN * fx::test::peak(input));
     }
 }
+
+struct TailRun {
+    OnePoleLowpass lowpass;
+    Signal output;
+    // From here on the output must be exactly 0: the one-pole's provable bound with the margin.
+    size_t zeroFrom;
+};
+
+// Full-scale noise at the lowest corner, then 10 s of silence.
+TailRun noiseThenSilence() {
+    TailRun run;
+    run.lowpass.setCornerHz(LOW_CORNER_HZ);
+    Signal input = fx::test::whiteNoise(fx::test::framesFor(TAIL_NOISE_SECONDS), FULL_SCALE, NOISE_SEED);
+    const size_t silenceStart = input.size();
+    run.zeroFrom = silenceStart + fx::test::withTailMargin(fx::test::onePoleFramesToExactZero(
+                                      LOW_CORNER_HZ, static_cast<double>(fx::test::peak(input))));
+    input.resize(silenceStart + fx::test::framesFor(TAIL_SECONDS), 0.0f);
+    run.output = throughLowpass(run.lowpass, input);
+    return run;
+}
+
+void testAfterNoiseTheOutputEndsInExactZeros() {
+    const TailRun run = noiseThenSilence();
+    for (size_t n = run.zeroFrom; n < run.output.size(); ++n) {
+        TEST_ASSERT_TRUE_MESSAGE(run.output[n] == 0.0f, "not exactly 0");
+    }
+}
+
+// The state was exactly 0, not a denormal that an impulse would add to.
+void testAfterTheTailAnImpulseGivesTheResponseOfANewFilter() {
+    TailRun run = noiseThenSilence();
+    OnePoleLowpass fresh;
+    fresh.setCornerHz(LOW_CORNER_HZ);
+    const Signal impulse = fx::test::impulse(IMPULSE_RESPONSE_FRAMES, 0);
+    const Signal expected = throughLowpass(fresh, impulse);
+    const Signal actual = throughLowpass(run.lowpass, impulse);
+    for (size_t n = 0; n < expected.size(); ++n) {
+        TEST_ASSERT_TRUE_MESSAGE(actual[n] == expected[n], "not the impulse response of a new filter");
+    }
+}
 }  // namespace
 
 void runOnePoleLowpassTests() {
@@ -102,4 +146,6 @@ void runOnePoleLowpassTests() {
     RUN_TEST(testTheGainAtTheCornerIsMinusThreeDecibels);
     RUN_TEST(testACornerJumpingEveryBlockStaysFiniteAndBounded);
     RUN_TEST(testACornerAtOrAboveHalfTheSampleRateStaysFiniteAndBounded);
+    RUN_TEST(testAfterNoiseTheOutputEndsInExactZeros);
+    RUN_TEST(testAfterTheTailAnImpulseGivesTheResponseOfANewFilter);
 }

@@ -8,6 +8,7 @@ void runSoftClipTests();
 void runOnePoleLowpassTests();
 void runAllpassTests();
 void runDampedCombTests();
+void runFlushToZeroTests();
 
 void setUp() {}
 void tearDown() {}
@@ -25,5 +26,6 @@ int main() {
     runOnePoleLowpassTests();
     runAllpassTests();
     runDampedCombTests();
+    runFlushToZeroTests();
     return UNITY_END();
 }

@@ -13,6 +13,14 @@ static_assert(SAMPLE_RATE_HZ >= 22050 && SAMPLE_RATE_HZ <= 96000,
 // and in the listening render alike.
 inline constexpr int BLOCK_FRAMES = 64;
 static_assert(BLOCK_FRAMES >= 16 && BLOCK_FRAMES <= 256, "BLOCK_FRAMES must be between 16 and 256");
+
+// Not a tuning value: a value stored and fed back from one sample to the next is set to exactly 0 below this, of
+// full scale (about -300 dBFS), so silent tails end in exact zeros instead of denormals. Far above the denormal range
+// (below about 1.2e-38): a value at the floor times the smallest coefficient in the core (about 6e-10, the longest
+// plate comb's feedback at PLATE_SHORTEST_DECAY_S) is still a normal float. 1e-6 is about -120 dBFS.
+inline constexpr float EXACT_ZERO_BELOW = 1e-15f;
+static_assert(EXACT_ZERO_BELOW >= 1e-20f && EXACT_ZERO_BELOW <= 1e-6f,
+              "EXACT_ZERO_BELOW must be between 1e-20 and 1e-6");
 }  // namespace fx::audio
 
 namespace fx::delay {

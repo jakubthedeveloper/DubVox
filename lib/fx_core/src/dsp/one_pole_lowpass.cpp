@@ -3,6 +3,7 @@
 #include <algorithm>
 #include <cmath>
 
+#include "dsp/flush_to_zero.h"
 #include "fx_config.h"
 
 namespace fx::dsp {
@@ -23,10 +24,11 @@ void OnePoleLowpass::setCornerHz(float hz) {
 }
 
 // v = (x - s) G, lp = v + s, s = lp + v (Zavalishin, ch. 3): a trapezoidal integrator, stable as the corner moves.
+// The state is fed back, so it is flushed: a silent tail ends in exact zeros.
 float OnePoleLowpass::process(float input) {
     const float v = (input - state_) * gain_;
     const float lowpass = v + state_;
-    state_ = lowpass + v;
+    state_ = flushToZero(lowpass + v);
     return lowpass;
 }
 }  // namespace fx::dsp

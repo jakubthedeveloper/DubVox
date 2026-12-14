@@ -20,6 +20,8 @@ float peak(const Signal& signal);
 float rms(const Signal& signal);
 float dcOffset(const Signal& signal);
 bool containsNanOrInf(const Signal& signal);
+// True when a sample is a denormal: not exactly 0 and smaller in magnitude than the smallest normal float (FLT_MIN).
+bool containsSubnormal(const Signal& signal);
 
 // The amplitude of the sine component at one frequency, over the whole Hann-windowed signal.
 // A sine of amplitude A at that frequency measures A. Signals under 3 frames measure 0.

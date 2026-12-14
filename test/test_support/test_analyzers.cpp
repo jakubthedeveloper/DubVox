@@ -1,8 +1,10 @@
 #include <unity.h>
 
+#include <cfloat>
 #include <cmath>
 #include <cstddef>
 #include <cstdint>
+#include <initializer_list>
 #include <limits>
 
 #include "analyzers.h"
@@ -88,6 +90,23 @@ void testMinusInfIsFound() {
     TEST_ASSERT_TRUE(fx::test::containsNanOrInf(sineWithOneSample(-std::numeric_limits<float>::infinity())));
 }
 
+void testExactZerosAndNormalSamplesAreNoSubnormals() {
+    Signal signal = fx::test::sine(1000, 1000.0f, 0.5f);
+    signal[0] = 0.0f;
+    signal[1] = -0.0f;
+    signal[2] = FLT_MIN;
+    signal[3] = -FLT_MIN;
+    TEST_ASSERT_FALSE(fx::test::containsSubnormal(signal));
+}
+
+void testASubnormalIsFound() {
+    const float largestDenormal = std::nextafter(FLT_MIN, 0.0f);
+    const float smallestDenormal = std::numeric_limits<float>::denorm_min();
+    for (float denormal : {largestDenormal, -largestDenormal, smallestDenormal, -smallestDenormal}) {
+        TEST_ASSERT_TRUE(fx::test::containsSubnormal(sineWithOneSample(denormal)));
+    }
+}
+
 void testPeakOfEmptyIsZero() { TEST_ASSERT_TRUE(fx::test::peak(Signal{}) == 0.0f); }
 
 void testRmsOfEmptyIsZero() { TEST_ASSERT_TRUE(fx::test::rms(Signal{}) == 0.0f); }
@@ -97,6 +116,8 @@ void testDcOffsetOfEmptyIsZero() { TEST_ASSERT_TRUE(fx::test::dcOffset(Signal{})
 void testAmplitudeAtOfEmptyIsZero() { TEST_ASSERT_TRUE(fx::test::amplitudeAt(Signal{}, 1000.0f) == 0.0f); }
 
 void testEmptyHasNoNanOrInf() { TEST_ASSERT_FALSE(fx::test::containsNanOrInf(Signal{})); }
+
+void testEmptyHasNoSubnormal() { TEST_ASSERT_FALSE(fx::test::containsSubnormal(Signal{})); }
 
 void testFirstArrivalOfEmptyIsNone() { TEST_ASSERT_FALSE(fx::test::firstArrival(Signal{}, 0.5f).has_value()); }
 
@@ -229,11 +250,14 @@ void runAnalyzerTests() {
     RUN_TEST(testNanIsFound);
     RUN_TEST(testPlusInfIsFound);
     RUN_TEST(testMinusInfIsFound);
+    RUN_TEST(testExactZerosAndNormalSamplesAreNoSubnormals);
+    RUN_TEST(testASubnormalIsFound);
     RUN_TEST(testPeakOfEmptyIsZero);
     RUN_TEST(testRmsOfEmptyIsZero);
     RUN_TEST(testDcOffsetOfEmptyIsZero);
     RUN_TEST(testAmplitudeAtOfEmptyIsZero);
     RUN_TEST(testEmptyHasNoNanOrInf);
+    RUN_TEST(testEmptyHasNoSubnormal);
     RUN_TEST(testFirstArrivalOfEmptyIsNone);
     RUN_TEST(testDecayTimeOfEmptyIsNone);
     RUN_TEST(testPitchOfEmptyIsNone);

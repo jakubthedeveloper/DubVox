@@ -15,6 +15,7 @@ void runInstrumentTests();
 void runScenarioTests();
 void runRenderTests();
 void runThroughputTests();
+void runTailBoundsTests();
 
 void setUp() {}
 void tearDown() {}
@@ -42,5 +43,6 @@ int main() {
     runScenarioTests();
     runRenderTests();
     runThroughputTests();
+    runTailBoundsTests();
     return UNITY_END();
 }

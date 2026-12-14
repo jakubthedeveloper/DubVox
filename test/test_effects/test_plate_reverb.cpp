@@ -15,6 +15,7 @@
 #include "effects/plate_reverb.h"
 #include "fx_config.h"
 #include "generators.h"
+#include "tail_bounds.h"
 
 using fx::effects::PlateReverb;
 using fx::effects::REVERB_MEMORY_FRAMES;
@@ -43,6 +44,8 @@ constexpr float TAIL_WINDOW_SECONDS = 0.5f;
 // Half the fall the longest decay the plate keeps gives between the first and the last window of the silence;
 // damping only makes the fall faster.
 constexpr float TAIL_FALL_SHARE = 0.5f;
+// After the time limit the output must stay exactly 0 for this long.
+constexpr float STAYS_SILENT_SECONDS = 2.0f;
 
 constexpr size_t shortestCombFrames() {
     size_t shortest = fx::plate::PLATE_COMB_FRAMES[0];
@@ -181,6 +184,33 @@ void testAnInfiniteDecayTimeGivesAStableDecayingTail() {
     assertFiniteAndDecayingAfterNoise(std::numeric_limits<float>::infinity());
 }
 
+// 2 s of full-scale noise, then silence: by the time limit (the plate's provable bound from the decay time and the
+// floor, with the margin) every cell of the buffer and the output are exactly 0, and the output stays 0 for 2 s
+// more. Sample by sample, so the long decays need no signal of minutes in memory.
+void assertTheTailEndsInExactZeros(float decaySeconds) {
+    PlateOnMemory plate;
+    plate.plate.set(FULL_LEVEL, decaySeconds);
+    const Signal noise = fullScaleNoise();
+    throughPlate(plate.plate, noise);
+    const double noisePeak = static_cast<double>(fx::test::peak(noise));
+    const size_t zeroFrom =
+        fx::test::withTailMargin(fx::test::plateFramesToExactZero(static_cast<double>(decaySeconds), noisePeak));
+    float lastBeforeTheLimit = 0.0f;
+    for (size_t n = 0; n < zeroFrom; ++n) lastBeforeTheLimit = plate.plate.process(0.0f);
+
+    TEST_ASSERT_TRUE_MESSAGE(lastBeforeTheLimit == 0.0f, "the output is not exactly 0 by the time limit");
+    for (float cell : plate.memory) TEST_ASSERT_TRUE_MESSAGE(cell == 0.0f, "a buffer cell is not exactly 0");
+    for (size_t n = 0; n < fx::test::framesFor(STAYS_SILENT_SECONDS); ++n) {
+        TEST_ASSERT_TRUE_MESSAGE(plate.plate.process(0.0f) == 0.0f, "not exactly 0 after the time limit");
+    }
+}
+
+void testAtTheLongestSpaceTheTailEndsInExactZeros() { assertTheTailEndsInExactZeros(PLATE_DECAY_AT_SPACE_MAX_S); }
+
+void testAtTheLongestDecayTheTailEndsInExactZeros() {
+    assertTheTailEndsInExactZeros(fx::plate::PLATE_LONGEST_DECAY_S);
+}
+
 static_assert(!std::is_copy_constructible_v<PlateReverb>, "two plates must never share one buffer");
 static_assert(!std::is_copy_assignable_v<PlateReverb>, "two plates must never share one buffer");
 }  // namespace
@@ -198,4 +228,6 @@ void runPlateReverbTests() {
     RUN_TEST(testADecayTimeOfZeroOrBelowGivesAStableDecayingTail);
     RUN_TEST(testANanDecayTimeGivesAStableDecayingTail);
     RUN_TEST(testAnInfiniteDecayTimeGivesAStableDecayingTail);
+    RUN_TEST(testAtTheLongestSpaceTheTailEndsInExactZeros);
+    RUN_TEST(testAtTheLongestDecayTheTailEndsInExactZeros);
 }

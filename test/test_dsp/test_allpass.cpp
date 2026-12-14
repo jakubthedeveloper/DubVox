@@ -9,6 +9,7 @@
 #include "dsp/allpass.h"
 #include "dsp/delay_line.h"
 #include "generators.h"
+#include "tail_bounds.h"
 
 using fx::dsp::Allpass;
 using fx::dsp::DelayLine;
@@ -30,6 +31,9 @@ constexpr float GUARD_VALUE = 0.123f;
 constexpr uint32_t NOISE_SEED = 29;
 constexpr float NOISE_SECONDS = 0.5f;
 constexpr size_t NO_MEMORY_POINTER_FRAMES = 1000;
+// The first plate allpass.
+constexpr size_t TAIL_DELAY_FRAMES = 556;
+constexpr float SILENT_TAIL_SECONDS = 2.0f;
 
 Signal throughAllpass(Allpass& allpass, const Signal& input) {
     Signal output;
@@ -90,6 +94,23 @@ void testTheAllpassWritesOnlyInsideItsMemory() {
     TEST_ASSERT_EQUAL_FLOAT(GUARD_VALUE, memoryWithGuards.front());
     TEST_ASSERT_EQUAL_FLOAT(GUARD_VALUE, memoryWithGuards.back());
 }
+
+// The allpass's provable bound (line peak (1 + g) peak, falling by exactly g per pass) with the margin.
+void testAfterNoiseTheOutputAndTheMemoryEndInExactZeros() {
+    std::vector<float> memory(DelayLine::framesToHold(TAIL_DELAY_FRAMES));
+    Allpass allpass(memory.data(), memory.size(), TAIL_DELAY_FRAMES);
+    allpass.setGain(GAIN);
+    Signal input = fx::test::whiteNoise(fx::test::framesFor(NOISE_SECONDS), FULL_SCALE, NOISE_SEED);
+    const size_t silenceStart = input.size();
+    const size_t zeroFrom = silenceStart + fx::test::withTailMargin(fx::test::allpassFramesToExactZero(
+                                               TAIL_DELAY_FRAMES, static_cast<double>(GAIN),
+                                               static_cast<double>(fx::test::peak(input))));
+    input.resize(zeroFrom + fx::test::framesFor(SILENT_TAIL_SECONDS), 0.0f);
+    const Signal output = throughAllpass(allpass, input);
+
+    for (size_t n = zeroFrom; n < output.size(); ++n) TEST_ASSERT_TRUE_MESSAGE(output[n] == 0.0f, "not exactly 0");
+    for (float cell : memory) TEST_ASSERT_TRUE_MESSAGE(cell == 0.0f, "a memory cell is not exactly 0");
+}
 }  // namespace
 
 void runAllpassTests() {
@@ -99,4 +120,5 @@ void runAllpassTests() {
     RUN_TEST(testTheImpulseResponseStartsWithMinusTheGain);
     RUN_TEST(testADelayLongerThanTheMemoryHoldsIsTheLongestItHolds);
     RUN_TEST(testOnEmptyMemoryTheAllpassGivesSilence);
+    RUN_TEST(testAfterNoiseTheOutputAndTheMemoryEndInExactZeros);
 }
