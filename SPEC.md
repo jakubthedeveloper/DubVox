@@ -49,6 +49,8 @@ send = PEDAL_MIN + pedal * (SEND - PEDAL_MIN)        (pedal = 1.0 when unplugged
 
 ## 5. Analog section (new board)
 
+The analog path as built, with part values, calculations and measurements: [docs/analog/README.md](docs/analog/README.md).
+
 - Input gain stage with high input impedance, 470 k or more (proposal). Base gain set once with an internal trimmer.
 - BOOST switch. Boost amount set once with an internal trimmer, range about 0 to +12 dB. The boost is before the split, so it affects both dry and effects.
 - The DRY switch mutes only the dry signal at the summing stage. The effects still get the voice.
