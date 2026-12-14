@@ -14,3 +14,6 @@ Facts about the hardware that the design relies on, checked against the datashee
 | On the ES8388, DSDIN (pin 6) is the DAC audio data input and ASDOUT (pin 8) is the ADC audio data output. | es8388-datasheet p6 |
 | The module schematic in specification V2.3 wires I2S as MCLK GPIO0, SCLK GPIO5, LRCK GPIO25, DSDIN GPIO26, ADSDOUT GPIO35, and the codec I2C as SCL GPIO23, SDA GPIO18. | esp32-a1s-specification-v2.3 p15 (Figure 6) |
 | The board in this box is wired differently from specification V2.3: RudeBox runs on it with BCLK GPIO27 and the codec I2C on SDA GPIO33, SCL GPIO32, and uses GPIO23 and GPIO18 for the ADS7830 bus. MCLK GPIO0, LRCK GPIO25, data out GPIO26 and data in GPIO35 match. For this board the RudeBox pin map is the reference; recheck in stage 0. | RudeBox `src/audio_io.cpp`, `src/es8388.cpp`, `include/app_config.h` (tested on the hardware) |
+| The ES8388 ADC reaches full scale at AVDD/3.3 Vrms, and its analog input impedance is 20 kΩ typical. | es8388-datasheet p31 |
+| The ES8388 input voltage must stay between DGND − 0.3 V and DVDD + 0.3 V (absolute maximum rating). | es8388-datasheet p30 |
+| On the Audio Kit V2.2 the LINE IN jack J1 reaches the module pins LINEINL and LINEINR through series capacitors C12 and C13; their values are not shown. | esp32-audio-kit-v2.2-schematic p2 |
