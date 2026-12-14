@@ -101,6 +101,10 @@ Figures from the TI TL07xx datasheet, SLOS080W p11 and p13 (not in docs/platform
 
 ### Circuit
 
+![Schematic of the analog board](analog-board.svg)
+
+The same circuit as text:
+
 ```text
 POWER
   +9 V ──► 1N5817 ──► 22R ──┬──► V+ (pin 4)        V− (pin 11) ──► GND
