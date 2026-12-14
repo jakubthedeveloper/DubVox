@@ -19,3 +19,4 @@ Facts about the hardware that the design relies on, checked against the datashee
 | The ES8388 ADC reaches full scale at AVDD/3.3 Vrms, and its analog input impedance is 20 kΩ typical. | es8388-datasheet p31 |
 | The ES8388 input voltage must stay between DGND − 0.3 V and DVDD + 0.3 V (absolute maximum rating). | es8388-datasheet p30 |
 | On the Audio Kit V2.2 the LINE IN jack J1 reaches the module pins LINEINL and LINEINR through series capacitors C12 and C13; their values are not shown. | esp32-audio-kit-v2.2-schematic p2 |
+| Arduino-ESP32 3.3.9 (the `esp32dev` environment) builds with `-Os` (`CONFIG_COMPILER_OPTIMIZATION_SIZE=y`). | framework-arduinoespressif32-libs/esp32/sdkconfig line 570; pioarduino builder flags |

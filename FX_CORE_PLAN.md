@@ -110,6 +110,7 @@ Buffers are passed in from outside (`FxMemory`), so the ESP32 code can put the d
 - Between the cores: `PanelInbox`.
 - Indicator out: the clip flag to the LED driver, on the control core.
 - The stage 2 CPU check (from T5): run the full chain with a tail decaying into silence for about 30 s after the input stops (whether the ESP32 FPU is slow on denormals is unverified), and with an input loud enough to keep the output above the soft clip knee on every sample (`tanhf` per sample; T9 adds a second clip in the loop; its cost on the ESP32 is unverified).
+- Stage 2 runs the four T6 bench cases (`silent`, `typical`, `loud`, `tail`) on the ESP32. Their signals do not fit there (30 s of silence is 5.3 MB of `float`), so the device harness generates the input per block, and reports both the average and the slowest block against the 1.45 ms deadline of a 64-frame block.
 
 ## 5. Test toolkit
 
@@ -175,7 +176,7 @@ Done when: every tool has at least one test that would fail if the tool were wro
 
 **T10. Delay building blocks.** Level 3 tests:
 - `DelayLine`: wrap-around, integer read, buffer from injected memory;
-- `Interpolator`: fractional read accuracy on a sine, no zipper noise while the read position moves. Linear and cubic Hermite both behind one interface, chosen by ear in T2 and by cost in T6;
+- `Interpolator`: fractional read accuracy on a sine, no zipper noise while the read position moves. Linear and cubic Hermite both behind one interface, chosen by ear in T2 and by cost with the T6 bench (T10 adds a target or case per interpolator);
 - `Glide`: step response, time to reach the target, no overshoot, no denormals in long silence;
 - `SoftClip` (built in T5 for the output stage): its tests from T5 stay; T10 only checks its use inside the delay loop;
 - `Svf` high-pass and low-pass: response at the corner and far from it matches the design formula, stays quiet while the corner moves.

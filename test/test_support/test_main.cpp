@@ -14,6 +14,7 @@ void runWaveformSvgTests();
 void runInstrumentTests();
 void runScenarioTests();
 void runRenderTests();
+void runThroughputTests();
 
 void setUp() {}
 void tearDown() {}
@@ -40,5 +41,6 @@ int main() {
     runInstrumentTests();
     runScenarioTests();
     runRenderTests();
+    runThroughputTests();
     return UNITY_END();
 }
