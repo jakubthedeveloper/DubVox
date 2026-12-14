@@ -124,6 +124,11 @@ General: mono, 44.1 kHz, wet only at the output, analog bypass in the codec disa
 - Top row of the panel: SEND, TIME, FEEDBACK, FILTER, FOCUS, VOLUME.
 - Bottom row: LED, SPACE (on an existing potentiometer), SONG/CHAOS (in a spot that is empty today), DRY, BOOST, red button.
 - The ADS7830 has 8 bits: smoothing and hysteresis must not cause audible steps or wobble, especially on TIME.
+- ADS7830 channels, as the knobs are wired. CH6 and CH7 are for the pedal and SONG/CHAOS, not connected yet and not assigned.
+
+| Channel | CH0 | CH1 | CH2 | CH3 | CH4 | CH5 |
+|---|---|---|---|---|---|---|
+| Knob | SEND | TIME | FEEDBACK | FILTER | FOCUS | SPACE |
 
 ## 9. Firmware
 
