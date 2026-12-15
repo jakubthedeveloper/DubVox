@@ -370,7 +370,6 @@ void testSendAtZeroGivesExactZeros() {
 }
 
 void testPedalAtZeroGivesTheSendOfPedalMin() {
-    FX_PENDING_UNTIL("T8");
     const PanelState panel = delayOnly(SEND_FOR_PEDAL, KNOB_MIN);
     if constexpr (PEDAL_MIN == 0.0f) {
         TEST_ASSERT_TRUE_MESSAGE(allExactZeros(levelBurstThrough(withPedal(panel, KNOB_MIN))),
@@ -383,7 +382,6 @@ void testPedalAtZeroGivesTheSendOfPedalMin() {
 }
 
 void testPedalInBetweenFollowsTheFormula() {
-    FX_PENDING_UNTIL("T8");
     const PanelState panel = delayOnly(SEND_FOR_PEDAL, KNOB_MIN);
     const double expectedShare = asDouble((PEDAL_MIN + PEDAL_HALF * (SEND_FOR_PEDAL - PEDAL_MIN)) / SEND_FOR_PEDAL);
     const double unplugged = asDouble(repeatLevelOf(panel));

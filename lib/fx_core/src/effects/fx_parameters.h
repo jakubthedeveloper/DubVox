@@ -9,6 +9,8 @@ struct FxParameters {
     float delayMs = 0.0f;
     // The gain of the delay repeats, 0..DELAY_LEVEL_MAX.
     float delayLevel = 0.0f;
+    // The loop gain of the delay, 0..CHAOS_FEEDBACK_MAX (used from T9).
+    float feedback = 0.0f;
     // The corner of the two TONE filters (on the repeats, and on the voice into the reverb).
     float toneHz = fx::tone::TONE_AT_KNOB_MIN_HZ;
     // 0..1: 0 exactly flat, 1 the high-pass alone.

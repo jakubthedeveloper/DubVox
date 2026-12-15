@@ -31,11 +31,11 @@ constexpr float QUARTER_TIME = 0.25f;
 constexpr float NOISE_SECONDS = 1.0f;
 constexpr uint32_t NOISE_SEED = 17;
 
-// The straight-line TIME mapping, computed independently of the core, in double.
+// The exponential TIME mapping, computed independently of the core, in double: 117.017 ms at TIME 0.25.
 double delayMsAt(float time) {
     const double atMin = static_cast<double>(TIME_AT_KNOB_MIN_MS);
     const double atMax = static_cast<double>(TIME_AT_KNOB_MAX_MS);
-    return atMin + static_cast<double>(time) * (atMax - atMin);
+    return atMin * std::pow(atMax / atMin, static_cast<double>(time));
 }
 
 size_t delayFramesAt(float time) {
@@ -88,7 +88,7 @@ void testWithTimeAtOneTheVoiceComesBackOnceAfterTheLongestTime() {
     assertOneRepeatOfAnImpulse(FULL_SEND, 1.0f);
 }
 
-void testWithTimeAtAQuarterTheVoiceComesBackOnTheStraightLineBetweenTheEnds() {
+void testWithTimeAtAQuarterTheVoiceComesBackOnTheExponentialCurveBetweenTheEnds() {
     assertOneRepeatOfAnImpulse(FULL_SEND, QUARTER_TIME);
 }
 
@@ -116,7 +116,7 @@ void testTheRepeatIsTheVoiceDelayedSampleForSample() {
 void runFirstRepeatTests() {
     RUN_TEST(testWithTimeAtZeroTheVoiceComesBackOnceAfterTheShortestTime);
     RUN_TEST(testWithTimeAtOneTheVoiceComesBackOnceAfterTheLongestTime);
-    RUN_TEST(testWithTimeAtAQuarterTheVoiceComesBackOnTheStraightLineBetweenTheEnds);
+    RUN_TEST(testWithTimeAtAQuarterTheVoiceComesBackOnTheExponentialCurveBetweenTheEnds);
     RUN_TEST(testTheRepeatFollowsSend);
     RUN_TEST(testNothingOfTheVoiceComesOutBeforeTheRepeat);
     RUN_TEST(testTheRepeatIsTheVoiceDelayedSampleForSample);

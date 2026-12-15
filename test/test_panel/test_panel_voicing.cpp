@@ -9,35 +9,73 @@
 #include "panel/panel_state.h"
 #include "panel/panel_voicing.h"
 
+using fx::delay::CHAOS_FEEDBACK_MAX;
+using fx::delay::DELAY_LEVEL_MAX;
+using fx::delay::FEEDBACK_AT_SHARED_TOP;
+using fx::delay::FEEDBACK_SHARED_KNOB_RANGE;
+using fx::delay::LEVEL_CURVE_EXPONENT;
+using fx::delay::PEDAL_MIN;
+using fx::delay::SONG_FEEDBACK_MAX;
 using fx::delay::TIME_AT_KNOB_MAX_MS;
 using fx::delay::TIME_AT_KNOB_MIN_MS;
 using fx::tone::TONE_AT_KNOB_MAX_HZ;
 using fx::tone::TONE_AT_KNOB_MIN_HZ;
 using fx::plate::PLATE_DECAY_AT_SPACE_MAX_S;
 using fx::plate::PLATE_DECAY_AT_SPACE_MIN_S;
+using fx::panel::DelayMode;
 using fx::panel::PanelState;
 
 namespace {
-// A few float roundings of times up to 3000 ms; far below one frame (0.023 ms).
-constexpr float DELAY_MS_TOLERANCE = 0.01f;
+constexpr float KNOB_MIN = 0.0f;
+constexpr float KNOB_MAX = 1.0f;
 constexpr float HALF = 0.5f;
-constexpr float QUARTER = 0.25f;
 // powf and a division in float: a few float roundings, about 1e-7 each.
 constexpr float CURVE_RELATIVE_TOLERANCE = 1e-5f;
 constexpr size_t CURVE_STEPS = 11;
 
-fx::effects::FxParameters parametersAt(float send, float time) {
-    PanelState panel;
-    panel.send = send;
-    panel.time = time;
-    return fx::panel::parametersFor(panel);
-}
+// Knob steps for the strictly-rising checks, and the finer ones for the feedback.
+constexpr size_t KNOB_STEPS = 256;
+constexpr size_t FEEDBACK_STEPS = 1024;
+// A few float roundings of a send, a level, a feedback or a time in ms.
+constexpr float VALUE_TOLERANCE = 1e-5f;
+constexpr float PEDAL_MINIMUM_FOR_THE_HELPER = 0.2f;
+constexpr float SEND_FOR_THE_HELPER = 0.8f;
+constexpr float SEND_BELOW_THE_PEDAL_MINIMUM = 0.1f;
+constexpr float SEND_ABOVE_THE_PEDAL_MINIMUM_MIDWAY = 0.5f;
+constexpr float SOME_SEND = 0.3f;
+// The step bound in test 6 allows for the rounding of the knob steps and of the float products.
+constexpr float STEP_BOUND_ROUNDING = 1.01f;
 
 fx::effects::FxParameters parametersWith(void (*setKnob)(PanelState&, float), float position) {
     PanelState panel;
     setKnob(panel, position);
     return fx::panel::parametersFor(panel);
 }
+
+
+fx::effects::FxParameters parametersAtSend(float send, float pedal) {
+    PanelState panel;
+    panel.send = send;
+    panel.pedal = pedal;
+    return fx::panel::parametersFor(panel);
+}
+
+fx::effects::FxParameters parametersAtTime(float time) {
+    return parametersWith([](PanelState& panel, float position) { panel.time = position; }, time);
+}
+
+float feedbackAt(float knob, DelayMode mode) {
+    PanelState panel;
+    panel.feedback = knob;
+    panel.mode = mode;
+    return fx::panel::parametersFor(panel).feedback;
+}
+
+double geometricMeanOfTheTimeEnds() {
+    return std::sqrt(static_cast<double>(TIME_AT_KNOB_MIN_MS) * static_cast<double>(TIME_AT_KNOB_MAX_MS));
+}
+
+float knobAtStep(size_t step, size_t steps) { return static_cast<float>(step) / static_cast<float>(steps); }
 
 fx::effects::FxParameters parametersAtLevel(float level) {
     return parametersWith([](PanelState& panel, float position) { panel.level = position; }, level);
@@ -71,10 +109,10 @@ float curveKnob(size_t step) { return static_cast<float>(step) / static_cast<flo
 
 void testTheExponentialCurveIsExactAtBothEndsWhicheverEndIsLarger() {
     using fx::panel::onExponentialCurve;
-    assertExactly(TONE_AT_KNOB_MIN_HZ, onExponentialCurve(0.0f, TONE_AT_KNOB_MIN_HZ, TONE_AT_KNOB_MAX_HZ));
-    assertExactly(TONE_AT_KNOB_MAX_HZ, onExponentialCurve(1.0f, TONE_AT_KNOB_MIN_HZ, TONE_AT_KNOB_MAX_HZ));
-    assertExactly(TONE_AT_KNOB_MAX_HZ, onExponentialCurve(0.0f, TONE_AT_KNOB_MAX_HZ, TONE_AT_KNOB_MIN_HZ));
-    assertExactly(TONE_AT_KNOB_MIN_HZ, onExponentialCurve(1.0f, TONE_AT_KNOB_MAX_HZ, TONE_AT_KNOB_MIN_HZ));
+    assertExactly(TONE_AT_KNOB_MIN_HZ, onExponentialCurve(KNOB_MIN, TONE_AT_KNOB_MIN_HZ, TONE_AT_KNOB_MAX_HZ));
+    assertExactly(TONE_AT_KNOB_MAX_HZ, onExponentialCurve(KNOB_MAX, TONE_AT_KNOB_MIN_HZ, TONE_AT_KNOB_MAX_HZ));
+    assertExactly(TONE_AT_KNOB_MAX_HZ, onExponentialCurve(KNOB_MIN, TONE_AT_KNOB_MAX_HZ, TONE_AT_KNOB_MIN_HZ));
+    assertExactly(TONE_AT_KNOB_MIN_HZ, onExponentialCurve(KNOB_MAX, TONE_AT_KNOB_MAX_HZ, TONE_AT_KNOB_MIN_HZ));
 }
 
 void testTheExponentialCurveHasAnEqualRatioPerTurn() {
@@ -97,23 +135,10 @@ void testTheExponentialCurveRisesOrFallsMonotonically() {
     }
 }
 
-void testTheDelayLevelIsZeroAtLevelZeroAndTheMaximumAtLevelOne() {
-    assertExactly(0.0f, parametersAtLevel(0.0f).delayLevel);
-    assertExactly(fx::delay::DELAY_LEVEL_MAX, parametersAtLevel(1.0f).delayLevel);
-}
-
-void testTheDelayLevelRisesWithTheLevelKnob() {
-    for (size_t step = 0; step + 1 < CURVE_STEPS; ++step) {
-        const float before = static_cast<float>(step) / static_cast<float>(CURVE_STEPS - 1);
-        const float after = static_cast<float>(step + 1) / static_cast<float>(CURVE_STEPS - 1);
-        TEST_ASSERT_TRUE(parametersAtLevel(after).delayLevel > parametersAtLevel(before).delayLevel);
-    }
-}
-
 void testTheToneIsExactlyFlatAtToneZeroAndTheHighpassAloneAtToneOne() {
-    assertExactly(0.0f, parametersAtTone(0.0f).toneAmount);
-    assertExactly(1.0f, parametersAtTone(1.0f).toneAmount);
-    assertExactly(TONE_AT_KNOB_MAX_HZ, parametersAtTone(1.0f).toneHz);
+    assertExactly(0.0f, parametersAtTone(KNOB_MIN).toneAmount);
+    assertExactly(1.0f, parametersAtTone(KNOB_MAX).toneAmount);
+    assertExactly(TONE_AT_KNOB_MAX_HZ, parametersAtTone(KNOB_MAX).toneHz);
 }
 
 void testTheToneCornerRisesWithTheToneKnob() {
@@ -126,49 +151,170 @@ void testTheToneCornerRisesWithTheToneKnob() {
 }
 
 void testTheReverbLevelIsTheSpaceKnob() {
-    for (float space : {0.0f, HALF, 1.0f}) assertExactly(space, parametersAtSpace(space).reverbLevel);
+    for (float space : {KNOB_MIN, HALF, KNOB_MAX}) assertExactly(space, parametersAtSpace(space).reverbLevel);
 }
 
 void testTheReverbDecayIsExactAtBothEndsOfTheSpaceKnob() {
-    assertExactly(PLATE_DECAY_AT_SPACE_MIN_S, parametersAtSpace(0.0f).reverbDecaySeconds);
-    assertExactly(PLATE_DECAY_AT_SPACE_MAX_S, parametersAtSpace(1.0f).reverbDecaySeconds);
+    assertExactly(PLATE_DECAY_AT_SPACE_MIN_S, parametersAtSpace(KNOB_MIN).reverbDecaySeconds);
+    assertExactly(PLATE_DECAY_AT_SPACE_MAX_S, parametersAtSpace(KNOB_MAX).reverbDecaySeconds);
 }
 
-void testTheStraightLineIsExactAtBothEndsWhenTheLongTimeIsAtTheKnobMinimum() {
-    // SPEED later: the two TIME constants swapped.
-    assertExactly(TIME_AT_KNOB_MAX_MS, fx::panel::onStraightLine(0.0f, TIME_AT_KNOB_MAX_MS, TIME_AT_KNOB_MIN_MS));
-    assertExactly(TIME_AT_KNOB_MIN_MS, fx::panel::onStraightLine(1.0f, TIME_AT_KNOB_MAX_MS, TIME_AT_KNOB_MIN_MS));
+// ================= SEND and the pedal (criterion 1) =================
+
+void testWithThePedalUnpluggedTheSendGainIsTheSendKnobExactly() {
+    for (float send : {KNOB_MIN, SOME_SEND, KNOB_MAX})
+        assertExactly(send, parametersAtSend(send, fx::panel::PEDAL_UNPLUGGED).sendGain);
 }
 
-void testTheSendGainIsTheSendKnob() {
-    for (float send : {0.0f, HALF, 1.0f}) assertExactly(send, parametersAt(send, 0.0f).sendGain);
+void testWithThePedalAtZeroTheSendGainIsPedalMinExactly() {
+    for (float send : {KNOB_MIN, SOME_SEND, KNOB_MAX})
+        assertExactly(PEDAL_MIN, parametersAtSend(send, KNOB_MIN).sendGain);
 }
+
+void testTheSendHelperIsExactAtBothEndsOfThePedal() {
+    assertExactly(PEDAL_MINIMUM_FOR_THE_HELPER,
+                  fx::panel::sendFor(SEND_FOR_THE_HELPER, KNOB_MIN, PEDAL_MINIMUM_FOR_THE_HELPER));
+    assertExactly(SEND_FOR_THE_HELPER, fx::panel::sendFor(SEND_FOR_THE_HELPER, KNOB_MAX, PEDAL_MINIMUM_FOR_THE_HELPER));
+}
+
+void testTheSendHelperFollowsThePedalFormulaInBetween() {
+    TEST_ASSERT_FLOAT_WITHIN(VALUE_TOLERANCE, SEND_ABOVE_THE_PEDAL_MINIMUM_MIDWAY,
+                             fx::panel::sendFor(SEND_FOR_THE_HELPER, HALF, PEDAL_MINIMUM_FOR_THE_HELPER));
+}
+
+void testTheSendHelperLetsThePedalWorkInReverseWhenSendIsBelowThePedalMinimum() {
+    assertExactly(PEDAL_MINIMUM_FOR_THE_HELPER,
+                  fx::panel::sendFor(SEND_BELOW_THE_PEDAL_MINIMUM, KNOB_MIN, PEDAL_MINIMUM_FOR_THE_HELPER));
+}
+
+// ================= TIME (criterion 2) =================
 
 void testTheDelayTimeIsExactAtBothEndsOfTheTimeKnob() {
-    assertExactly(TIME_AT_KNOB_MIN_MS, parametersAt(0.0f, 0.0f).delayMs);
-    assertExactly(TIME_AT_KNOB_MAX_MS, parametersAt(0.0f, 1.0f).delayMs);
+    assertExactly(TIME_AT_KNOB_MIN_MS, parametersAtTime(KNOB_MIN).delayMs);
+    assertExactly(TIME_AT_KNOB_MAX_MS, parametersAtTime(KNOB_MAX).delayMs);
 }
 
-void testTheDelayTimeIsOnTheStraightLineBetweenTheEnds() {
-    for (float time : {QUARTER, HALF}) {
-        const double atMin = static_cast<double>(TIME_AT_KNOB_MIN_MS);
-        const double atMax = static_cast<double>(TIME_AT_KNOB_MAX_MS);
-        const double expected = atMin + static_cast<double>(time) * (atMax - atMin);
-        TEST_ASSERT_FLOAT_WITHIN(DELAY_MS_TOLERANCE, static_cast<float>(expected), parametersAt(0.0f, time).delayMs);
+void testTheDelayTimeAtHalfTheKnobIsTheGeometricMeanOfTheEnds() {
+    assertWithinRelativeTolerance(geometricMeanOfTheTimeEnds(), parametersAtTime(HALF).delayMs);
+}
+
+void testTheDelayTimeRisesStrictlyOverTheWholeKnob() {
+    for (size_t step = 0; step < KNOB_STEPS; ++step)
+        TEST_ASSERT_TRUE(parametersAtTime(knobAtStep(step + 1, KNOB_STEPS)).delayMs >
+                         parametersAtTime(knobAtStep(step, KNOB_STEPS)).delayMs);
+}
+
+void testTheSpeedDirectionIsExactAtBothEndsOfTheKnob() {
+    assertExactly(TIME_AT_KNOB_MAX_MS,
+                  fx::panel::onExponentialCurve(KNOB_MIN, TIME_AT_KNOB_MAX_MS, TIME_AT_KNOB_MIN_MS));
+    assertExactly(TIME_AT_KNOB_MIN_MS,
+                  fx::panel::onExponentialCurve(KNOB_MAX, TIME_AT_KNOB_MAX_MS, TIME_AT_KNOB_MIN_MS));
+}
+
+void testTheSpeedDirectionAtHalfTheKnobIsTheGeometricMeanOfTheEnds() {
+    assertWithinRelativeTolerance(geometricMeanOfTheTimeEnds(),
+                                  fx::panel::onExponentialCurve(HALF, TIME_AT_KNOB_MAX_MS, TIME_AT_KNOB_MIN_MS));
+}
+
+void testTheSpeedDirectionFallsStrictlyOverTheWholeKnob() {
+    for (size_t step = 0; step < KNOB_STEPS; ++step)
+        TEST_ASSERT_TRUE(
+            fx::panel::onExponentialCurve(knobAtStep(step + 1, KNOB_STEPS), TIME_AT_KNOB_MAX_MS, TIME_AT_KNOB_MIN_MS) <
+            fx::panel::onExponentialCurve(knobAtStep(step, KNOB_STEPS), TIME_AT_KNOB_MAX_MS, TIME_AT_KNOB_MIN_MS));
+}
+
+// ================= LEVEL (criterion 3) =================
+
+void testTheDelayLevelIsZeroAtLevelZeroAndTheMaximumAtLevelOne() {
+    assertExactly(0.0f, parametersAtLevel(KNOB_MIN).delayLevel);
+    assertExactly(DELAY_LEVEL_MAX, parametersAtLevel(KNOB_MAX).delayLevel);
+}
+
+void testTheDelayLevelAtHalfTheKnobFollowsTheAudioTaper() {
+    const float expected = DELAY_LEVEL_MAX * std::pow(HALF, LEVEL_CURVE_EXPONENT);
+    TEST_ASSERT_FLOAT_WITHIN(VALUE_TOLERANCE, expected, parametersAtLevel(HALF).delayLevel);
+}
+
+void testTheDelayLevelNeverBoostsAndRisesStrictlyOverTheWholeKnob() {
+    for (size_t step = 0; step <= KNOB_STEPS; ++step) {
+        TEST_ASSERT_TRUE(parametersAtLevel(knobAtStep(step, KNOB_STEPS)).delayLevel <= DELAY_LEVEL_MAX);
+        if (step == 0) continue;
+        TEST_ASSERT_TRUE(parametersAtLevel(knobAtStep(step, KNOB_STEPS)).delayLevel >
+                         parametersAtLevel(knobAtStep(step - 1, KNOB_STEPS)).delayLevel);
     }
+}
+
+// ================= FEEDBACK (criteria 4 to 6) =================
+
+void testBelowTheSharedRangeSongAndChaosGiveTheSameFeedback() {
+    for (size_t step = 0; knobAtStep(step, KNOB_STEPS) <= FEEDBACK_SHARED_KNOB_RANGE; ++step) {
+        const float knob = knobAtStep(step, KNOB_STEPS);
+        assertExactly(feedbackAt(knob, DelayMode::Song), feedbackAt(knob, DelayMode::Chaos));
+    }
+}
+
+void testTheSharedRangeRunsFromZeroToTheSharedTop() {
+    assertExactly(0.0f, feedbackAt(KNOB_MIN, DelayMode::Song));
+    TEST_ASSERT_FLOAT_WITHIN(VALUE_TOLERANCE, FEEDBACK_AT_SHARED_TOP,
+                             feedbackAt(FEEDBACK_SHARED_KNOB_RANGE, DelayMode::Song));
+    TEST_ASSERT_FLOAT_WITHIN(VALUE_TOLERANCE, FEEDBACK_AT_SHARED_TOP,
+                             feedbackAt(FEEDBACK_SHARED_KNOB_RANGE, DelayMode::Chaos));
+}
+
+void testAtTheKnobMaximumSongGivesItsLimitAndChaosGivesAboveOne() {
+    assertExactly(SONG_FEEDBACK_MAX, feedbackAt(KNOB_MAX, DelayMode::Song));
+    assertExactly(CHAOS_FEEDBACK_MAX, feedbackAt(KNOB_MAX, DelayMode::Chaos));
+}
+
+// The steepest slope of a mode, per unit of knob: the shared part or its own top part.
+float steepestFeedbackSlope(float modeMax) {
+    const float sharedSlope = FEEDBACK_AT_SHARED_TOP / FEEDBACK_SHARED_KNOB_RANGE;
+    const float topSlope = (modeMax - FEEDBACK_AT_SHARED_TOP) / (1.0f - FEEDBACK_SHARED_KNOB_RANGE);
+    return std::fmax(sharedSlope, topSlope);
+}
+
+void assertFeedbackRisesInSmallSteps(DelayMode mode, float modeMax) {
+    const float largestStep = steepestFeedbackSlope(modeMax) / static_cast<float>(FEEDBACK_STEPS) * STEP_BOUND_ROUNDING;
+    for (size_t step = 1; step <= FEEDBACK_STEPS; ++step) {
+        const float rise = feedbackAt(knobAtStep(step, FEEDBACK_STEPS), mode) -
+                           feedbackAt(knobAtStep(step - 1, FEEDBACK_STEPS), mode);
+        TEST_ASSERT_TRUE_MESSAGE(rise > 0.0f, "a step of the knob does not raise the feedback");
+        TEST_ASSERT_TRUE_MESSAGE(rise <= largestStep, "a step of the knob raises the feedback too much");
+    }
+}
+
+void testInSongTheFeedbackIsContinuousAndRisesAtEveryStep() {
+    assertFeedbackRisesInSmallSteps(DelayMode::Song, SONG_FEEDBACK_MAX);
+}
+
+void testInChaosTheFeedbackIsContinuousAndRisesAtEveryStep() {
+    assertFeedbackRisesInSmallSteps(DelayMode::Chaos, CHAOS_FEEDBACK_MAX);
 }
 }  // namespace
 
 void runPanelVoicingTests() {
-    RUN_TEST(testTheSendGainIsTheSendKnob);
+    RUN_TEST(testWithThePedalUnpluggedTheSendGainIsTheSendKnobExactly);
+    RUN_TEST(testWithThePedalAtZeroTheSendGainIsPedalMinExactly);
+    RUN_TEST(testTheSendHelperIsExactAtBothEndsOfThePedal);
+    RUN_TEST(testTheSendHelperFollowsThePedalFormulaInBetween);
+    RUN_TEST(testTheSendHelperLetsThePedalWorkInReverseWhenSendIsBelowThePedalMinimum);
     RUN_TEST(testTheDelayTimeIsExactAtBothEndsOfTheTimeKnob);
-    RUN_TEST(testTheDelayTimeIsOnTheStraightLineBetweenTheEnds);
-    RUN_TEST(testTheStraightLineIsExactAtBothEndsWhenTheLongTimeIsAtTheKnobMinimum);
+    RUN_TEST(testTheDelayTimeAtHalfTheKnobIsTheGeometricMeanOfTheEnds);
+    RUN_TEST(testTheDelayTimeRisesStrictlyOverTheWholeKnob);
+    RUN_TEST(testTheSpeedDirectionIsExactAtBothEndsOfTheKnob);
+    RUN_TEST(testTheSpeedDirectionAtHalfTheKnobIsTheGeometricMeanOfTheEnds);
+    RUN_TEST(testTheSpeedDirectionFallsStrictlyOverTheWholeKnob);
     RUN_TEST(testTheExponentialCurveIsExactAtBothEndsWhicheverEndIsLarger);
     RUN_TEST(testTheExponentialCurveHasAnEqualRatioPerTurn);
     RUN_TEST(testTheExponentialCurveRisesOrFallsMonotonically);
     RUN_TEST(testTheDelayLevelIsZeroAtLevelZeroAndTheMaximumAtLevelOne);
-    RUN_TEST(testTheDelayLevelRisesWithTheLevelKnob);
+    RUN_TEST(testTheDelayLevelAtHalfTheKnobFollowsTheAudioTaper);
+    RUN_TEST(testTheDelayLevelNeverBoostsAndRisesStrictlyOverTheWholeKnob);
+    RUN_TEST(testBelowTheSharedRangeSongAndChaosGiveTheSameFeedback);
+    RUN_TEST(testTheSharedRangeRunsFromZeroToTheSharedTop);
+    RUN_TEST(testAtTheKnobMaximumSongGivesItsLimitAndChaosGivesAboveOne);
+    RUN_TEST(testInSongTheFeedbackIsContinuousAndRisesAtEveryStep);
+    RUN_TEST(testInChaosTheFeedbackIsContinuousAndRisesAtEveryStep);
     RUN_TEST(testTheToneIsExactlyFlatAtToneZeroAndTheHighpassAloneAtToneOne);
     RUN_TEST(testTheToneCornerRisesWithTheToneKnob);
     RUN_TEST(testTheReverbLevelIsTheSpaceKnob);

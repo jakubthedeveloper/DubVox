@@ -1,4 +1,4 @@
-# "One, two, three" through the delay: each word comes back once, after TIME (920 ms).
+# "One, two, three" through the delay: each word comes back once, after TIME (385 ms).
 # The voice: docs/guide/samples/ATTRIBUTION.md
 length 6.5
 target box

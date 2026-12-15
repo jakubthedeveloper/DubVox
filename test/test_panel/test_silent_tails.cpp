@@ -8,6 +8,7 @@
 #include "fx_config.h"
 #include "instruments.h"
 #include "panel/panel_state.h"
+#include "panel/panel_voicing.h"
 #include "render_target.h"
 #include "tail_bounds.h"
 #include "targets.h"
@@ -41,11 +42,9 @@ PanelState tailPanel() {
     return panel;
 }
 
-// The straight-line TIME mapping, computed independently of the core: 920 ms at TIME 0.6.
-size_t delayFramesAt(float time) {
-    const double atMin = static_cast<double>(fx::delay::TIME_AT_KNOB_MIN_MS);
-    const double atMax = static_cast<double>(fx::delay::TIME_AT_KNOB_MAX_MS);
-    const double delayMs = atMin + static_cast<double>(time) * (atMax - atMin);
+// The delay the panel asks for, in frames, so the test follows the TIME curve whatever it is.
+size_t tailDelayFrames() {
+    const double delayMs = static_cast<double>(fx::panel::parametersFor(tailPanel()).delayMs);
     return static_cast<size_t>(std::lround(delayMs * fx::test::SAMPLE_RATE_HZ_DOUBLE / MS_PER_SECOND));
 }
 
@@ -60,7 +59,7 @@ size_t framesToExactZeroAfterTheVoice(double voicePeak) {
     const size_t decayFrames =
         fx::test::onePoleFramesToExactZero(fx::tone::TONE_AT_KNOB_MIN_HZ, repeatPeak) +
         fx::test::plateFramesToExactZero(static_cast<double>(fx::plate::PLATE_DECAY_AT_SPACE_MAX_S), plateInputPeak);
-    return delayFramesAt(TAIL_TIME) + fx::test::withTailMargin(decayFrames);
+    return tailDelayFrames() + fx::test::withTailMargin(decayFrames);
 }
 
 struct TailRun {

@@ -1,4 +1,4 @@
-# A sung "ah" at 220 Hz through the box target, which gives one repeat of it after TIME (412.5 ms).
+# A sung "ah" at 220 Hz through the box target, which gives one repeat of it after TIME (117 ms).
 length 3
 target box
 input vowel 220 at 0.2 for 1.5

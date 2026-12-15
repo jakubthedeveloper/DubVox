@@ -29,8 +29,8 @@ static_assert(HIGHEST_CORNER_PER_SAMPLE_RATE > 0.0f && HIGHEST_CORNER_PER_SAMPLE
 }  // namespace fx::audio
 
 namespace fx::delay {
-// The delay time at each end of the TIME knob, on a straight line between them for now. Either may be the
-// larger one: swapping them turns TIME into SPEED (long times at the minimum).
+// The delay time at each end of the TIME knob, on an exponential curve (equal ratio per turn) between them. Either
+// may be the larger one: swapping them turns TIME into SPEED (long times at the minimum).
 inline constexpr float TIME_AT_KNOB_MIN_MS = 50.0f;
 static_assert(TIME_AT_KNOB_MIN_MS >= 10.0f && TIME_AT_KNOB_MIN_MS <= 3000.0f,
               "TIME_AT_KNOB_MIN_MS must be between 10 and 3000");
@@ -56,6 +56,11 @@ static_assert(CHAOS_FEEDBACK_MAX > 1.0f && CHAOS_FEEDBACK_MAX <= 1.5f,
 inline constexpr float FEEDBACK_SHARED_KNOB_RANGE = 0.8f;
 static_assert(FEEDBACK_SHARED_KNOB_RANGE >= 0.5f && FEEDBACK_SHARED_KNOB_RANGE <= 0.95f,
               "FEEDBACK_SHARED_KNOB_RANGE must be between 0.5 and 0.95");
+// The loop gain at the top of the shared part of the knob, on a straight line from 0 at the knob minimum. Below
+// SONG_FEEDBACK_MAX, so the top part of the knob always rises in SONG.
+inline constexpr float FEEDBACK_AT_SHARED_TOP = 0.8f;
+static_assert(FEEDBACK_AT_SHARED_TOP > 0.0f && FEEDBACK_AT_SHARED_TOP < SONG_FEEDBACK_MAX,
+              "FEEDBACK_AT_SHARED_TOP must be above 0 and below SONG_FEEDBACK_MAX");
 
 // The corner of the high-pass that cuts the low end of the voice going into the delay.
 inline constexpr float SEND_HIGHPASS_HZ = 80.0f;
@@ -85,6 +90,11 @@ static_assert(DELAY_LOOP_HIGHPASS_HZ >= 20.0f && DELAY_LOOP_HIGHPASS_HZ <= 500.0
 // The gain of the delay repeats with LEVEL at its maximum. At most 1: LEVEL never boosts.
 inline constexpr float DELAY_LEVEL_MAX = 1.0f;
 static_assert(DELAY_LEVEL_MAX >= 0.1f && DELAY_LEVEL_MAX <= 1.0f, "DELAY_LEVEL_MAX must be between 0.1 and 1");
+// The LEVEL knob is an audio taper: DELAY_LEVEL_MAX * LEVEL ^ this. 1 is a straight line; 2 gives about -12 dB at half
+// the knob.
+inline constexpr float LEVEL_CURVE_EXPONENT = 2.0f;
+static_assert(LEVEL_CURVE_EXPONENT >= 1.0f && LEVEL_CURVE_EXPONENT <= 4.0f,
+              "LEVEL_CURVE_EXPONENT must be between 1 and 4");
 }  // namespace fx::delay
 
 namespace fx::tone {

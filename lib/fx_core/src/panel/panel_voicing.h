@@ -6,6 +6,9 @@ namespace fx::panel {
 // What the panel means in physical units: the voicing of the box. Pure, so it can run once per block.
 fx::effects::FxParameters parametersFor(const PanelState& panel);
 
+// The delay send from the SEND knob and the pedal: exactly `send` at pedal 1, exactly `pedalMin` at pedal 0.
+float sendFor(float send, float pedal, float pedalMin);
+
 // The value of a knob mapped on a straight line, exactly `atKnobMin` at 0 and `atKnobMax` at 1, whichever is larger.
 float onStraightLine(float knob, float atKnobMin, float atKnobMax);
 
