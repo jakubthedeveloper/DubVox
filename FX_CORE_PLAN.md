@@ -104,7 +104,7 @@ Audio runs on its own CPU core and does nothing else. The other core reads the A
 
 ### 4.4 Memory
 
-Buffers are passed in from outside (`FxMemory`), so the ESP32 code can put the delay in PSRAM and the reverb in internal RAM (spec section 9), while tests use plain vectors. The delay buffer is `float`: 1.5 s plus glide headroom is about 70 k samples, about 280 kB. A plate reverb needs roughly 20 to 30 k samples **(to be confirmed in T15)**.
+Buffers are passed in from outside (`FxMemory`), so the ESP32 code can put the delay in PSRAM and the reverb in internal RAM (spec section 9), while tests use plain vectors. The delay buffer is `float`: 1.5 s is about 66 k samples, about 265 kB, with no glide headroom needed (T9b). T9b adds a `uint32_t` tape position per delay frame beside it, so the delay takes about 530 kB of PSRAM in all. A plate reverb needs roughly 20 to 30 k samples **(to be confirmed in T15)**.
 
 ### 4.5 Seams to the hardware (later stages)
 
@@ -114,7 +114,7 @@ Buffers are passed in from outside (`FxMemory`), so the ESP32 code can put the d
 - Indicator out: the clip flag to the LED driver, on the control core.
 - The stage 2 CPU check (from T5): run the full chain with a tail decaying into silence for about 30 s after the input stops (whether the ESP32 FPU is slow on denormals is unverified), and with an input loud enough to keep the output above the soft clip knee on every sample (`tanhf` per sample; T9 adds a second clip in the loop; its cost on the ESP32 is unverified).
 - Stage 2 also plays again after a tail has reached exact zeros (from T6a): no pop (ES8388 register 0x19 = 0x22, section 8.2).
-- Stage 2 runs the four T6 bench cases (`silent`, `typical`, `loud`, `tail`) on the ESP32. Their signals do not fit there (30 s of silence is 5.3 MB of `float`), so the device harness generates the input per block, and reports both the average and the slowest block against the 1.45 ms deadline of a 64-frame block.
+- Stage 2 runs the four T6 bench cases (`silent`, `typical`, `loud`, `tail`) on the ESP32. Their signals do not fit there (30 s of silence is 5.3 MB of `float`), so the device harness generates the input per block, and reports both the average and the slowest block against the 1.45 ms deadline of a 64-frame block. It also runs the T9b `glide` case (repeated jumps between the TIME ends, the read head searching up to about 24 tape positions per sample in PSRAM) and reports its slowest block.
 
 ## 5. Test toolkit
 
@@ -194,7 +194,7 @@ Done when: no FILTER or FOCUS is left in code, tests or tools, and `native`, `es
 **T10. Delay building blocks.** Level 3 tests:
 - `DelayLine`: wrap-around, integer read, buffer from injected memory;
 - `Interpolator`: fractional read accuracy on a sine, no zipper noise while the read position moves. Linear and cubic Hermite both behind one interface, chosen by ear in T2 and by cost with the T6 bench (T10 adds a target or case per interpolator);
-- `Glide`: step response, time to reach the target, no overshoot, no denormals in long silence (`flushToZero` from T6a). T9a built the parameter `Smoother` with exactly these tests; T9b decides whether the tape speed glide reuses it or adds its own `Glide`, and this item follows that choice;
+- `Glide`: step response, time to reach the target, no overshoot, no denormals in long silence (`flushToZero` from T6a). done in T9b as the level-3 `TapeMotor` (an integer tape speed whose glide share is a `Smoother`), with these tests;
 - `SoftClip` (built in T5 for the output stage): its tests from T5 stay; T10 only checks its use inside the delay loop;
 - `Svf` high-pass and low-pass: response at the corner and far from it matches the design formula, stays quiet while the corner moves.
 
