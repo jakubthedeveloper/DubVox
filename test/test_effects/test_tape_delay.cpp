@@ -1077,6 +1077,9 @@ constexpr GoldenChecksum T9B_GOLDEN_CHECKSUMS[] = {
     // Recorded with this test on the unchanged T9b production code (commit 0ed34e6), native env with
     // -ffp-contract=off: here the T9c delay without a character is proven to be the T9b delay bit for bit.
     {13, "2.39", 0x97496195c0210b3bull},
+    // The CI runner (Ubuntu 26.04), recorded from the T9c code (c3639d4): it keeps the delay without a character
+    // from changing there; the equivalence with T9b is the line above.
+    {15, "2.43", 0x4a2dec0a7c767b01ull},
 };
 
 uint64_t fnv1a(uint64_t hash, uint64_t value, size_t bytes) {
