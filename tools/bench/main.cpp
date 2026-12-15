@@ -31,9 +31,6 @@ constexpr const char* NOTE =
 constexpr const char* TARGET_NAME = fx::test::BOX_TARGET_NAME;
 // The box without the tape character (T9c), so its cost shows beside `typical` in the same run.
 constexpr const char* PLAIN_TARGET_NAME = fx::test::BOX_PLAIN_TARGET_NAME;
-// The box read with the cubic Hermite interpolation (T10), so its cost shows beside `typical` (box, read with
-// DELAY_INTERPOLATION) in the same run.
-constexpr const char* HERMITE_TARGET_NAME = fx::test::BOX_HERMITE_TARGET_NAME;
 constexpr size_t DEFAULT_RUNS = 5;
 
 // Benchmark settings, not device tuning.
@@ -196,7 +193,6 @@ BenchCase silentCase() {
 }
 BenchCase typicalCase() { return {"typical", typicalPanel(), {}, vowelFor(TYPICAL_SECONDS)}; }
 BenchCase plainCase() { return {"plain", typicalPanel(), {}, vowelFor(TYPICAL_SECONDS)}; }
-BenchCase hermiteCase() { return {"hermite", typicalPanel(), {}, vowelFor(TYPICAL_SECONDS)}; }
 BenchCase loudCase() {
     return {"loud", loudPanel(), {}, fx::test::whiteNoise(fx::test::framesFor(LOUD_SECONDS), FULL_SCALE, NOISE_SEED)};
 }
@@ -208,9 +204,6 @@ BenchCase glideCase() { return {"glide", glidePanel(), vowelFor(GLIDE_WARM_UP_SE
 std::unique_ptr<fx::test::RenderTarget> makeBox(BlockTimes&, size_t) { return fx::test::makeTarget(TARGET_NAME); }
 std::unique_ptr<fx::test::RenderTarget> makePlainBox(BlockTimes&, size_t) {
     return fx::test::makeTarget(PLAIN_TARGET_NAME);
-}
-std::unique_ptr<fx::test::RenderTarget> makeHermiteBox(BlockTimes&, size_t) {
-    return fx::test::makeTarget(HERMITE_TARGET_NAME);
 }
 std::unique_ptr<fx::test::RenderTarget> makeTimeJumpingBox(BlockTimes& times, size_t untimedFrames) {
     return std::make_unique<TimeJumpingBox>(times, untimedFrames);
@@ -227,7 +220,6 @@ const std::vector<CaseEntry>& allCases() {
     static const std::vector<CaseEntry> entries = {{"silent", silentCase, makeBox},
                                                    {"typical", typicalCase, makeBox},
                                                    {"plain", plainCase, makePlainBox},
-                                                   {"hermite", hermiteCase, makeHermiteBox},
                                                    {"loud", loudCase, makeBox},
                                                    {"tail", tailCase, makeBox},
                                                    {"glide", glideCase, makeTimeJumpingBox}};

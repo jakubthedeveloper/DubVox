@@ -67,15 +67,6 @@ Signal sineBurst(size_t frames, float frequencyHz, float amplitude, size_t burst
     return signal;
 }
 
-Signal ramp(size_t frames, float start, float stepPerFrame) {
-    Signal signal(frames);
-    for (size_t n = 0; n < frames; ++n) {
-        signal[n] = static_cast<float>(static_cast<double>(start) +
-                                       static_cast<double>(stepPerFrame) * static_cast<double>(n));
-    }
-    return signal;
-}
-
 Signal whiteNoise(size_t frames, float amplitude, uint32_t seed) {
     Signal signal(frames);
     uint32_t state = seed;

@@ -1,7 +1,6 @@
 #include <unity.h>
 
 #include <algorithm>
-#include <cmath>
 #include <cstddef>
 #include <optional>
 #include <string>
@@ -136,8 +135,8 @@ void testWithoutTargetArgumentTheScenarioTargetPlays() {
 }
 
 void testTheTargetArgumentReplacesTheScenarioTarget() {
-    for (const char* name : {fx::test::BYPASS_TARGET_NAME, fx::test::BOX_TARGET_NAME, fx::test::BOX_PLAIN_TARGET_NAME,
-                             fx::test::BOX_LINEAR_TARGET_NAME, fx::test::BOX_HERMITE_TARGET_NAME}) {
+    for (const char* name :
+         {fx::test::BYPASS_TARGET_NAME, fx::test::BOX_TARGET_NAME, fx::test::BOX_PLAIN_TARGET_NAME}) {
         const auto chosen = fx::test::renderTargetName(std::string(name), fx::test::BYPASS_TARGET_NAME);
         TEST_ASSERT_EQUAL_STRING_MESSAGE(name, chosenName(chosen).c_str(), name);
     }
@@ -174,15 +173,13 @@ void testAScenarioWithTheBoxTargetRendersAsLongAsTheInputWithoutNanOrInf() {
     TEST_ASSERT_FALSE(fx::test::containsNanOrInf(result.output));
 }
 
-// T9c criterion 17 and T10 criterion 22: every listening target exists and renders a short scenario with repeats,
-// CHAOS included.
+// T9c criterion 17: every listening target exists and renders a short scenario with repeats, CHAOS included.
 void testEveryListeningTargetRendersWithoutNanOrInf() {
     const Scenario scenario = parsed(
         "length 1.5\ninput vowel 220 at 0 for 0.5\nset SEND 1\nset TIME 0\nset LEVEL 1\nset FEEDBACK 1\n"
         "set MODE CHAOS\nset MODE SONG at 1\n");
     const Signal input = *fx::test::buildInput(scenario);
-    for (const char* name : {fx::test::BOX_TARGET_NAME, fx::test::BOX_PLAIN_TARGET_NAME,
-                             fx::test::BOX_LINEAR_TARGET_NAME, fx::test::BOX_HERMITE_TARGET_NAME}) {
+    for (const char* name : {fx::test::BOX_TARGET_NAME, fx::test::BOX_PLAIN_TARGET_NAME}) {
         TEST_ASSERT_TRUE_MESSAGE(fx::test::isKnownTarget(name), name);
         const auto target = fx::test::makeTarget(name);
         TEST_ASSERT_NOT_NULL_MESSAGE(target.get(), name);
@@ -234,78 +231,6 @@ void testBoxPlainHoldsThePitchOfItsRepeats() {
 void testBoxWaversThePitchOfItsRepeats() {
     const double box = pitchSpreadHz(fx::test::BOX_TARGET_NAME);
     if (!(box > STEADY_PITCH_SPREAD_HZ)) failWithLimit("box's pitch spreads over Hz", box, STEADY_PITCH_SPREAD_HZ);
-}
-
-// ---- T10 criterion 22: box-linear and box-hermite are box read with each interpolation.
-
-// A 10 kHz tone into the delay at FEEDBACK 0: with the wobble the read falls between frames, where the Hermite read
-// keeps more of it (the number is the level-2 test's; here only the sign).
-const char* const HIGH_TONE_SCENARIO = "length 3\ninput sine 10000 level 0.3\nset SEND 1\nset TIME 0.3\nset LEVEL 1\n";
-constexpr float REPEATS_FROM_SECONDS = 1.0f;
-
-double repeatsRms(const char* targetName) {
-    const Signal output = renderedThrough(targetName, parsed(HIGH_TONE_SCENARIO));
-    const size_t from = fx::test::framesFor(REPEATS_FROM_SECONDS);
-    return static_cast<double>(fx::test::rms(fx::test::slice(output, from, output.size() - from)));
-}
-
-void testBoxHermiteRepeatsAHighToneLouderThanBoxLinear() {
-    const double linear = repeatsRms(fx::test::BOX_LINEAR_TARGET_NAME);
-    const double hermite = repeatsRms(fx::test::BOX_HERMITE_TARGET_NAME);
-    if (!(hermite > linear))
-        fx::test::failWith("box-hermite repeats 10 kHz at an RMS of %.6f, box-linear at %.6f", hermite, linear);
-}
-
-// The repeats with a voice, a glide of TIME and FEEDBACK, so the read falls between frames and the loop repeats it.
-const char* const GLIDING_VOWEL_SCENARIO =
-    "length 2\ninput vowel 220 at 0 for 1\nset SEND 1\nset TIME 0.2\nset LEVEL 1\nset FEEDBACK 0.7\n"
-    "move TIME to 0.4 at 0.5 over 1\n";
-
-// box follows the configured interpolation, so it is the target of that interpolation, sample for sample.
-void testBoxIsTheTargetOfTheConfiguredInterpolation() {
-    const char* configured = fx::delay::DELAY_INTERPOLATION == fx::delay::DelayInterpolation::Hermite
-                                 ? fx::test::BOX_HERMITE_TARGET_NAME
-                                 : fx::test::BOX_LINEAR_TARGET_NAME;
-    const Scenario scenario = parsed(GLIDING_VOWEL_SCENARIO);
-    const Signal box = renderedThrough(fx::test::BOX_TARGET_NAME, scenario);
-    TEST_ASSERT_TRUE_MESSAGE(box == renderedThrough(configured, scenario), configured);
-    const char* other = configured == fx::test::BOX_LINEAR_TARGET_NAME ? fx::test::BOX_HERMITE_TARGET_NAME
-                                                                        : fx::test::BOX_LINEAR_TARGET_NAME;
-    TEST_ASSERT_FALSE_MESSAGE(box == renderedThrough(other, scenario), "the two interpolations render the same");
-}
-
-// T10 criteria 22 and 23: the example scenarios for choosing the interpolation, read from their files as `render`
-// reads them (paths from the project root, where the tests run), render through both targets and differ.
-const char* const INTERPOLATION_SCENARIO_PATHS[] = {
-    "tools/render/examples/interpolation-time-glide.scenario",
-    "tools/render/examples/tape-character-chaos.scenario",
-    "tools/render/examples/tape-character-count.scenario",
-    "tools/render/examples/tape-character-feedback.scenario",
-};
-
-Signal renderedFromFile(const char* targetName, const Scenario& scenario, const Signal& input) {
-    const auto target = fx::test::makeTarget(targetName);
-    TEST_ASSERT_NOT_NULL_MESSAGE(target.get(), targetName);
-    return fx::test::render(input, scenario, *target).output;
-}
-
-void testTheInterpolationExamplesRenderThroughBothInterpolationsAndDiffer() {
-    for (const char* path : INTERPOLATION_SCENARIO_PATHS) {
-        const auto read = fx::test::readScenario(path);
-        if (!std::holds_alternative<Scenario>(read))
-            fx::test::failWith("%s: %s", path, fx::test::describe(std::get<fx::test::ScenarioError>(read)).c_str());
-        const Scenario& scenario = std::get<Scenario>(read);
-        const std::optional<Signal> input = fx::test::buildInput(scenario);
-        TEST_ASSERT_TRUE_MESSAGE(input.has_value(), path);
-        TEST_ASSERT_EQUAL_size_t_MESSAGE(fx::test::framesFor(fx::test::lengthSeconds(scenario)), input->size(), path);
-        const Signal linear = renderedFromFile(fx::test::BOX_LINEAR_TARGET_NAME, scenario, *input);
-        const Signal hermite = renderedFromFile(fx::test::BOX_HERMITE_TARGET_NAME, scenario, *input);
-        for (const Signal* output : {&linear, &hermite}) {
-            TEST_ASSERT_EQUAL_size_t_MESSAGE(input->size(), output->size(), path);
-            TEST_ASSERT_FALSE_MESSAGE(fx::test::containsNanOrInf(*output), path);
-        }
-        TEST_ASSERT_FALSE_MESSAGE(linear == hermite, path);
-    }
 }
 
 void testProcessInBlocksGivesTheFixedPanelBeforeEveryBlockAndWholeBlocks() {
@@ -374,9 +299,6 @@ void runRenderTests() {
     RUN_TEST(testEveryListeningTargetRendersWithoutNanOrInf);
     RUN_TEST(testBoxPlainHoldsThePitchOfItsRepeats);
     RUN_TEST(testBoxWaversThePitchOfItsRepeats);
-    RUN_TEST(testBoxHermiteRepeatsAHighToneLouderThanBoxLinear);
-    RUN_TEST(testBoxIsTheTargetOfTheConfiguredInterpolation);
-    RUN_TEST(testTheInterpolationExamplesRenderThroughBothInterpolationsAndDiffer);
     RUN_TEST(testProcessInBlocksGivesTheFixedPanelBeforeEveryBlockAndWholeBlocks);
     RUN_TEST(testASampleTheTargetDoesNotWriteShowsUpAsNan);
     RUN_TEST(testProcessInBlocksAsksForThePanelAtEachBlockStartFrame);

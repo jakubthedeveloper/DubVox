@@ -136,21 +136,6 @@ void testSineBurstWithoutFadesHasHardEdges() {
     TEST_ASSERT_TRUE(std::fabs(signal[burstStart + last]) > 0.1f * amplitude);
 }
 
-void testRampRisesByItsStepEveryFrame() {
-    const size_t frames = 100;
-    const double start = -0.25;
-    const double step = 0.005;
-
-    const Signal signal = fx::test::ramp(frames, static_cast<float>(start), static_cast<float>(step));
-
-    TEST_ASSERT_EQUAL_size_t(frames, signal.size());
-    for (size_t n = 0; n < frames; ++n) {
-        const double expected = static_cast<double>(static_cast<float>(start)) +
-                                static_cast<double>(static_cast<float>(step)) * static_cast<double>(n);
-        TEST_ASSERT_TRUE(signal[n] == static_cast<float>(expected));
-    }
-}
-
 void testWhiteNoiseIsTheSameForTheSameSeed() {
     const Signal first = fx::test::whiteNoise(10000, 0.5f, 1234);
     const Signal second = fx::test::whiteNoise(10000, 0.5f, 1234);
@@ -250,7 +235,6 @@ void runGeneratorTests() {
     RUN_TEST(testSineBurstIsTheSineBetweenItsFades);
     RUN_TEST(testSineBurstFadesFollowTheRaisedCosine);
     RUN_TEST(testSineBurstWithoutFadesHasHardEdges);
-    RUN_TEST(testRampRisesByItsStepEveryFrame);
     RUN_TEST(testWhiteNoiseIsTheSameForTheSameSeed);
     RUN_TEST(testWhiteNoiseDiffersForDifferentSeeds);
     RUN_TEST(testWhiteNoiseFromSeedZeroIsNotSilent);

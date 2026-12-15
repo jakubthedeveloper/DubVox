@@ -6,7 +6,6 @@
 
 namespace fx::test {
 namespace {
-using fx::effects::DelayInterpolation;
 using fx::effects::TapeCharacter;
 using TargetFactory = std::unique_ptr<RenderTarget> (*)();
 
@@ -19,20 +18,11 @@ std::unique_ptr<RenderTarget> boxWith(const TapeCharacter& character) {
     return std::make_unique<BoxTarget>(character);
 }
 
-// The configured tape character with its delay line read with `interpolation`.
-TapeCharacter configuredWith(DelayInterpolation interpolation) {
-    TapeCharacter character = TapeCharacter::configured();
-    character.interpolation = interpolation;
-    return character;
-}
-
 // The one list of targets; later tasks add their entries here.
 const TargetEntry TARGETS[] = {
     {BYPASS_TARGET_NAME, [] { return std::unique_ptr<RenderTarget>(std::make_unique<BypassTarget>()); }},
     {BOX_TARGET_NAME, [] { return boxWith(TapeCharacter::configured()); }},
     {BOX_PLAIN_TARGET_NAME, [] { return boxWith(TapeCharacter::none()); }},
-    {BOX_LINEAR_TARGET_NAME, [] { return boxWith(configuredWith(DelayInterpolation::Linear)); }},
-    {BOX_HERMITE_TARGET_NAME, [] { return boxWith(configuredWith(DelayInterpolation::Hermite)); }},
 };
 
 const TargetEntry* findTarget(const std::string& name) {

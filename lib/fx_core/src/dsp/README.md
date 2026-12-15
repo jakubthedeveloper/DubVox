@@ -5,8 +5,7 @@ Level 3, technical details (audio): DSP building blocks such as the delay line, 
 - `delay_line.{h,cpp}`: `DelayLine`, a ring buffer of past samples over memory handed in from outside, with a read for feedback paths.
 - `flush_to_zero.h`: `flushToZero`, exactly 0 below `EXACT_ZERO_BELOW`, for every value stored and fed back from one sample to the next, so silent tails end in exact zeros instead of denormals.
 - `frames.h`: `framesForMs`, a time in milliseconds as whole frames.
-- `hermite_interpolator.{h,cpp}`: `HermiteInterpolator`, the fractional read of a delay line through the four frames around a read point (the cubic Hermite in its Catmull-Rom form): exactly the older frame at fraction 0, flatter than the linear read near the top of the band, gain at most 1; it reads one frame further each side (`OLDER_TAPS`, `NEWER_TAPS`), and a newer tap past the latest written frame is that frame.
-- `linear_interpolator.{h,cpp}`: `LinearInterpolator`, the fractional read of a delay line between the two frames around a read point; it states the extra frames it reads (none), as `HermiteInterpolator` does behind the same interface, and the delay reads with the one its tape character names.
+- `linear_interpolator.{h,cpp}`: `LinearInterpolator`, the fractional read of a delay line between the two frames around a read point; it states the extra frames it reads (none), the 4-point cubic Hermite was compared in T10 and not kept: with the tape character the difference was not audible, so the cheaper linear read stays.
 - `one_pole_highpass.{h,cpp}`: `OnePoleHighpass`, the one-pole TPT high-pass (the input minus the low-pass), never above unity gain.
 - `one_pole_lowpass.{h,cpp}`: `OnePoleLowpass`, a one-pole TPT low-pass that stays stable while its corner moves.
 - `quadrature_oscillator.{h,cpp}`: `QuadratureOscillator`, a sine of amplitude 1 from a rotation by a fixed angle, without a transcendental function per sample.

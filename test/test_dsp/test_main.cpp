@@ -19,7 +19,6 @@ void runXorshiftNoiseTests();
 void runQuadratureOscillatorTests();
 void runTapeWobbleTests();
 void runCubicSaturationTests();
-void runHermiteInterpolatorTests();
 void runSvfTests();
 
 void setUp() {}
@@ -49,7 +48,6 @@ int main() {
     runQuadratureOscillatorTests();
     runTapeWobbleTests();
     runCubicSaturationTests();
-    runHermiteInterpolatorTests();
     runSvfTests();
     return UNITY_END();
 }

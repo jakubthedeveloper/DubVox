@@ -10,9 +10,9 @@
 
 namespace fx::effects {
 namespace {
-// Fewer frames could not hold the shortest delay with the interpolators' older taps.
+// Fewer frames could only give a delay of 0, which would put the voice straight into the wet signal.
 constexpr size_t FEWEST_USABLE_FRAMES =
-    fx::dsp::DelayLine::framesToHold(TapeDelay::SHORTEST_DELAY_FRAMES + TapeDelay::OLDER_TAPS);
+    fx::dsp::DelayLine::framesToHold(TapeDelay::SHORTEST_DELAY_FRAMES + TapeDelay::Interpolator::OLDER_TAPS);
 
 // A cost bound, not a tuning value: in the fastest part of a glide to a shorter time the read head steps up to about
 // the ratio of the two times in one sample.
@@ -70,8 +70,7 @@ TapeDelay::TapeDelay(Memory memory, const TapeCharacter& character)
       longestDelay_(longestDelayOf(line_, wobbles(character))),
       positions_(memory.positions, memory.frames),
       wobble_(character.wobble(), fx::delay::TAPE_WOBBLE_SEED),
-      saturation_(character.saturation),
-      interpolation_(character.interpolation) {
+      saturation_(character.saturation) {
     sendGain_.setTimeMs(fx::delay::SEND_SMOOTHING_MS);
     feedback_.setTimeMs(fx::delay::FEEDBACK_SMOOTHING_MS);
     level_.setTimeMs(fx::delay::LEVEL_SMOOTHING_MS);
@@ -94,12 +93,12 @@ size_t TapeDelay::delayFramesFor(float delayMs) const {
     return std::max(SHORTEST_DELAY_FRAMES, std::min(fx::dsp::framesForMs(delayMs), longestDelay_));
 }
 
-// The interpolators' older taps must still be in the line. A tape that wobbles also needs the slowest tape's frames:
+// The interpolator's older taps must still be in the line. A tape that wobbles also needs the slowest tape's frames:
 // the largest delay whose framesReadBackOnTheSlowestTape the line holds (a bisection, as that is monotonic; once, in
 // the constructor). On DELAY_MEMORY_FRAMES that is exactly the longest TIME.
 size_t TapeDelay::longestDelayOf(const fx::dsp::DelayLine& line, bool wobbles) {
     const size_t lineLongest = line.longestDelay();
-    if (!wobbles) return lineLongest - std::min(lineLongest, OLDER_TAPS);
+    if (!wobbles) return lineLongest - std::min(lineLongest, Interpolator::OLDER_TAPS);
     size_t fits = 0;
     size_t tooLong = lineLongest + 1;
     while (tooLong - fits > 1) {
@@ -138,12 +137,8 @@ float TapeDelay::loopInput(float voice, float repeat) { return fx::dsp::flushToZ
 float TapeDelay::sent(float voice) { return sendHighpass_.process(sendGain_.next() * voice); }
 
 // The one read of the delay. Silence while the tape since the first frame recorded is shorter than the heads' gap.
-// The character's interpolation: one branch on a value fixed at construction, as saturated(). Anything but Hermite
-// reads linearly, so a value that is neither is Linear.
 float TapeDelay::repeatAt(const std::optional<fx::dsp::ReadPoint>& point) const {
-    if (!point) return 0.0f;
-    return interpolation_ == DelayInterpolation::Hermite ? fx::dsp::HermiteInterpolator::at(line_, *point)
-                                                         : fx::dsp::LinearInterpolator::at(line_, *point);
+    return point ? Interpolator::at(line_, *point) : 0.0f;
 }
 
 // A feedback delay with filters in its loop (the tape echo model, e.g. Zoelzer, DAFX ch. 2): both filters only cut,

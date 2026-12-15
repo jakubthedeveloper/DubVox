@@ -1,11 +1,9 @@
 #pragma once
-#include <algorithm>
 #include <cstddef>
 #include <cstdint>
 #include <optional>
 
 #include "dsp/delay_line.h"
-#include "dsp/hermite_interpolator.h"
 #include "dsp/linear_interpolator.h"
 #include "dsp/one_pole_highpass.h"
 #include "dsp/one_pole_lowpass.h"
@@ -24,18 +22,17 @@ namespace fx::effects {
 // curve that bounds the level), and LEVEL (smoothed) on the repeats, outside the loop. The first repeat is the sent
 // voice; each later one has been once more through the loop filters, so it is darker and thinner.
 // TIME runs a tape motor (TapeMotor): the speed glides towards the speed of the new time, the read head follows the
-// tape (TapeReadHead), and the line is read between frames (LinearInterpolator or HermiteInterpolator, as the tape
-// character says). So a TIME change slides the pitch of the repeats (down when the time gets longer, up when shorter)
-// and never clicks; once the glide has settled, the read is on whole frames again.
+// tape (TapeReadHead), and the line is read between frames (LinearInterpolator). So a TIME change slides the pitch of
+// the repeats (down when the time gets longer, up when shorter) and never clicks; once the glide has settled, the read
+// is on whole frames again.
 // The tape character (TapeCharacter, taken once when the delay is built) makes the repeats sound like tape: wow,
 // flutter and drift move the tape a little faster and slower (both heads see it, so a repeat's pitch moves by the
 // speed now over the speed when it was recorded), the loop clip is the cubic saturation (a soft third harmonic on every
-// repeat), the loop low-pass takes the character's corner and the line is read with the character's interpolation. With
-// TapeCharacter::none() at the T9b corner the delay is the T9b delay, bit for bit.
+// repeat) and the loop low-pass takes the character's corner. With TapeCharacter::none() at the T9b corner the delay
+// is the T9b delay, bit for bit.
 // Each setting takes effect at once the first time it is set (a new box starts at its first panel), then glides.
-// Memory of fewer than four frames (the shortest delay of two frames, the interpolator's older tap and the ring's
-// latest frame) cannot hold the shortest delay, so it counts as no memory and the delay gives silence, as do no tape
-// positions.
+// Memory of fewer than two frames could only give a delay of 0, that is direct sound, so it counts as no memory and
+// the delay gives silence, as do no tape positions.
 // Cost: the read head steps about one frame per sample, and up to about the ratio of the old delay to the new one
 // during the fastest part of a glide to a shorter time. The configured TIME ends are 30 times apart; the head's
 // measured peak between them is 24 frames in one sample (the glide integral gives 23.7; the tests allow 31). The ratio
@@ -44,21 +41,15 @@ namespace fx::effects {
 // (up to about 1,700 in one sample and 64,000 in one block, from a double model), so TIME must stay inside its ends.
 class TapeDelay {
  public:
-    // The frames read beyond the two around the read point, older and newer, by whichever interpolator reads further:
-    // the memory, the longest and the shortest delay fit both, whichever the tape character chooses.
-    static constexpr size_t OLDER_TAPS =
-        std::max(fx::dsp::LinearInterpolator::OLDER_TAPS, fx::dsp::HermiteInterpolator::OLDER_TAPS);
-    static constexpr size_t NEWER_TAPS =
-        std::max(fx::dsp::LinearInterpolator::NEWER_TAPS, fx::dsp::HermiteInterpolator::NEWER_TAPS);
+    // The fractional read of the line; a cubic interpolator may replace this one.
+    using Interpolator = fx::dsp::LinearInterpolator;
     // A frame for the float rounding of the wow offset and the integer tape positions: without it, an exhaustive search
     // finds delays one frame short (for example 99 frames at a depth of 0.01).
     static constexpr size_t ROUNDING_FRAMES = 1;
 
-    // The shortest delay: 0 frames would be direct sound, and the box is wet only. The interpolators' newer taps
-    // must have been written before they are read. With the wobble the tape can run up to TAPE_WOBBLE_MAX_DEPTH
-    // faster, so the read point may come closer than this; the newest tap is then held on the latest written frame
-    // (DelayLine::readBeforeWrite), never a frame not yet written.
-    static constexpr size_t SHORTEST_DELAY_FRAMES = 1 + NEWER_TAPS;
+    // The shortest delay: 0 frames would be direct sound, and the box is wet only. The interpolator's newer taps
+    // must have been written before they are read.
+    static constexpr size_t SHORTEST_DELAY_FRAMES = 1 + Interpolator::NEWER_TAPS;
 
     // The frames back the line is read for a delay of `delayFrames` when wow and flutter slow the tape by up to
     // TAPE_WOBBLE_MAX_DEPTH: at a speed v (1 - depth) the tape between the heads spans D / (1 - depth) frames. The
@@ -69,7 +60,7 @@ class TapeDelay {
             static_cast<double>(delayFrames) / (1.0 - static_cast<double>(fx::delay::TAPE_WOBBLE_MAX_DEPTH));
         const auto whole = static_cast<size_t>(frames);
         const size_t ceiling = static_cast<double>(whole) < frames ? whole + 1 : whole;
-        return ceiling + ROUNDING_FRAMES + OLDER_TAPS;
+        return ceiling + ROUNDING_FRAMES + Interpolator::OLDER_TAPS;
     }
 
     // `memory` and `positions` each of `frames` frames (FxMemory::delayBuffer and delayPositions). The tape character
@@ -128,7 +119,6 @@ class TapeDelay {
     // Wow, flutter and drift: the oscillators stay on the unit circle, the drift's low-pass is flushed to exact 0.
     fx::dsp::TapeWobble wobble_;
     LoopSaturation saturation_;
-    DelayInterpolation interpolation_;
     fx::dsp::Smoother sendGain_;
     fx::dsp::OnePoleHighpass sendHighpass_;
     fx::dsp::OnePoleLowpass loopLowpass_;
