@@ -12,6 +12,7 @@
 #include "fx_config.h"
 #include "generators.h"
 #include "panel/panel_state.h"
+#include "panel/panel_voicing.h"
 #include "panel/vocal_fx_box.h"
 #include "render_target.h"
 #include "targets.h"
@@ -36,7 +37,9 @@ constexpr float BURST_SECONDS = 0.1f;
 constexpr float BURST_FADE_SECONDS = 0.005f;
 constexpr float GUARD_VALUE = 0.123f;
 constexpr size_t ALL_CORNER_COUNT = 256;
-constexpr size_t WET_ONLY_CORNER_COUNT = 64;
+// SEND, SPACE and the pedal are three of the eight corner bits: each of their combinations is this many corners.
+constexpr size_t CORNERS_PER_SEND_SPACE_AND_PEDAL = ALL_CORNER_COUNT / 8;
+constexpr float PEDAL_POSITIONS[] = {0.0f, 1.0f};
 
 // A bit of `bits` picks 0 or 1 for one control: SEND, TIME, FEEDBACK, LEVEL, TONE, SPACE, pedal, mode.
 PanelState cornerPanel(unsigned bits) {
@@ -59,12 +62,27 @@ std::vector<PanelState> allCorners() {
     return panels;
 }
 
+// The send is SEND with the pedal: with the pedal at 0 it is PEDAL_MIN, so it is computed, not assumed 0.
+bool sendsNothing(const PanelState& panel) {
+    return fx::panel::sendFor(panel.send, panel.pedal, fx::delay::PEDAL_MIN) == 0.0f;
+}
+
 std::vector<PanelState> cornersWithSendAndSpaceAtZero() {
     std::vector<PanelState> panels;
     for (const PanelState& panel : allCorners()) {
-        if (panel.send == 0.0f && panel.space == 0.0f) panels.push_back(panel);
+        if (panel.send == 0.0f && sendsNothing(panel) && panel.space == 0.0f) panels.push_back(panel);
     }
     return panels;
+}
+
+// SEND and SPACE at 0 with every pedal position that sends nothing, each with all the other controls. The pedal up
+// always sends SEND, 0; down it sends PEDAL_MIN.
+size_t expectedWetOnlyCornerCount() {
+    size_t silentPedalPositions = 0;
+    for (float pedal : PEDAL_POSITIONS) {
+        if (fx::panel::sendFor(0.0f, pedal, fx::delay::PEDAL_MIN) == 0.0f) ++silentPedalPositions;
+    }
+    return silentPedalPositions * CORNERS_PER_SEND_SPACE_AND_PEDAL;
 }
 
 Signal throughNewBox(const Signal& input, const PanelState& panel) {
@@ -123,7 +141,9 @@ void testBoxIsSilentForSilenceAtEveryCornerOfThePanel() {
 }
 
 void testWithSendAndSpaceAtZeroNoiseGivesSilence() {
-    TEST_ASSERT_EQUAL_size_t(WET_ONLY_CORNER_COUNT, cornersWithSendAndSpaceAtZero().size());
+    TEST_ASSERT_TRUE_MESSAGE(expectedWetOnlyCornerCount() >= CORNERS_PER_SEND_SPACE_AND_PEDAL,
+                             "the pedal up must send nothing with SEND at 0");
+    TEST_ASSERT_EQUAL_size_t(expectedWetOnlyCornerCount(), cornersWithSendAndSpaceAtZero().size());
     const Signal noise = fx::test::whiteNoise(fx::test::framesFor(WET_ONLY_INPUT_SECONDS), FULL_SCALE, NOISE_SEED);
     assertWetOnly(noise);
 }

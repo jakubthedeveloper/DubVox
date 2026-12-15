@@ -66,8 +66,8 @@ static_assert(FEEDBACK_AT_SHARED_TOP > 0.0f && FEEDBACK_AT_SHARED_TOP < SONG_FEE
 inline constexpr float SEND_HIGHPASS_HZ = 80.0f;
 static_assert(SEND_HIGHPASS_HZ >= 20.0f && SEND_HIGHPASS_HZ <= 300.0f, "SEND_HIGHPASS_HZ must be between 20 and 300");
 
-// How long the tape speed takes to follow a TIME change (the glide), and the smoothing times of SEND and FEEDBACK. Each
-// is the time to reach the target within 1 % (a one-pole with tau = T / 4.6).
+// How long the tape speed takes to follow a TIME change (the glide), and the smoothing times of SEND, FEEDBACK and
+// LEVEL. Each is the time to reach the target within 1 % (a one-pole with tau = T / ln(100), about T / 4.6).
 inline constexpr float TIME_GLIDE_MS = 300.0f;
 static_assert(TIME_GLIDE_MS >= 20.0f && TIME_GLIDE_MS <= 2000.0f, "TIME_GLIDE_MS must be between 20 and 2000");
 // 50 ms (tau about 10.9 ms) and not shorter: the test click detector is calibrated for gain changes with a time
@@ -79,6 +79,10 @@ static_assert(SEND_SMOOTHING_MS >= 50.0f && SEND_SMOOTHING_MS <= 100.0f,
 inline constexpr float FEEDBACK_SMOOTHING_MS = 50.0f;
 static_assert(FEEDBACK_SMOOTHING_MS >= 50.0f && FEEDBACK_SMOOTHING_MS <= 500.0f,
               "FEEDBACK_SMOOTHING_MS must be between 50 and 500");
+// The smoothing of LEVEL, on the repeats after the loop; at least 50 ms for the same reason as SEND.
+inline constexpr float LEVEL_SMOOTHING_MS = 50.0f;
+static_assert(LEVEL_SMOOTHING_MS >= 50.0f && LEVEL_SMOOTHING_MS <= 500.0f,
+              "LEVEL_SMOOTHING_MS must be between 50 and 500");
 
 // The low-pass and the high-pass inside the feedback loop; they only cut.
 inline constexpr float DELAY_LOOP_LOWPASS_HZ = 6000.0f;
@@ -87,6 +91,18 @@ static_assert(DELAY_LOOP_LOWPASS_HZ >= 1000.0f && DELAY_LOOP_LOWPASS_HZ <= 18000
 inline constexpr float DELAY_LOOP_HIGHPASS_HZ = 100.0f;
 static_assert(DELAY_LOOP_HIGHPASS_HZ >= 20.0f && DELAY_LOOP_HIGHPASS_HZ <= 500.0f,
               "DELAY_LOOP_HIGHPASS_HZ must be between 20 and 500");
+// The soft clip on the feedback inside the loop: it bounds a self-oscillating loop (CHAOS) below the ceiling, and a
+// loud voice near full SONG feedback bends gently above the knee, tape-like.
+inline constexpr float DELAY_LOOP_CLIP_CEILING = 0.9f;
+static_assert(DELAY_LOOP_CLIP_CEILING > 0.0f && DELAY_LOOP_CLIP_CEILING <= 1.0f,
+              "DELAY_LOOP_CLIP_CEILING must be above 0 and at most 1");
+inline constexpr float DELAY_LOOP_CLIP_KNEE = 0.5f;
+// The soft clip's precondition: from half the ceiling up, ceiling - knee is exact in float (Sterbenz lemma), so the
+// bend ends exactly at the ceiling and never above it.
+static_assert(DELAY_LOOP_CLIP_KNEE >= DELAY_LOOP_CLIP_CEILING / 2.0f && DELAY_LOOP_CLIP_KNEE < DELAY_LOOP_CLIP_CEILING,
+              "DELAY_LOOP_CLIP_KNEE must be at least half of DELAY_LOOP_CLIP_CEILING and below it");
+static_assert(DELAY_LOOP_CLIP_KNEE + (DELAY_LOOP_CLIP_CEILING - DELAY_LOOP_CLIP_KNEE) <= DELAY_LOOP_CLIP_CEILING,
+              "the loop soft clip must end at or below DELAY_LOOP_CLIP_CEILING in float");
 // The gain of the delay repeats with LEVEL at its maximum. At most 1: LEVEL never boosts.
 inline constexpr float DELAY_LEVEL_MAX = 1.0f;
 static_assert(DELAY_LEVEL_MAX >= 0.1f && DELAY_LEVEL_MAX <= 1.0f, "DELAY_LEVEL_MAX must be between 0.1 and 1");

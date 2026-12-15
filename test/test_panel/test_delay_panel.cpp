@@ -97,10 +97,13 @@ constexpr float PITCH_WINDOW_SECONDS = 0.5f;
 constexpr float PITCH_BOUND_TOLERANCE = 0.02f;
 constexpr float PITCH_BOUND_WINDOW_SECONDS = 0.04f;
 
-// Transient overshoot of the loop high-pass; T9 justifies or replaces it from its filter coefficients (+20 dB).
+// Transient overshoot of the loop filters on a sample peak (+20 dB), kept from T7: the filters only cut, so the passes
+// fall in energy by the feedback, and a sample peak can sit above that fall by little (the high-pass impulse response
+// sums in magnitude to 2 (1 - G) < 2). The tails measured in T9a end well inside the bound it gives.
 constexpr double LOOP_TRANSIENT_ALLOWANCE = 10.0;
-// What the loop holds at most when a test switches from CHAOS: the loop soft clip never lets a sample past full scale.
-constexpr double LOOP_PEAK_AT_SWITCH = 1.0;
+// What the loop holds at most when a test switches from CHAOS: the voice stopped long before, so the line holds only
+// the clipped feedback, never above the loop clip ceiling.
+constexpr double LOOP_PEAK_AT_SWITCH = static_cast<double>(fx::delay::DELAY_LOOP_CLIP_CEILING);
 // Silence that must follow the last non-zero sample, for a tail to count as ended in exact zeros.
 constexpr float EXACT_ZERO_CHECK_SECONDS = 2.0f;
 // The RMS ratio of two passes through the linear loop filters is exact to well under 0.1 %. The loop filters cut about
@@ -131,10 +134,11 @@ constexpr uint32_t NOISE_SEED = 23;
 // The worst click ratio around a feedback change may be this many times the worst ratio of the steady oscillation:
 // a smoothed change adds little roughness, a step adds tens.
 constexpr float SWITCH_CLICK_ALLOWANCE = 2.0f;
-// Measured on a correct reference loop the steady worst ratio is about 0.03 per side, so 2 * steady (0.10-0.12)
-// binds, below the 0.195-0.548 of an unsmoothed feedback and above the 0.060-0.062 of a correct one.
-// The floor is below every correct steady ratio measured (about 0.03) and far below unsmoothed changes (0.05 and
-// more): it only guards against a near-pure oscillation, whose steady ratio near 0 would reject any change.
+// Measured in T9a (CHAOS at FEEDBACK 1, TIME 0.25, at the four phases): the steady worst ratio is 0.067, so 2 * steady
+// (0.135) binds. A correct, smoothed change measures 0.067 around it (1.0 times steady); FEEDBACK turned to 0 in one
+// block with the smoothing removed measures 0.421-0.429 (6.3 times steady).
+// The floor is far below the steady ratio and every unsmoothed change: it only guards against a near-pure oscillation,
+// whose steady ratio near 0 would reject any change.
 constexpr float CHAOS_CLICK_FLOOR = 0.01f;
 constexpr float CLICK_LEAD_SECONDS = 0.1f;
 constexpr float SWITCH_WATCH_SECONDS = 4.0f;
@@ -464,17 +468,17 @@ void assertTimeMoveMakesNoClick(float from, float to, size_t turnFrames) {
 }
 
 void testTurningTimeSlowlyUpMakesNoClick() {
-    FX_PENDING_UNTIL("T9");
+    FX_PENDING_UNTIL("T9b");
     assertTimeMoveMakesNoClick(TIME_LOW, TIME_MID, framesOf(TURN_SECONDS));
 }
 
 void testJumpingTimeUpInOneBlockMakesNoClick() {
-    FX_PENDING_UNTIL("T9");
+    FX_PENDING_UNTIL("T9b");
     assertTimeMoveMakesNoClick(TIME_LOW, TIME_HIGH, 0);
 }
 
 void testJumpingTimeDownInOneBlockMakesNoClick() {
-    FX_PENDING_UNTIL("T9");
+    FX_PENDING_UNTIL("T9b");
     assertTimeMoveMakesNoClick(TIME_HIGH, TIME_LOW, 0);
 }
 
@@ -508,7 +512,7 @@ float pitchAfterTheGlide(const TimeMoveRun& run) {
 }
 
 void testLongerTimeLowersThePitchOfTheRepeatsDuringTheGlide() {
-    FX_PENDING_UNTIL("T9");
+    FX_PENDING_UNTIL("T9b");
     const TimeMoveRun run = runTimeJump(TIME_LOW, TIME_MID);
     const float pitch = pitchDuringTheGlide(run);
     const float limit = VOICE_TONE_HZ * (1.0f - PITCH_SHIFT_MIN_SHARE);
@@ -518,7 +522,7 @@ void testLongerTimeLowersThePitchOfTheRepeatsDuringTheGlide() {
 }
 
 void testShorterTimeRaisesThePitchOfTheRepeatsDuringTheGlide() {
-    FX_PENDING_UNTIL("T9");
+    FX_PENDING_UNTIL("T9b");
     const TimeMoveRun run = runTimeJump(TIME_HIGH, TIME_LOW);
     const float pitch = pitchDuringTheGlide(run);
     const float limit = VOICE_TONE_HZ * (1.0f + PITCH_SHIFT_MIN_SHARE);
@@ -538,12 +542,12 @@ void assertPitchReturnsAfterTheGlide(float from, float to) {
 }
 
 void testPitchReturnsToTheOriginalAfterLongerTime() {
-    FX_PENDING_UNTIL("T9");
+    FX_PENDING_UNTIL("T9b");
     assertPitchReturnsAfterTheGlide(TIME_LOW, TIME_MID);
 }
 
 void testPitchReturnsToTheOriginalAfterShorterTime() {
-    FX_PENDING_UNTIL("T9");
+    FX_PENDING_UNTIL("T9b");
     assertPitchReturnsAfterTheGlide(TIME_HIGH, TIME_LOW);
 }
 
@@ -570,7 +574,6 @@ void assertLevelRatioAcrossTheMove(const Signal& output, size_t moveFrame, doubl
 }
 
 void testSendJumpingInOneBlockMakesNoClick() {
-    FX_PENDING_UNTIL("T9");
     const size_t moveFrame = blockAligned(framesOf(MOVE_AT_SECONDS));
     const Signal output =
         toneThroughAMoveAt(delayOnly(SEND_BEFORE_JUMP, KNOB_MIN), delayOnly(SEND_AFTER_JUMP, KNOB_MIN), moveFrame);
@@ -579,7 +582,6 @@ void testSendJumpingInOneBlockMakesNoClick() {
 }
 
 void testPedalJumpingDownInOneBlockMakesNoClick() {
-    FX_PENDING_UNTIL("T9");
     const size_t moveFrame = blockAligned(framesOf(MOVE_AT_SECONDS));
     const PanelState up = delayOnly(SEND_AFTER_JUMP, KNOB_MIN);
     const Signal output = toneThroughAMoveAt(up, withPedal(up, KNOB_MIN), moveFrame);
@@ -600,7 +602,7 @@ double songLoopPeakBound(size_t delayFrames, size_t burstFrames) {
 
 // With a loop in place the silence after the burst at TIME 1 is up to about 26 min of audio (about 690 passes of
 // 1.5 s at the bound above, with the margin). The run is streamed in chunks, so the memory stays small, and stops early
-// once the tail has ended; its host time is measured when T9 lands (today there is no loop and the run ends at once).
+// once the tail has ended (in T9a the three runs take about 0.3, 1.2 and 5.7 s on the host).
 void assertSongRepeatsDieOutToExactZeros(float time) {
     const size_t burstFrames = framesOf(BURST_SECONDS);
     const size_t delay = delayFramesAt(time);
@@ -616,13 +618,11 @@ void assertSongRepeatsDieOutToExactZeros(float time) {
     assertEndedInExactZerosBefore(run, zeroFrom);
 }
 
-// Today there is no feedback, so the tails end at once: these pass without the feature, and guard from T9 on.
 void testSongRepeatsDieOutAtTheShortestTime() { assertSongRepeatsDieOutToExactZeros(KNOB_MIN); }
 void testSongRepeatsDieOutAtHalfTime() { assertSongRepeatsDieOutToExactZeros(TIME_HALF); }
 void testSongRepeatsDieOutAtTheLongestTime() { assertSongRepeatsDieOutToExactZeros(KNOB_MAX); }
 
 void testSongRepeatsFallByAtMostTheFeedbackEveryPass() {
-    FX_PENDING_UNTIL("T9");
     const size_t burstFrames = framesOf(BURST_SECONDS);
     const size_t delay = delayFramesAt(TIME_FOR_PASSES);
     const size_t pad = framesOf(PASS_WINDOW_PAD_SECONDS);
@@ -644,7 +644,6 @@ void testSongRepeatsFallByAtMostTheFeedbackEveryPass() {
 }
 
 void testBelowTheSharedRangeTheSwitchChangesNothing() {
-    FX_PENDING_UNTIL("T9");  // the brief had T8; the guard that the feedback is there needs T9's loop
     static_assert(FEEDBACK_BELOW_SHARED_RANGE < fx::delay::FEEDBACK_SHARED_KNOB_RANGE,
                   "this test is about the shared part of the knob");
     const size_t burstFrames = framesOf(BURST_SECONDS);
@@ -705,14 +704,12 @@ void assertSustainedOscillation(const Signal& window, size_t windowStart) {
 }
 
 void testChaosAtFullFeedbackSelfOscillates() {
-    FX_PENDING_UNTIL("T9");
     const size_t frames = chaosBurstEnd() + framesOf(CHAOS_SECONDS_BEFORE_CHANGE + CHAOS_STEADY_WINDOW_SECONDS);
     const Signal output = play(chaosBurst(frames), chaosAtFullFeedback());
     const size_t lastSecond = framesOf(CHAOS_STEADY_WINDOW_SECONDS);
     assertSustainedOscillation(fx::test::slice(output, frames - lastSecond, lastSecond), frames - lastSecond);
 }
 
-// Today there is no feedback to run away; the tests become real guards from T9 on.
 void assertChaosStaysUnderTheCeiling(const Signal& input) {
     const Signal output = play(input, chaosAtFullFeedback());
     TEST_ASSERT_FALSE_MESSAGE(fx::test::containsNanOrInf(output), "NaN or Inf in the output");
@@ -728,8 +725,7 @@ void testChaosNeverGoesOverTheCeilingWithFullScaleNoise() {
 }
 
 // A loop that gained 1.1 per pass without its clip would pass float range after ln(FLT_MAX / burst) / ln(1.1) passes
-// and give Inf, then NaN. Not pending: with no loop today there is nothing to overflow, so it cannot fail today, and
-// it is a guard from T9 on (about 70 s of audio, streamed).
+// and give Inf, then NaN (about 70 s of audio, streamed).
 void testChaosAtTheShortestTimeNeverOverflowsToNanOrInf() {
     const size_t delay = delayFramesAt(KNOB_MIN);
     const double passes = std::ceil(std::log(asDouble(std::numeric_limits<float>::max()) / asDouble(BURST_LEVEL)) /
@@ -790,7 +786,6 @@ void assertChaosChangeIsSmoothAtEveryPhase(const PanelState& after, size_t zeroL
 // Turning FEEDBACK to 0 in CHAOS: the smoothing flushes to zero, the last pass drains the line, then the two loop
 // filters ring out.
 void testTurningFeedbackDownStopsTheOscillationWithoutAClick() {
-    FX_PENDING_UNTIL("T9");
     const size_t smoothing = framesOfMs(fx::delay::FEEDBACK_SMOOTHING_MS * TIMES_OF_CONFIGURED_TIME_TO_EXACT_ZERO);
     const size_t drain = smoothing + chaosDelayFrames() + filterTailFrames(fx::delay::DELAY_LOOP_LOWPASS_HZ) +
                          filterTailFrames(fx::delay::DELAY_LOOP_HIGHPASS_HZ);
@@ -802,7 +797,6 @@ void testTurningFeedbackDownStopsTheOscillationWithoutAClick() {
 // part guards against a gross discontinuity at the switch (a reset or a crossfade); the feedback smoothing itself is
 // guarded by 11, which fails without it at every phase. The tail part guards that the repeats then die out as in 8.
 void testSwitchingToSongWhileOscillatingBringsTheTailsDownWithoutAClick() {
-    FX_PENDING_UNTIL("T9");
     PanelState song = chaosAtFullFeedback();
     song.mode = DelayMode::Song;
     const size_t smoothing = framesOfMs(fx::delay::FEEDBACK_SMOOTHING_MS * SETTLE_TIMES_OF_CONFIGURED_TIME);
@@ -831,7 +825,6 @@ float repeatGainDbAt(float hz) {
 }
 
 void testTheSendCutsTheLowEnd() {
-    FX_PENDING_UNTIL("T9");
     const float lowHz = fx::delay::SEND_HIGHPASS_HZ * LOW_END_QUARTER;
     const float lowDb = repeatGainDbAt(lowHz);
     const float referenceDb = repeatGainDbAt(BURST_HZ);

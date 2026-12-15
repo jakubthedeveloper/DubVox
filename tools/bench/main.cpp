@@ -75,7 +75,7 @@ PanelState typicalPanel() {
     return panel;
 }
 
-// FEEDBACK and the mode do nothing yet; they are set so the number jumps when the loop arrives.
+// CHAOS at FEEDBACK 1: from T9a the loop self-oscillates under its clip, the worst case of the loop.
 PanelState loudPanel() {
     PanelState panel;
     panel.send = LOUD_SEND;

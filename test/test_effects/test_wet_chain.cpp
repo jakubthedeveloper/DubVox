@@ -8,6 +8,8 @@
 
 #include "analyzers.h"
 #include "audio_signal.h"
+#include "dsp/flush_to_zero.h"
+#include "dsp/one_pole_highpass.h"
 #include "dsp/soft_clip.h"
 #include "effects/fx_memory.h"
 #include "effects/fx_parameters.h"
@@ -53,6 +55,14 @@ constexpr float DB_PER_AMPLITUDE_DECADE = 20.0f;
 float softClip(float x) {
     constexpr fx::dsp::SoftClip clip{fx::output::OUTPUT_SOFT_CLIP_KNEE, fx::output::OUTPUT_CEILING};
     return clip.process(x);
+}
+
+// A delay set as the chain sets it: send, time, feedback and level all in the delay.
+void setLikeTheChain(TapeDelay& delay, const FxParameters& parameters) {
+    delay.setSendGain(parameters.sendGain);
+    delay.setDelayMs(parameters.delayMs);
+    delay.setFeedback(parameters.feedback);
+    delay.setLevel(parameters.delayLevel);
 }
 
 size_t expectedDelayFrames(float delayMs) {
@@ -132,9 +142,14 @@ void testAtFullLevelTheRepeatsAreTheVoiceTimesTheSendGainDelayedAndNeverLouder()
 
     const Signal wet = throughChain(parameters, voice);
 
+    // The delay sends the voice through its high-pass; the line holds that, flushed.
+    fx::dsp::OnePoleHighpass sendHighpass;
+    sendHighpass.setCornerHz(fx::delay::SEND_HIGHPASS_HZ);
+    Signal sent;
+    for (float sample : voice) sent.push_back(fx::dsp::flushToZero(sendHighpass.process(HALF_SEND * sample)));
     size_t differences = 0;
     for (size_t n = 0; n < wet.size(); ++n) {
-        const float expected = n < delayFrames ? 0.0f : HALF_SEND * voice[n - delayFrames];
+        const float expected = n < delayFrames ? 0.0f : sent[n - delayFrames];
         if (wet[n] != expected) ++differences;
     }
     TEST_ASSERT_EQUAL_size_t(0, differences);
@@ -189,9 +204,9 @@ void testWithToneAmountZeroTheRepeatsAreTheDelayAloneThroughTheOutputStage() {
     const Signal voice = noiseAt(TEST_LEVEL_BELOW_KNEE);
     std::vector<float> delayMemory(fx::effects::DELAY_MEMORY_FRAMES);
     TapeDelay delay(delayMemory.data(), delayMemory.size());
-    delay.setDelayMs(parameters.delayMs);
+    setLikeTheChain(delay, parameters);
     Signal expected;
-    for (float sample : voice) expected.push_back(softClip(delay.process(parameters.sendGain * sample)));
+    for (float sample : voice) expected.push_back(softClip(delay.process(sample)));
 
     TEST_ASSERT_TRUE(fx::test::peak(expected) > 0.0f);
     TEST_ASSERT_EQUAL_size_t(0, differencesBetween(expected, throughChain(parameters, voice)));
@@ -215,13 +230,13 @@ void testWithoutReverbTheWetSignalIsTheSoftClippedToneOfTheLeveledRepeat() {
     const Signal voice = fullScaleNoise();
     std::vector<float> delayMemory(fx::effects::DELAY_MEMORY_FRAMES);
     TapeDelay delay(delayMemory.data(), delayMemory.size());
-    delay.setDelayMs(parameters.delayMs);
+    setLikeTheChain(delay, parameters);
     ToneFilter repeatTone;
     repeatTone.set(parameters.toneHz, parameters.toneAmount);
     Signal expected;
     for (float sample : voice) {
         expected.push_back(
-            softClip(repeatTone.process(parameters.delayLevel * delay.process(parameters.sendGain * sample))));
+            softClip(repeatTone.process(delay.process(sample))));
     }
 
     TEST_ASSERT_EQUAL_size_t(0, differencesBetween(expected, throughChain(parameters, voice)));
@@ -247,7 +262,7 @@ void testWithSendAndReverbTheWetSignalIsTheRepeatsPlusThePlateOfRepeatsAndVoice(
     const Signal voice = fullScaleNoise();
     std::vector<float> delayMemory(fx::effects::DELAY_MEMORY_FRAMES);
     TapeDelay delay(delayMemory.data(), delayMemory.size());
-    delay.setDelayMs(parameters.delayMs);
+    setLikeTheChain(delay, parameters);
     ToneFilter repeatTone;
     repeatTone.set(parameters.toneHz, parameters.toneAmount);
     ToneFilter voiceTone;
@@ -257,7 +272,7 @@ void testWithSendAndReverbTheWetSignalIsTheRepeatsPlusThePlateOfRepeatsAndVoice(
     plate.set(parameters.reverbLevel, parameters.reverbDecaySeconds);
     Signal expected;
     for (float sample : voice) {
-        const float repeats = repeatTone.process(parameters.delayLevel * delay.process(parameters.sendGain * sample));
+        const float repeats = repeatTone.process(delay.process(sample));
         expected.push_back(softClip(repeats + plate.process(repeats + voiceTone.process(sample))));
     }
 

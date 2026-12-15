@@ -123,7 +123,6 @@ void testToneBarelyChangesTheHighs() {
 }
 
 void testALevelJumpMakesNoClick() {
-    FX_PENDING_UNTIL("T9");
     const size_t jumpFrame = (framesOf(JUMP_AT_SECONDS) + fx::audio::BLOCK_FRAMES - 1) / fx::audio::BLOCK_FRAMES *
                              fx::audio::BLOCK_FRAMES;
     PanelState before = repeatsOnly(KNOB_MIN);

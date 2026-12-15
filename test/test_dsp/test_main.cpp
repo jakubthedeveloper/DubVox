@@ -9,6 +9,8 @@ void runOnePoleLowpassTests();
 void runAllpassTests();
 void runDampedCombTests();
 void runFlushToZeroTests();
+void runSmootherTests();
+void runOnePoleHighpassTests();
 
 void setUp() {}
 void tearDown() {}
@@ -27,5 +29,7 @@ int main() {
     runAllpassTests();
     runDampedCombTests();
     runFlushToZeroTests();
+    runSmootherTests();
+    runOnePoleHighpassTests();
     return UNITY_END();
 }
