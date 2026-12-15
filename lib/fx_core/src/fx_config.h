@@ -85,28 +85,21 @@ inline constexpr float LEVEL_SMOOTHING_MS = 50.0f;
 static_assert(LEVEL_SMOOTHING_MS >= 50.0f && LEVEL_SMOOTHING_MS <= 500.0f,
               "LEVEL_SMOOTHING_MS must be between 50 and 500");
 
-// The low-pass and the high-pass inside the feedback loop; they only cut.
-inline constexpr float DELAY_LOOP_LOWPASS_HZ = 6000.0f;
+// The low-pass and the high-pass inside the feedback loop; they only cut. The low-pass is the tape's loss of highs:
+// 4500 Hz chosen by ear on 2026-12-15 (T9c; 3500 was too dark, T9b had 6000), to be checked with a real voice for
+// repeats that die too fast.
+inline constexpr float DELAY_LOOP_LOWPASS_HZ = 4500.0f;
 static_assert(DELAY_LOOP_LOWPASS_HZ >= 1000.0f && DELAY_LOOP_LOWPASS_HZ <= 18000.0f,
               "DELAY_LOOP_LOWPASS_HZ must be between 1000 and 18000");
-// Listening candidates for the tape character (T9c), not device tuning: darker loop low-pass corners Jakub compares
-// by ear against DELAY_LOOP_LOWPASS_HZ. The closing round keeps the picked one as DELAY_LOOP_LOWPASS_HZ.
-inline constexpr float DELAY_LOOP_LOWPASS_CANDIDATE_DARK_HZ = 4500.0f;
-static_assert(DELAY_LOOP_LOWPASS_CANDIDATE_DARK_HZ >= 1000.0f &&
-                  DELAY_LOOP_LOWPASS_CANDIDATE_DARK_HZ < DELAY_LOOP_LOWPASS_HZ,
-              "DELAY_LOOP_LOWPASS_CANDIDATE_DARK_HZ must be at least 1000 and below DELAY_LOOP_LOWPASS_HZ");
-inline constexpr float DELAY_LOOP_LOWPASS_CANDIDATE_DARKER_HZ = 3500.0f;
-static_assert(DELAY_LOOP_LOWPASS_CANDIDATE_DARKER_HZ >= 1000.0f &&
-                  DELAY_LOOP_LOWPASS_CANDIDATE_DARKER_HZ < DELAY_LOOP_LOWPASS_CANDIDATE_DARK_HZ,
-              "DELAY_LOOP_LOWPASS_CANDIDATE_DARKER_HZ must be at least 1000 and below the dark candidate");
 inline constexpr float DELAY_LOOP_HIGHPASS_HZ = 100.0f;
 static_assert(DELAY_LOOP_HIGHPASS_HZ >= 20.0f && DELAY_LOOP_HIGHPASS_HZ <= 500.0f,
               "DELAY_LOOP_HIGHPASS_HZ must be between 20 and 500");
-// The soft clip on the feedback inside the loop: it bounds a self-oscillating loop (CHAOS) below the ceiling, and a
-// loud voice near full SONG feedback bends gently above the knee, tape-like.
+// The clip on the feedback inside the loop (the tape's saturation, LOOP_SATURATION): it bounds a self-oscillating
+// loop (CHAOS) below the ceiling, whichever its curve.
 inline constexpr float DELAY_LOOP_CLIP_CEILING = 0.9f;
 static_assert(DELAY_LOOP_CLIP_CEILING > 0.0f && DELAY_LOOP_CLIP_CEILING <= 1.0f,
               "DELAY_LOOP_CLIP_CEILING must be above 0 and at most 1");
+// The knee of the T9a soft clip (LoopSaturation::Knee): the identity below it, a tanh bend above it.
 inline constexpr float DELAY_LOOP_CLIP_KNEE = 0.5f;
 // The soft clip's precondition: from half the ceiling up, ceiling - knee is exact in float (Sterbenz lemma), so the
 // bend ends exactly at the ceiling and never above it.
@@ -123,7 +116,7 @@ inline constexpr float LEVEL_CURVE_EXPONENT = 2.0f;
 static_assert(LEVEL_CURVE_EXPONENT >= 1.0f && LEVEL_CURVE_EXPONENT <= 4.0f,
               "LEVEL_CURVE_EXPONENT must be between 1 and 4");
 
-// ---- The tape character (T9c): wow, flutter, hiss and the loop saturation. Candidates until Jakub picks one sound.
+// ---- The tape character (T9c): wow, flutter and drift, and the loop saturation (one repeat sound, no panel control).
 // Wow and flutter: a relative deviation of the tape speed (0.002 is 0.2 %, about 3.5 cents), added to the position
 // step of the motor, the sum of a slow sine (wow), a faster one (flutter) and low-passed noise (drift).
 // The bound on the sum of the three depths. It sizes the delay memory's headroom: at a speed (1 - this) the longest
@@ -161,48 +154,15 @@ static_assert(TAPE_WOBBLE_RATE_HIGHEST_HZ >= FLUTTER_RATE_HZ && TAPE_WOBBLE_RATE
 inline constexpr uint32_t TAPE_WOBBLE_SEED = 0x2545F491u;
 static_assert(TAPE_WOBBLE_SEED != 0u, "TAPE_WOBBLE_SEED must not be 0 (xorshift would stay at 0)");
 
-// Hiss: quiet white noise under the repeats, gated by them, so it is there only while there are repeats.
-// The linear peak of the hiss, about -66 dB.
-inline constexpr float HISS_LEVEL = 0.0005f;
-// The loudest hiss a character may have (about -50 dB), for listening; a louder setting is kept at this.
-inline constexpr float HISS_LEVEL_MAX = 0.003f;
-static_assert(HISS_LEVEL_MAX > 0.0f && HISS_LEVEL_MAX <= 0.01f, "HISS_LEVEL_MAX must be above 0 and at most 0.01");
-// A hiss level below this is kept at 0: far below hearing, and it keeps the hiss (level times the gate's gain, at least
-// 1e-14 while it is open, times the noise, at least 2^-23 in magnitude unless 0) a normal float, never a denormal.
-inline constexpr float HISS_LEVEL_FLOOR = 1e-6f;
-static_assert(HISS_LEVEL_FLOOR > 0.0f && HISS_LEVEL_FLOOR <= 1e-5f,
-              "HISS_LEVEL_FLOOR must be above 0 and at most 1e-5");
-static_assert(HISS_LEVEL >= 0.0f && HISS_LEVEL <= HISS_LEVEL_MAX, "HISS_LEVEL must be between 0 and HISS_LEVEL_MAX");
-static_assert(HISS_LEVEL == 0.0f || HISS_LEVEL >= HISS_LEVEL_FLOOR,
-              "HISS_LEVEL must be 0 or at least HISS_LEVEL_FLOOR");
-// Repeats at this peak (linear, -20 dB) get the full hiss; below it the hiss falls with them.
-inline constexpr float HISS_GATE_FULL_ENVELOPE = 0.1f;
-static_assert(HISS_GATE_FULL_ENVELOPE >= 0.01f && HISS_GATE_FULL_ENVELOPE <= 0.5f,
-              "HISS_GATE_FULL_ENVELOPE must be between 0.01 and 0.5");
-// The release of the gate's envelope, to within 1 %, as every smoothing time.
-inline constexpr float HISS_GATE_RELEASE_MS = 50.0f;
-static_assert(HISS_GATE_RELEASE_MS >= 10.0f && HISS_GATE_RELEASE_MS <= 500.0f,
-              "HISS_GATE_RELEASE_MS must be between 10 and 500");
-inline constexpr uint32_t HISS_SEED = 0x9E3779B9u;
-static_assert(HISS_SEED != 0u && HISS_SEED != TAPE_WOBBLE_SEED,
-              "HISS_SEED must not be 0 and must differ from TAPE_WOBBLE_SEED");
-// The gated hiss adds at most HISS_LEVEL / HISS_GATE_FULL_ENVELOPE of the repeats to the loop: with the loudest hiss
-// in the loop, a SONG tail must still die out.
-static_assert(SONG_FEEDBACK_MAX * (1.0f + HISS_LEVEL_MAX / HISS_GATE_FULL_ENVELOPE) < 1.0f,
-              "SONG_FEEDBACK_MAX with the loudest hiss in the loop must stay below a loop gain of 1");
-
-// Where the hiss joins the repeats: at the read head (on the way out only) or in the loop (fed back like tape copies
-// of tape). Declared here, not in the effects, so this file includes no effects header.
-enum class HissPlacement { ReadHead, Loop };
-// The curve of the loop clip, the tape's saturation: each odd, 0 at 0, slope at most 1 and never above the ceiling.
-enum class LoopSaturation { Knee, Cubic, RationalTanh };
-inline constexpr HissPlacement HISS_PLACEMENT = HissPlacement::ReadHead;
-static_assert(HISS_PLACEMENT == HissPlacement::ReadHead || HISS_PLACEMENT == HissPlacement::Loop,
-              "HISS_PLACEMENT must be one of the named placements");
-inline constexpr LoopSaturation LOOP_SATURATION = LoopSaturation::Knee;
-static_assert(LOOP_SATURATION == LoopSaturation::Knee || LOOP_SATURATION == LoopSaturation::Cubic ||
-                  LOOP_SATURATION == LoopSaturation::RationalTanh,
-              "LOOP_SATURATION must be one of the named curves");
+// The curve of the loop clip, the tape's saturation; each is odd, 0 at 0, slope at most 1 and never above
+// DELAY_LOOP_CLIP_CEILING. Cubic is the device's (chosen by ear on 2026-12-15, T9c): a soft third harmonic on every
+// repeat. Knee is the T9a loop clip (DELAY_LOOP_CLIP_KNEE), kept only for TapeCharacter::none(), so the delay without
+// a tape character stays the T9b delay bit for bit. Declared here, not in the effects, so this file includes no
+// effects header.
+enum class LoopSaturation { Knee, Cubic };
+inline constexpr LoopSaturation LOOP_SATURATION = LoopSaturation::Cubic;
+static_assert(LOOP_SATURATION == LoopSaturation::Cubic,
+              "LOOP_SATURATION must be the cubic: the knee is only for the delay without a tape character");
 }  // namespace fx::delay
 
 namespace fx::tone {

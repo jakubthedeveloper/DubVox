@@ -24,11 +24,12 @@ Level 1  PANEL                 what is on the panel and what it means musically
          VocalFxBox, PanelState, PanelVoicing
 
 Level 2  EFFECTS AND ROUTING   how the effects sound and how they are connected
-         WetChain, TapeDelay, ToneFilter, PlateReverb, OutputStage, ClipMeter
+         WetChain, TapeDelay, TapeCharacter, ToneFilter, PlateReverb, OutputStage, ClipMeter
 
 Level 3  TECHNICAL DETAILS     DSP building blocks, control conditioning, core handoff
-         DelayLine, TapePositions, TapeReadHead, TapeMotor, LinearInterpolator, Smoother, Svf, SoftClip, DcBlocker,
-         Allpass, KnobConditioner, SwitchDecoder, PanelReader, PanelInbox
+         DelayLine, TapePositions, TapeReadHead, TapeMotor, TapeWobble, QuadratureOscillator, XorshiftNoise,
+         LinearInterpolator, Smoother, Svf, SoftClip, CubicSaturation, DcBlocker, Allpass, KnobConditioner,
+         SwitchDecoder, PanelReader, PanelInbox
 ```
 
 How the top level should read (sketch, not final code):
@@ -61,7 +62,8 @@ float WetChain::processSample(float voice) {
 ### 3.2 Level 2 - effects and routing
 
 - `WetChain`: the digital signal path from section 4 of the spec. Owns one instance of each effect and the two TONE filters with a shared setting.
-- `TapeDelay`: send low cut, tape-like TIME with glide, feedback loop with an in-loop soft clip and in-loop low-pass and high-pass filters (they only cut), repeat level set by LEVEL.
+- `TapeDelay`: send low cut, tape-like TIME with glide, feedback loop with an in-loop saturation and in-loop low-pass and high-pass filters (they only cut), repeat level set by LEVEL, and the tape character (T9c): wow, flutter and drift on the tape speed, the cubic loop saturation and the loop low-pass corner.
+- `TapeCharacter`: the tape character's settings, taken once when the delay is built: `configured()` (the one repeat sound of the device) and `none()` (the delay before the character, for the exact tests).
 - `ToneFilter`: the TONE high-pass (flat at minimum, only cuts), smoothed while turning.
 - `PlateReverb`: one plate algorithm, wet output only, level and decay set from SPACE.
 - `OutputStage`: summing and the output soft clip with a ceiling of 0.9 of full scale.
@@ -69,7 +71,7 @@ float WetChain::processSample(float voice) {
 
 ### 3.3 Level 3 - technical details
 
-- Audio: `DelayLine` (ring buffer of `float` over injected memory), `TapePositions` (the tape position of every frame, T9b), `TapeReadHead` (finds the read point on the tape), `LinearInterpolator` (fractional read; cubic Hermite may replace it in T10), `TapeMotor` (the plan's Glide: tape speed with inertia for TIME), `Smoother` (parameter smoothing), `Svf` (filter sections that stay stable while modulated), `OnePoleLowpass` (TPT, stable while modulated), `SoftClip` (curve), `DcBlocker`, `Allpass` (reverb diffusion), `DampedComb` (the rough plate of T5).
+- Audio: `DelayLine` (ring buffer of `float` over injected memory), `TapePositions` (the tape position of every frame, T9b), `TapeReadHead` (finds the read point on the tape), `LinearInterpolator` (fractional read; cubic Hermite may replace it in T10), `TapeMotor` (the plan's Glide: tape speed with inertia for TIME; wow and flutter added to its position step, T9c), `TapeWobble` (the speed deviation of each frame: wow, flutter and drift), `QuadratureOscillator` (a sine without a transcendental call per sample), `XorshiftNoise` (seeded white noise, the drift's source), `Smoother` (parameter smoothing), `Svf` (filter sections that stay stable while modulated), `OnePoleLowpass` (TPT, stable while modulated), `SoftClip` (curve), `CubicSaturation` (the tape's loop saturation, T9c), `DcBlocker`, `Allpass` (reverb diffusion), `DampedComb` (the rough plate of T5).
 - Controls: `KnobConditioner` (8-bit value to a smooth 0..1 without steps or wobble), `SwitchDecoder` (SONG/CHAOS read through an ADC channel, with hysteresis), `PanelReader` (eight raw codes to a `PanelState`).
 - Core handoff: `PanelInbox`, a lock-free single-writer, single-reader slot that carries the latest `PanelState` from the control core to the audio core, and the clip flag back.
 
@@ -112,7 +114,7 @@ Buffers are passed in from outside (`FxMemory`), so the ESP32 code can put the d
 - Controls in: eight raw ADS7830 codes into `PanelReader`, on the control core.
 - Between the cores: `PanelInbox`.
 - Indicator out: the clip flag to the LED driver, on the control core.
-- The stage 2 CPU check (from T5): run the full chain with a tail decaying into silence for about 30 s after the input stops (whether the ESP32 FPU is slow on denormals is unverified), and with an input loud enough to keep the output above the soft clip knee on every sample (`tanhf` per sample; T9 adds a second clip in the loop; its cost on the ESP32 is unverified).
+- The stage 2 CPU check (from T5): run the full chain with a tail decaying into silence for about 30 s after the input stops (whether the ESP32 FPU is slow on denormals is unverified), and with an input loud enough to keep the output above the soft clip knee on every sample (`tanhf` per sample; T9 adds a second clip in the loop, since T9c the cubic, a polynomial without `tanhf`, plus the tape wobble per sample; their cost on the ESP32 is unverified).
 - Stage 2 also plays again after a tail has reached exact zeros (from T6a): no pop (ES8388 register 0x19 = 0x22, section 8.2).
 - Stage 2 runs the four T6 bench cases (`silent`, `typical`, `loud`, `tail`) on the ESP32. Their signals do not fit there (30 s of silence is 5.3 MB of `float`), so the device harness generates the input per block, and reports both the average and the slowest block against the 1.45 ms deadline of a 64-frame block. It also runs the T9b `glide` case (repeated jumps between the TIME ends, the read head searching up to about 24 tape positions per sample in PSRAM) and reports its slowest block.
 
@@ -197,13 +199,12 @@ Done when: no FILTER or FOCUS is left in code, tests or tools, and `native`, `es
 - saturation: variants of the loop clip curve that keep its properties (odd, 0 at 0, slope at most 1, ceiling at most 1), so SONG tails still die and end in exact zeros;
 - bandwidth: only cuts (the loop low-pass already darkens each pass). A head bump is a boost and conflicts with spec section 6 ("no filter boosts"): it needs a spec change by Jakub first.
 
-Round 1 built (2026-12-15), all candidates in one `TapeCharacter` (level 2, `effects/tape_character.h`) that `VocalFxBox` hands to `WetChain` and `TapeDelay` once, when it is built (`configured()` by default, `none()` for the exact tests, bit for bit the T9b delay, proven by a golden checksum recorded on 0ed34e6):
-- wow, flutter and drift: level 3 `TapeWobble` (two `QuadratureOscillator`s and `XorshiftNoise` through a one-pole), added to the position step by `TapeMotor::advance(float)`; the memory headroom above (section 4.4);
-- hiss: level 3 `GatedHiss` (seeded noise, a peak-following gate flushed to exact 0), at the read head or in the loop (`HissPlacement`);
-- saturation: the knee (`SoftClip`), `cubicSaturation` and `rationalTanhSaturation` (level 3 `loop_saturation`), chosen by `LoopSaturation`;
-- bandwidth: the loop low-pass corner of the character;
-- listening: render targets `box`, `box-plain`, `box-wow-strong`, `box-hiss-head`, `box-hiss-loop`, `box-sat-cubic`, `box-sat-tanh`, `box-dark-4500`, `box-dark-3500`, `render --target`, `tools/render-candidates.sh` and the scenarios `tape-character-feedback` and `tape-character-chaos`; the bench case `plain`.
-Still open: Jakub's choice from the renders; the closing round then sets `configured()` to it and removes the unpicked candidates, their targets and their tests.
+Built (2026-12-15): round 1 rendered every candidate (wow strength, hiss at the read head or in the loop, the knee, cubic and rational tanh loop curves, loop low-pass corners of 6000, 4500 and 3500 Hz), and Jakub chose by ear. What shipped, in one `TapeCharacter` (level 2, `effects/tape_character.h`) that `VocalFxBox` hands to `WetChain` and `TapeDelay` once, when it is built (`configured()` by default; `none()` for the exact tests, bit for bit the T9b delay at the T9b corner, proven by a golden checksum recorded on 0ed34e6):
+- wow, flutter and drift at the configured depths (0.2 %, 0.05 % and 0.1 %; the strong wobble was too obvious): level 3 `TapeWobble` (two `QuadratureOscillator`s and `XorshiftNoise` through a one-pole), added to the position step by `TapeMotor::advance(float)`; the memory headroom above (section 4.4);
+- saturation: the cubic (level 3 `CubicSaturation`, its coefficient computed once); the knee (`SoftClip`) stays only for `none()`;
+- bandwidth: the loop low-pass at 4500 Hz (`DELAY_LOOP_LOWPASS_HZ`; 3500 Hz was too dark), to be checked with a real voice for repeats that die too fast;
+- no hiss: removed after listening;
+- listening: render targets `box` and `box-plain`, `render --target`, `tools/render-candidates.sh` and the scenarios `tape-character-feedback`, `tape-character-chaos` and `tape-character-count` (the recorded voice); the bench case `plain`.
 
 **T10. Delay building blocks.** Level 3 tests:
 - `DelayLine`: wrap-around, integer read, buffer from injected memory;

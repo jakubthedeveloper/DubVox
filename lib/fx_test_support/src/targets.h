@@ -1,6 +1,8 @@
 #pragma once
 #include <memory>
+#include <optional>
 #include <string>
+#include <variant>
 
 #include "box_memory.h"
 #include "panel/vocal_fx_box.h"
@@ -35,9 +37,16 @@ bool isKnownTarget(const std::string& name);
 inline constexpr const char* RENDER_USAGE =
     "usage: render <scenario file> [--target <name>] [--wav <path>] [--svg <path>]";
 
-// What `render --target <name>` reports for `name`: nothing for a target makeTarget can make; otherwise a one-line
-// error naming it, then RENDER_USAGE on the next line.
-std::string unknownTargetError(const std::string& name);
+// A target name `render` cannot play through, as the message it prints before it exits non-zero.
+struct TargetError {
+    std::string message;
+};
+
+// The target `render` plays a scenario through: the name given with `--target` when there is one (it replaces the
+// scenario's `target` line), otherwise the scenario's own. An unknown `--target` name gives a one-line error naming it,
+// then RENDER_USAGE on the next line; an unknown name in the scenario gives a one-line error.
+std::variant<std::string, TargetError> renderTargetName(const std::optional<std::string>& targetArgument,
+                                                       const std::string& scenarioTarget);
 
 // The target of a scenario's `target` name, or nothing for an unknown name.
 std::unique_ptr<RenderTarget> makeTarget(const std::string& name);

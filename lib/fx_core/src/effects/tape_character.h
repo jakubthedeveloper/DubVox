@@ -4,14 +4,12 @@
 #include "fx_config.h"
 
 namespace fx::effects {
-using HissPlacement = fx::delay::HissPlacement;
 using LoopSaturation = fx::delay::LoopSaturation;
 
-// The tape character of the delay's repeats, every candidate choice in one place: wow, flutter and drift (relative
-// speed deviations and their rates), the hiss (a linear peak and where it joins the repeats), the curve of the loop
-// clip and the corner of the loop low-pass. A plain settings struct; the delay takes it once, when it is built, and
-// keeps every value in range then. Candidates exist only until Jakub picks one sound: the device has one repeat sound
-// and no panel control for it.
+// The tape character of the delay's repeats in one place: wow, flutter and drift (relative speed deviations and their
+// rates), the curve of the loop clip and the corner of the loop low-pass. A plain settings struct; the delay takes it
+// once, when it is built, and keeps every value in range then. The device has one repeat sound, configured(), and no
+// panel control for it; none() is the delay before the tape character, for the exact tests and to compare by ear.
 struct TapeCharacter {
     float wowDepth;
     float wowRateHz;
@@ -19,15 +17,13 @@ struct TapeCharacter {
     float flutterRateHz;
     float driftDepth;
     float driftHz;
-    float hissLevel;
-    HissPlacement hissPlacement;
     LoopSaturation saturation;
     float loopLowpassHz;
 
     // The fx_config.h values: the box on the device and in renders.
     static TapeCharacter configured();
-    // No wow, flutter, drift or hiss, the knee and the configured loop low-pass: bit for bit the T9b delay. For the
-    // tests that check exact samples, timing or pitch.
+    // No wow, flutter or drift, the knee (the T9a loop clip) and the configured loop low-pass: the T9b delay bit for
+    // bit at the T9b corner. For the tests that check exact samples, timing or pitch.
     static TapeCharacter none();
 
     // This character with wow, flutter and drift scaled by one share so they add up to TAPE_WOBBLE_MAX_DEPTH (the

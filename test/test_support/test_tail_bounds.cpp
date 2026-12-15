@@ -1,6 +1,5 @@
 #include <unity.h>
 
-#include <cmath>
 #include <cstddef>
 
 #include "fx_config.h"
@@ -12,9 +11,6 @@ constexpr float SIXTH_OF_THE_SAMPLE_RATE_HZ = static_cast<float>(fx::audio::SAMP
 constexpr double PLATE_DECAY_S = 1.9;
 constexpr double FULL_SCALE = 1.0;
 constexpr double HALF_THE_FLOOR = static_cast<double>(fx::audio::EXACT_ZERO_BELOW) / 2.0;
-constexpr double MS_PER_SECOND = 1000.0;
-// A smoothing or release time is the time to within 1 %: what is left of a step after it.
-constexpr double LEFT_AFTER_ONE_RELEASE_TIME = 0.01;
 
 // Halving from 1: 0.5^49 = 1.8e-15 is not yet below 1e-15, 0.5^50 = 8.9e-16 is: 50 passes of 10 frames.
 void testHalvingFromOneTakesFiftyPasses() { TEST_ASSERT_EQUAL_size_t(500, fx::test::framesToFallBelow(1.0, 0.5, 10)); }
@@ -61,20 +57,6 @@ void testATapeAQuarterSlowerSpansAThirdMoreFramesRoundedUpPlusTheRoundingFrame()
     TEST_ASSERT_EQUAL_size_t(135, fx::test::wobblingDelayFrames(100, 0.25));
 }
 
-// The gate's envelope as a one-pole with zero input, step by step in double: it keeps 0.01^(1 / release frames) a
-// frame (what is left after one release time is 1 %), counted until it is below EXACT_ZERO_BELOW, plus the one frame
-// of hiss after it. From full scale that is 7.5 release times (16 537.5 frames), so 16 538 frames, plus one.
-void testTheGateReleaseIsTheFramesAOnePoleTakesToFallBelowTheFloorPlusOne() {
-    const double releaseFrames =
-        static_cast<double>(fx::delay::HISS_GATE_RELEASE_MS) * static_cast<double>(fx::audio::SAMPLE_RATE_HZ) /
-        MS_PER_SECOND;
-    const double keep = std::pow(LEFT_AFTER_ONE_RELEASE_TIME, 1.0 / releaseFrames);
-    size_t frames = 0;
-    for (double envelope = FULL_SCALE; envelope >= static_cast<double>(fx::audio::EXACT_ZERO_BELOW); envelope *= keep)
-        ++frames;
-    TEST_ASSERT_EQUAL_size_t(frames + 1, fx::test::gateReleaseFrames(FULL_SCALE));
-}
-
 void testTheMarginIsHalfAsLongAgainRoundedUp() {
     TEST_ASSERT_EQUAL_size_t(1500, fx::test::withTailMargin(1000));
     TEST_ASSERT_EQUAL_size_t(1502, fx::test::withTailMargin(1001));
@@ -91,6 +73,5 @@ void runTailBoundsTests() {
     RUN_TEST(testThePlateBoundIsTheSlowestCombThenTheAllpassesInSeries);
     RUN_TEST(testAnUnwobblingTapeSpansTheDelayPlusTheRoundingFrame);
     RUN_TEST(testATapeAQuarterSlowerSpansAThirdMoreFramesRoundedUpPlusTheRoundingFrame);
-    RUN_TEST(testTheGateReleaseIsTheFramesAOnePoleTakesToFallBelowTheFloorPlusOne);
     RUN_TEST(testTheMarginIsHalfAsLongAgainRoundedUp);
 }

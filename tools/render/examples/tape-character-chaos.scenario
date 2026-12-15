@@ -1,7 +1,7 @@
 # A short melodica tone into CHAOS with FEEDBACK at the top, for the T9c tape character: the loop builds up and
-# self-oscillates under the loop clip, whose curve (the tape's saturation) shapes the sound, wavering with the tape.
-# At 8 s the switch goes back to SONG and the oscillation dies out on its own. Render it through every candidate with
-# tools/render-candidates.sh.
+# self-oscillates under the loop clip, whose cubic curve (the tape's saturation) shapes the sound, wavering with the
+# tape. At 8 s the switch goes back to SONG and the oscillation dies out on its own. Render it through box and
+# box-plain with tools/render-candidates.sh.
 length 16
 target box
 input melodica 392 at 0.2 for 0.5

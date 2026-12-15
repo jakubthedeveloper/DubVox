@@ -9,7 +9,6 @@
 #include <new>
 
 #include "box_memory.h"
-#include "dsp/gated_hiss.h"
 #include "dsp/loop_saturation.h"
 #include "dsp/tape_wobble.h"
 #include "effects/tape_character.h"
@@ -75,13 +74,11 @@ void testTheTapeCharacterPartsAllocateNoMemory() {
 
     const size_t before = allocationCount;
     fx::dsp::TapeWobble wobble(settings, fx::delay::TAPE_WOBBLE_SEED);
-    fx::dsp::GatedHiss hiss(fx::delay::HISS_LEVEL, fx::delay::HISS_SEED);
+    const fx::dsp::CubicSaturation curve(fx::delay::DELAY_LOOP_CLIP_CEILING);
     float sum = 0.0f;
     for (int block = 0; block < BLOCKS_PROCESSED; ++block) {
         for (float sample : noise) {
-            sum += wobble.next() + hiss.next(sample);
-            sum += fx::dsp::cubicSaturation(sample, fx::delay::DELAY_LOOP_CLIP_CEILING);
-            sum += fx::dsp::rationalTanhSaturation(sample, fx::delay::DELAY_LOOP_CLIP_CEILING);
+            sum += wobble.next() + curve.process(sample);
         }
     }
 

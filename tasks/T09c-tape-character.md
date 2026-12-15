@@ -185,7 +185,7 @@ explicit BoxTarget(const fx::effects::TapeCharacter& character = fx::effects::Ta
   - changed level 3: `dsp/tape_motor.{h,cpp}`, `test/test_dsp/test_tape_motor.cpp`
   - new level 2: `effects/tape_character.{h,cpp}`; changed: `effects/{tape_delay,wet_chain,fx_memory}.{h,cpp}`, `panel/vocal_fx_box.{h,cpp}`, `fx_config.h`, the `README.md` of `dsp/` and `effects/` (the level-3 and level-2 lists)
   - tests: `test/test_effects/test_tape_delay.cpp`, `test/test_effects/test_wet_chain.cpp`, `test/test_effects/test_fx_memory.cpp` (the headroom), `test/test_panel/test_box_memory.cpp` if the size check needs it, `test/test_support/test_render.cpp` (criterion 17), and the panel tests named above (construction only, new tests beside); a new `test/test_effects/test_tape_character.cpp`
-  - tools: `lib/fx_test_support/src/{targets,target_names}.{h,cpp}`, `tools/render/main.cpp`, `tools/render-candidates.sh` (new, executable), `tools/render/examples/tape-character-{feedback,chaos}.scenario`, `tools/bench/main.cpp` (one case), `tools/render.sh` (usage line), `test/test_dsp/test_main.cpp` and `test/test_effects/test_main.cpp` (registering the new tests), `lib/fx_test_support/src/{analyzers,tail_bounds}.{h,cpp}` and `failure_messages.h` (shared test helpers; header-only because render and bench compile the library without Unity), `test/test_support/{test_tail_bounds,test_analyzers}.cpp` (their tests), `lib/fx_core/src/dsp/smoother.{h,cpp}` (the shared one-pole conversion), `platformio.ini` (`-ffp-contract=off` in `[env:native]`, criterion 8)
+  - tools: `lib/fx_test_support/src/{targets,target_names}.{h,cpp}`, `tools/render/main.cpp`, `tools/render-candidates.sh` (new, executable), `tools/render/examples/tape-character-{feedback,chaos,count}.scenario`, `tools/bench/main.cpp` (one case), `tools/render.sh` (usage line), `test/test_dsp/test_main.cpp` and `test/test_effects/test_main.cpp` (registering the new tests), `lib/fx_test_support/src/{analyzers,tail_bounds}.{h,cpp}` and `failure_messages.h` (shared test helpers; header-only because render and bench compile the library without Unity), `test/test_support/{test_tail_bounds,test_analyzers}.cpp` (their tests), `lib/fx_core/src/dsp/smoother.{h,cpp}` (the shared one-pole conversion), `platformio.ini` (`-ffp-contract=off` in `[env:native]`, criterion 8)
   - `FX_CORE_PLAN.md`: section 4.4 (the delay memory with wow headroom) and the T9c entry (mark what was built)
 
 ## Configuration
@@ -243,11 +243,9 @@ Tools:
 
 ## Sound guide
 
-After Jakub's choice, a section "Tape character" in `docs/guide/delay.md`:
-- a long sung vowel with FEEDBACK high in SONG: `box-plain` beside `box` (the repeats waver a little and are no longer exact copies);
-- the same tail as it dies: the hiss under the repeats, fading with them, and the tail ending in silence (a picture of the tail's last seconds at high zoom of level);
-- CHAOS at FEEDBACK 1 with the chosen saturation: the self-oscillation stays under the ceiling.
-In round 1 the guide writer is not dispatched: the renders are for choosing.
+A section "Tape character" in `docs/guide/delay.md`. Jakub (2026-12-15): no rendered example files in the repository; the page gives the commands that render them instead:
+- the three tape-character scenarios through `box` and `box-plain` with `tools/render-candidates.sh`, the recorded counting voice first;
+- what to listen for: the repeats waver slightly and soften with each pass in `box`, exact copies in `box-plain`; CHAOS still levels off under the ceiling.
 
 ## Out of scope
 
@@ -284,4 +282,22 @@ Also taken: criterion 4 against a double reference, criterion 8 recorded on the 
 **Round 3 (2026-12-15):** implementer DONE; native 503/503 (0 skipped, confirmed by the orchestrator), pending 87/87, render and bench build without warnings; golden checksum unchanged.
 - `fx-code-reviewer`: APPROVE. Minor findings left open for the closing round: M1 (the `--target` wiring in main.cpp is untested beyond `unknownTargetError`), M3 (ln(100) defined in the core and in the test support), M4 (some new failure messages bypass `failWith`), M5 (split the gate fade test), M6 (a duplicated CHAOS play loop in test_delay_panel), M7 (`saturatedOrNan` name). M2 (file list) applied.
 - All four reviewers APPROVE: `fx-spec-reviewer` (round 2), `fx-dsp-reviewer` and `fx-architect` (round 1), `fx-code-reviewer` (round 3).
-- Committed to the branch on Jakub's standing permission (2026-12-15: "Commity na branch możesz robić"). Next: Jakub listens to the renders and picks the sound; the closing round then sets `configured()`, removes the unpicked candidates, precomputes the kept curve's reciprocals (dsp M2), updates plan section 3 (A2) and takes the open minors; then the sound guide.
+- Committed to the branch on Jakub's standing permission (2026-12-15: "you may commit to the branch"). Next: Jakub listens to the renders and picks the sound; the closing round then sets `configured()`, removes the unpicked candidates, precomputes the kept curve's reciprocals (dsp M2), updates plan section 3 (A2) and takes the open minors; then the sound guide.
+
+**Jakub's choice (2026-12-15, after listening):** saturation cubic; wow as in `box` (the configured depths; `box-wow-strong` too obvious); no hiss at all (remove it); loop low-pass 4500 Hz (3500 too dark; 4500 to be checked with a real voice for repeats dying too fast, so it stays one constant in `fx_config.h`). The synthetic vowel is fatiguing for listening ("digital grinding"); a recorded source is wanted for later renders.
+
+**Closing round (dispatched 2026-12-15):**
+- `configured()`: the configured wobble, `LoopSaturation::Cubic`, no hiss, `DELAY_LOOP_LOWPASS_HZ` = 4500.
+- Hiss removed entirely: `GatedHiss`, `HissPlacement`, the hiss constants, fields, targets and tests (`XorshiftNoise` stays for the drift).
+- Rational tanh removed. `LoopSaturation` keeps two values: `Knee` (the T9a loop clip, used only by `none()` so the exact T4-T9b tests keep their exact loop) and `Cubic` (the device). Deviation from "the enums go away if one value is left": without the knee, `none()` could not be the T9b delay.
+- The golden checksum test builds `none()` with the T9b corner (6000 Hz, a named test constant), so both recorded checksums stay valid.
+- Listening targets left: `box` and `box-plain`; `render-candidates.sh` renders those two.
+- Taken now: dsp M2 (the cubic's coefficient precomputed, no per-sample division), A2 (plan section 3 lists), code minors M1, M3-M7 of round 3.
+
+**Closing round review (2026-12-15):** implementer DONE; native 489/489, pending 87/87, render and bench build. Bench (host, ns/frame): typical 70.4, plain 48.5, loud 85.8 (113 with the knee's tanhf).
+- `fx-spec-reviewer`: APPROVE (M1 no test pins 4500 Hz: left free on purpose, it is tuned by ear; M2 a test name).
+- `fx-dsp-reviewer`: APPROVE (M1 inline `CubicSaturation::process`; M2 `box-plain` now has the 4500 Hz corner too).
+- `fx-architect`: APPROVE (A1, A3, A4 plan text for T10 and 7.1; A2 rename loop_saturation to cubic_saturation; A5 sound guide).
+- `fx-code-reviewer`: CHANGES; B1 the count scenario not on the file list (list amended), B2 a local `failWith` copy in test_delay_panel (fixed by the orchestrator), M1 the ternary in `CubicSaturation::process` (fixed by the orchestrator).
+- Sound guide: written by the orchestrator as commands only, per Jakub.
+- Jakub (2026-12-15): commit now; the remaining minors go to a short follow-up round: spec M1-M2, dsp M1-M2, architect A1-A4, the subnormal x*x guard note, and the question whether SPEC.md records the chosen sound (DECISION FOR JAKUB).

@@ -3,9 +3,9 @@
 #include <cmath>
 #include <cstddef>
 #include <cstdint>
-#include <cstdio>
 
 #include "dsp/xorshift_noise.h"
+#include "failure_messages.h"
 
 using fx::dsp::XorshiftNoise;
 
@@ -65,16 +65,13 @@ Moments momentsOfAMillionValues() {
 
 void testTheMeanIsThatOfUniformNoise() {
     const double mean = momentsOfAMillionValues().mean;
-    char message[80];
-    std::snprintf(message, sizeof message, "mean %.5f", mean);
-    TEST_ASSERT_TRUE_MESSAGE(std::fabs(mean) <= MOMENT_TOLERANCE, message);
+    if (!(std::fabs(mean) <= MOMENT_TOLERANCE)) fx::test::failWithLimit("the mean, off 0 by", mean, MOMENT_TOLERANCE);
 }
 
 void testTheVarianceIsThatOfUniformNoise() {
     const double variance = momentsOfAMillionValues().variance;
-    char message[80];
-    std::snprintf(message, sizeof message, "variance %.5f, expected %.5f", variance, EXPECTED_VARIANCE);
-    TEST_ASSERT_TRUE_MESSAGE(std::fabs(variance - EXPECTED_VARIANCE) <= MOMENT_TOLERANCE, message);
+    if (!(std::fabs(variance - EXPECTED_VARIANCE) <= MOMENT_TOLERANCE))
+        fx::test::failWith("variance %.5f, expected %.5f within %.5f", variance, EXPECTED_VARIANCE, MOMENT_TOLERANCE);
 }
 
 void testASeedOfZeroStillGivesNoise() {

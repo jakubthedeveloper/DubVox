@@ -2,7 +2,6 @@
 
 #include <cstddef>
 #include <cstdint>
-#include <cstdio>
 #include <limits>
 #include <vector>
 
@@ -10,10 +9,10 @@
 #include "effects/fx_memory.h"
 #include "effects/tape_character.h"
 #include "effects/tape_delay.h"
+#include "failure_messages.h"
 #include "fx_config.h"
 #include "generators.h"
 
-using fx::effects::HissPlacement;
 using fx::effects::LoopSaturation;
 using fx::effects::TapeCharacter;
 using fx::effects::TapeDelay;
@@ -28,18 +27,20 @@ void testTheConfiguredCharacterHoldsTheConfiguredValues() {
     TEST_ASSERT_TRUE(character.flutterRateHz == fx::delay::FLUTTER_RATE_HZ);
     TEST_ASSERT_TRUE(character.driftDepth == fx::delay::WOBBLE_DRIFT_DEPTH);
     TEST_ASSERT_TRUE(character.driftHz == fx::delay::WOBBLE_DRIFT_HZ);
-    TEST_ASSERT_TRUE(character.hissLevel == fx::delay::HISS_LEVEL);
-    TEST_ASSERT_TRUE(character.hissPlacement == fx::delay::HISS_PLACEMENT);
     TEST_ASSERT_TRUE(character.saturation == fx::delay::LOOP_SATURATION);
     TEST_ASSERT_TRUE(character.loopLowpassHz == fx::delay::DELAY_LOOP_LOWPASS_HZ);
 }
 
-void testNoneHasNoWobbleNoHissAndTheT9bLoop() {
+// Jakub's choice (2026-12-15): the box's repeats saturate on the cubic.
+void testTheConfiguredCharacterSaturatesOnTheCubic() {
+    TEST_ASSERT_TRUE(TapeCharacter::configured().saturation == LoopSaturation::Cubic);
+}
+
+void testNoneHasNoWobbleAndTheT9bLoopClip() {
     const TapeCharacter character = TapeCharacter::none();
     TEST_ASSERT_TRUE(character.wowDepth == 0.0f);
     TEST_ASSERT_TRUE(character.flutterDepth == 0.0f);
     TEST_ASSERT_TRUE(character.driftDepth == 0.0f);
-    TEST_ASSERT_TRUE(character.hissLevel == 0.0f);
     TEST_ASSERT_TRUE(character.saturation == LoopSaturation::Knee);
     TEST_ASSERT_TRUE(character.loopLowpassHz == fx::delay::DELAY_LOOP_LOWPASS_HZ);
 }
@@ -85,8 +86,6 @@ void testWithEveryDepthZeroTheWobbleAtMaximumIsTheCharacterUnchanged() {
     TEST_ASSERT_TRUE_MESSAGE(atMaximum.flutterRateHz == still.flutterRateHz, "flutter rate");
     TEST_ASSERT_TRUE_MESSAGE(atMaximum.driftDepth == 0.0f, "drift depth");
     TEST_ASSERT_TRUE_MESSAGE(atMaximum.driftHz == still.driftHz, "drift corner");
-    TEST_ASSERT_TRUE_MESSAGE(atMaximum.hissLevel == still.hissLevel, "hiss level");
-    TEST_ASSERT_TRUE_MESSAGE(atMaximum.hissPlacement == still.hissPlacement, "hiss placement");
     TEST_ASSERT_TRUE_MESSAGE(atMaximum.saturation == still.saturation, "saturation");
     TEST_ASSERT_TRUE_MESSAGE(atMaximum.loopLowpassHz == still.loopLowpassHz, "loop low-pass corner");
 }
@@ -103,11 +102,9 @@ constexpr float NOT_A_NUMBER = std::numeric_limits<float>::quiet_NaN();
 constexpr float LOWEST_RATE_HZ = fx::delay::TAPE_WOBBLE_RATE_LOWEST_HZ;
 constexpr float HIGHEST_RATE_HZ = fx::delay::TAPE_WOBBLE_RATE_HIGHEST_HZ;
 constexpr float TOO_SLOW_HZ = LOWEST_RATE_HZ / 10.0f;
-// A share of the hiss floor: a level just under it.
-constexpr float BELOW_THE_HISS_FLOOR = 0.9f;
 constexpr float HIGHEST_CORNER_HZ =
     fx::audio::HIGHEST_CORNER_PER_SAMPLE_RATE * static_cast<float>(fx::audio::SAMPLE_RATE_HZ);
-// A loud burst through a short delay with feedback: the repeats show the wobble, the hiss, the curve and the corner.
+// A loud burst through a short delay with feedback: the repeats show the wobble, the curve and the corner.
 constexpr float RUN_SECONDS = 1.5f;
 constexpr float BURST_HZ = 1000.0f;
 constexpr float BURST_LEVEL = 0.8f;
@@ -133,15 +130,12 @@ Signal throughDelayWith(const TapeCharacter& character) {
 }
 
 void assertKeptAt(const TapeCharacter& given, const TapeCharacter& keptAt, const char* what) {
-    char message[160];
-    std::snprintf(message, sizeof message, "%s is not kept in range", what);
-    TEST_ASSERT_TRUE_MESSAGE(throughDelayWith(given) == throughDelayWith(keptAt), message);
+    if (!(throughDelayWith(given) == throughDelayWith(keptAt))) fx::test::failWith("%s is not kept in range", what);
 }
 
 void assertMakesADifference(const TapeCharacter& character, const char* what) {
-    char message[160];
-    std::snprintf(message, sizeof message, "%s changes nothing, so the test proves nothing", what);
-    TEST_ASSERT_TRUE_MESSAGE(throughDelayWith(character) != throughDelayWith(TapeCharacter::none()), message);
+    if (!(throughDelayWith(character) != throughDelayWith(TapeCharacter::none())))
+        fx::test::failWith("%s changes nothing, so the test proves nothing", what);
 }
 
 TapeCharacter withDepths(float wow, float flutter, float drift) {
@@ -197,26 +191,6 @@ void testEachRateIsKeptBetweenTheLowestAndTheHighestAndNanGivesTheLowest() {
     assertRateKept(&TapeCharacter::driftHz, &TapeCharacter::driftDepth, "the drift corner");
 }
 
-TapeCharacter withHiss(float level) {
-    TapeCharacter character = TapeCharacter::none();
-    character.hissLevel = level;
-    return character;
-}
-
-void testTheHissLevelIsKeptBetweenZeroAndItsMaximum() {
-    for (float tooLoud : {FAR_TOO_MUCH, INFINITE})
-        assertKeptAt(withHiss(tooLoud), withHiss(fx::delay::HISS_LEVEL_MAX), "the hiss level");
-    for (float notALevel : {NEGATIVE, -INFINITE, NOT_A_NUMBER})
-        assertKeptAt(withHiss(notALevel), TapeCharacter::none(), "the hiss level");
-    assertMakesADifference(withHiss(fx::delay::HISS_LEVEL_MAX), "the hiss level");
-}
-
-// A level below the floor would be inaudible and could make the hiss a denormal: it is 0. The floor itself is kept.
-void testAHissLevelBelowTheFloorIsZero() {
-    assertKeptAt(withHiss(BELOW_THE_HISS_FLOOR * fx::delay::HISS_LEVEL_FLOOR), TapeCharacter::none(), "a faint hiss");
-    assertMakesADifference(withHiss(fx::delay::HISS_LEVEL_FLOOR), "the hiss at its floor");
-}
-
 TapeCharacter withCorner(float hz) {
     TapeCharacter character = TapeCharacter::none();
     character.loopLowpassHz = hz;
@@ -234,7 +208,8 @@ void testTheLoopLowpassCornerIsKeptAsTheLowpassKeepsIt() {
 
 void runTapeCharacterTests() {
     RUN_TEST(testTheConfiguredCharacterHoldsTheConfiguredValues);
-    RUN_TEST(testNoneHasNoWobbleNoHissAndTheT9bLoop);
+    RUN_TEST(testTheConfiguredCharacterSaturatesOnTheCubic);
+    RUN_TEST(testNoneHasNoWobbleAndTheT9bLoopClip);
     RUN_TEST(testTheWobbleSettingsTakeTheWowFlutterAndDriftFieldsInOrder);
     RUN_TEST(testTheWobbleDepthSumAddsTheWowFlutterAndDriftDepths);
     RUN_TEST(testWithEveryDepthZeroTheWobbleAtMaximumIsTheCharacterUnchanged);
@@ -242,7 +217,5 @@ void runTapeCharacterTests() {
     RUN_TEST(testANegativeOrMissingDepthIsZero);
     RUN_TEST(testDepthsAddingUpToMoreThanTheMaximumAreScaledDownTogether);
     RUN_TEST(testEachRateIsKeptBetweenTheLowestAndTheHighestAndNanGivesTheLowest);
-    RUN_TEST(testTheHissLevelIsKeptBetweenZeroAndItsMaximum);
-    RUN_TEST(testAHissLevelBelowTheFloorIsZero);
     RUN_TEST(testTheLoopLowpassCornerIsKeptAsTheLowpassKeepsIt);
 }

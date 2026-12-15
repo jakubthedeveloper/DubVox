@@ -12,7 +12,6 @@ namespace {
 constexpr double FLOOR = fx::audio::EXACT_ZERO_BELOW;
 // A decay time is the time to fall by 60 dB, a factor of 10^-3.
 constexpr double DECAY_DECADES = -3.0;
-constexpr double MS_PER_SECOND = 1000.0;
 // The frame the tape delay's memory keeps for the rounding of the wobble's offset and the integer positions.
 constexpr size_t WOBBLE_ROUNDING_FRAMES = 1;
 
@@ -69,12 +68,6 @@ size_t plateFramesToExactZero(double decaySeconds, double inputPeak) {
 size_t wobblingDelayFrames(size_t delayFrames, double wobbleDepthSum) {
     return static_cast<size_t>(std::ceil(static_cast<double>(delayFrames) / (1.0 - wobbleDepthSum))) +
            WOBBLE_ROUNDING_FRAMES;
-}
-
-size_t gateReleaseFrames(double peak) {
-    const double releaseFrames =
-        static_cast<double>(fx::delay::HISS_GATE_RELEASE_MS) * SAMPLE_RATE_HZ_DOUBLE / MS_PER_SECOND;
-    return framesToFallBelow(peak, std::exp(-LN_OF_ONE_HUNDRED / releaseFrames), 1) + 1;
 }
 
 size_t withTailMargin(size_t frames) {

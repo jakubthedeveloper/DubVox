@@ -2,10 +2,10 @@
 
 #include <cmath>
 #include <cstddef>
-#include <cstdio>
 
 #include "analyzers.h"
 #include "audio_signal.h"
+#include "failure_messages.h"
 #include "fx_config.h"
 #include "instruments.h"
 #include "panel/panel_state.h"
@@ -54,25 +54,22 @@ size_t delayFramesAt(const PanelState& panel) {
 // T9c: wow and flutter slow the tape by up to the depth sum of the configured character, so the last repeat may leave
 // up to D / (1 - s) frames after it was recorded, plus a frame of rounding.
 size_t configuredWobblingDelayFrames(size_t delayFrames) {
-    const fx::effects::TapeCharacter character = fx::effects::TapeCharacter::configured();
-    const double depthSum = static_cast<double>(character.wowDepth + character.flutterDepth + character.driftDepth);
+    const double depthSum = static_cast<double>(fx::effects::TapeCharacter::configured().wobbleDepthSum());
     return fx::test::wobblingDelayFrames(delayFrames, depthSum);
 }
 
 // From the end of the voice: the send high-pass ends its tail (from at most SEND times the voice peak; FEEDBACK 0, so
-// nothing goes round the loop), the last repeat leaves the delay after the TIME delay on the slowest tape, the hiss
-// gate releases after it, the repeat TONE filter ends its tail (its slowest corner, TONE_AT_KNOB_MIN_HZ, bounds it; the
-// voice filter's ended earlier), and from then on the plate gets exact zeros. Its input is the repeat, at most SEND
-// times the voice peak times SEND_HIGHPASS_PEAK_GAIN_BOUND (LEVEL 1 never boosts) plus the hiss, times
-// TONE_PEAK_GAIN_BOUND, plus the voice through TONE, at most the voice peak times the same bound.
-// SPACE 1 gives PLATE_DECAY_AT_SPACE_MAX_S.
+// nothing goes round the loop), the last repeat leaves the delay after the TIME delay on the slowest tape, the repeat
+// TONE filter ends its tail (its slowest corner, TONE_AT_KNOB_MIN_HZ, bounds it; the voice filter's ended earlier),
+// and from then on the plate gets exact zeros. Its input is the repeat, at most SEND times the voice peak times
+// SEND_HIGHPASS_PEAK_GAIN_BOUND (LEVEL 1 never boosts), times TONE_PEAK_GAIN_BOUND, plus the voice through TONE, at
+// most the voice peak times the same bound. SPACE 1 gives PLATE_DECAY_AT_SPACE_MAX_S.
 size_t framesToExactZeroAfterTheVoice(double voicePeak) {
     const double sentPeak = static_cast<double>(FULL_SEND) * voicePeak;
-    const double repeatPeak = SEND_HIGHPASS_PEAK_GAIN_BOUND * sentPeak + static_cast<double>(fx::delay::HISS_LEVEL_MAX);
+    const double repeatPeak = SEND_HIGHPASS_PEAK_GAIN_BOUND * sentPeak;
     const double plateInputPeak = TONE_PEAK_GAIN_BOUND * (repeatPeak + voicePeak);
     const size_t decayFrames =
         fx::test::onePoleFramesToExactZero(fx::delay::SEND_HIGHPASS_HZ, sentPeak) +
-        fx::test::gateReleaseFrames(repeatPeak) +
         fx::test::onePoleFramesToExactZero(fx::tone::TONE_AT_KNOB_MIN_HZ, repeatPeak) +
         fx::test::plateFramesToExactZero(static_cast<double>(fx::plate::PLATE_DECAY_AT_SPACE_MAX_S), plateInputPeak);
     return configuredWobblingDelayFrames(delayFramesAt(tailPanel())) + fx::test::withTailMargin(decayFrames);
@@ -108,13 +105,8 @@ void testAfterTheVoiceStopsTheBoxEndsInExactZeros() {
 
 void testNoOutputSampleOfTheTailIsADenormal() { TEST_ASSERT_FALSE(fx::test::containsSubnormal(theTailRun().output)); }
 
-// ---- T9c criterion 11: a SONG tail at the top of FEEDBACK ends in exact zeros with every hiss placement and curve.
+// ---- T9c criterion 11: a SONG tail at the top of FEEDBACK ends in exact zeros with the configured character.
 
-using fx::effects::HissPlacement;
-using fx::effects::LoopSaturation;
-using fx::effects::TapeCharacter;
-constexpr HissPlacement PLACEMENTS[] = {HissPlacement::ReadHead, HissPlacement::Loop};
-constexpr LoopSaturation SATURATIONS[] = {LoopSaturation::Knee, LoopSaturation::Cubic, LoopSaturation::RationalTanh};
 constexpr float SONG_VOWEL_SECONDS = 1.0f;
 constexpr float SHORTEST_TIME = 0.0f;
 constexpr float FULL_FEEDBACK = 1.0f;
@@ -133,35 +125,33 @@ PanelState songTailPanel() {
 }
 
 // The T6a stages with the loop in them: from the end of the voice, the send high-pass's tail; the passes of the loop
-// on the slowest tape, from the loop's peak (the loop clip's ceiling plus the sent voice, plus the hiss, with the loop
-// filters' overshoot), each at most the SONG maximum times the hiss's share of the loop gain; the gate's release; the
-// repeat TONE filter's tail and the plate's.
-size_t framesToExactZeroAfterASongTail(double voicePeak, const TapeCharacter& character) {
+// on the slowest tape, from the loop's peak (the loop clip's ceiling plus the sent voice, with the loop filters'
+// overshoot), each at most the SONG maximum (the curve's slope is at most 1); the repeat TONE filter's tail and the
+// plate's.
+size_t framesToExactZeroAfterASongTail(double voicePeak) {
     const double sentPeak = static_cast<double>(FULL_SEND) * voicePeak * SEND_HIGHPASS_PEAK_GAIN_BOUND;
-    const double repeatPeak = static_cast<double>(fx::delay::DELAY_LOOP_CLIP_CEILING) + sentPeak +
-                              static_cast<double>(character.hissLevel);
+    const double repeatPeak = static_cast<double>(fx::delay::DELAY_LOOP_CLIP_CEILING) + sentPeak;
     const double loopPeak = LOOP_TRANSIENT_ALLOWANCE * repeatPeak;
-    const double gainPerPass = static_cast<double>(fx::delay::SONG_FEEDBACK_MAX) *
-                               (1.0 + static_cast<double>(character.hissLevel / fx::delay::HISS_GATE_FULL_ENVELOPE));
+    const double gainPerPass = static_cast<double>(fx::delay::SONG_FEEDBACK_MAX);
     const double plateInputPeak = TONE_PEAK_GAIN_BOUND * (loopPeak + voicePeak);
     const size_t pass = configuredWobblingDelayFrames(delayFramesAt(songTailPanel()));
     const size_t decayFrames =
         fx::test::onePoleFramesToExactZero(fx::delay::SEND_HIGHPASS_HZ, sentPeak) +
-        fx::test::framesToFallBelow(loopPeak, gainPerPass, pass) + pass + fx::test::gateReleaseFrames(loopPeak) +
+        fx::test::framesToFallBelow(loopPeak, gainPerPass, pass) + pass +
         fx::test::onePoleFramesToExactZero(fx::tone::TONE_AT_KNOB_MIN_HZ, loopPeak) +
         fx::test::plateFramesToExactZero(static_cast<double>(fx::plate::PLATE_DECAY_AT_SPACE_MAX_S), plateInputPeak);
     return fx::test::withTailMargin(decayFrames);
 }
 
-// Streamed block by block, keeping only the last non-zero frame; it stops once the output has been exact 0 for a pass
-// and QUIET_TO_STOP_SECONDS (nothing is left in the line or the plate then), or at the bound and that much after it.
-void assertASongTailEndsInExactZeros(const TapeCharacter& character) {
+// Streamed block by block through the box with the configured character, keeping only the last non-zero frame; it
+// stops once the output has been exact 0 for a pass and QUIET_TO_STOP_SECONDS (nothing is left in the line or the plate
+// then), or at the bound and that much after it.
+void testASongTailOfTheBoxEndsInExactZeros() {
     const Signal voice = fx::test::vowel(fx::test::framesFor(SONG_VOWEL_SECONDS), VOWEL_HZ, VOWEL_LEVEL);
-    const size_t zeroFrom =
-        voice.size() + framesToExactZeroAfterASongTail(static_cast<double>(fx::test::peak(voice)), character);
+    const size_t zeroFrom = voice.size() + framesToExactZeroAfterASongTail(static_cast<double>(fx::test::peak(voice)));
     const size_t quietToStop =
         configuredWobblingDelayFrames(delayFramesAt(songTailPanel())) + fx::test::framesFor(QUIET_TO_STOP_SECONDS);
-    fx::test::BoxTarget box{character};
+    fx::test::BoxTarget box;
     const size_t block = fx::audio::BLOCK_FRAMES;
     Signal input(block);
     Signal output(block);
@@ -179,28 +169,12 @@ void assertASongTailEndsInExactZeros(const TapeCharacter& character) {
     }
     TEST_ASSERT_FALSE_MESSAGE(denormal, "a denormal in the tail");
     TEST_ASSERT_TRUE_MESSAGE(lastNonZero > voice.size(), "no tail at all");
-    if (lastNonZero >= zeroFrom) {
-        char message[160];
-        std::snprintf(message, sizeof message, "placement %d, curve %d: non-zero at frame %zu, bound %zu",
-                      static_cast<int>(character.hissPlacement), static_cast<int>(character.saturation), lastNonZero,
-                      zeroFrom);
-        TEST_FAIL_MESSAGE(message);
-    }
-}
-
-void testWithEveryHissPlacementAndCurveASongTailOfTheBoxEndsInExactZeros() {
-    for (HissPlacement placement : PLACEMENTS)
-        for (LoopSaturation saturation : SATURATIONS) {
-            TapeCharacter character = TapeCharacter::configured();
-            character.hissPlacement = placement;
-            character.saturation = saturation;
-            assertASongTailEndsInExactZeros(character);
-        }
+    if (lastNonZero >= zeroFrom) fx::test::failWith("non-zero at frame %zu, bound %zu", lastNonZero, zeroFrom);
 }
 }  // namespace
 
 void runSilentTailsTests() {
     RUN_TEST(testAfterTheVoiceStopsTheBoxEndsInExactZeros);
     RUN_TEST(testNoOutputSampleOfTheTailIsADenormal);
-    RUN_TEST(testWithEveryHissPlacementAndCurveASongTailOfTheBoxEndsInExactZeros);
+    RUN_TEST(testASongTailOfTheBoxEndsInExactZeros);
 }

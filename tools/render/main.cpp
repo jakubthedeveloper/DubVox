@@ -1,7 +1,7 @@
 // The listening render: plays a scenario through a target and writes a WAV and an SVG.
 //   render <scenario file> [--target <name>] [--wav <path>] [--svg <path>]
 // --target plays the scenario through that target instead of the one its `target` line names, so one scenario can be
-// heard through every candidate.
+// heard through more than one target (tools/render-candidates.sh: box and box-plain).
 #include <cmath>
 #include <cstdlib>
 #include <filesystem>
@@ -49,8 +49,6 @@ Arguments parseArguments(int argc, char** argv) {
         } else if (word == "--target") {
             if (i + 1 >= argc) throw Failure{word + " needs a name\n" + USAGE};
             arguments.targetName = argv[++i];
-            const std::string error = fx::test::unknownTargetError(*arguments.targetName);
-            if (!error.empty()) throw Failure{error};
         } else if (arguments.scenarioPath.empty()) {
             arguments.scenarioPath = word;
         } else {
@@ -100,9 +98,10 @@ int run(int argc, char** argv) {
     const Scenario scenario = loadScenario(arguments.scenarioPath);
     const auto input = fx::test::buildInput(scenario);
     if (!input) throw Failure{arguments.scenarioPath + ": a wav input cannot be read or is not at 44100 Hz"};
-    const std::string targetName = arguments.targetName.value_or(fx::test::targetName(scenario));
+    const auto chosen = fx::test::renderTargetName(arguments.targetName, fx::test::targetName(scenario));
+    if (const auto* error = std::get_if<fx::test::TargetError>(&chosen)) throw Failure{error->message};
+    const std::string& targetName = std::get<std::string>(chosen);
     const auto target = fx::test::makeTarget(targetName);
-    if (!target) throw Failure{arguments.scenarioPath + ": unknown target \"" + targetName + "\""};
     const fx::test::RenderResult result = fx::test::render(*input, scenario, *target);
 
     const std::string wavPath = arguments.wavPath.value_or(defaultPath(arguments.scenarioPath, ".wav"));

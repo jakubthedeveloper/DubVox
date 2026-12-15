@@ -1,0 +1,14 @@
+# "One, two, three", a recorded voice, with FEEDBACK at its SONG top, for the T9c tape character: the repeats waver a
+# little in pitch (wow, flutter and drift), take a soft third harmonic from the cubic saturation and darken pass by
+# pass (the loop low-pass), then the tail dies out into silence. Beside the sung vowel, a real voice shows whether
+# the repeats die too fast. Render it through box and box-plain with tools/render-candidates.sh.
+# The voice: docs/guide/samples/ATTRIBUTION.md
+length 30
+target box
+input wav ../../../docs/guide/samples/count-one.wav at 0.2
+input wav ../../../docs/guide/samples/count-two.wav at 1.4
+input wav ../../../docs/guide/samples/count-three.wav at 2.6
+set SEND 0.7
+set TIME 0.5
+set LEVEL 0.9
+set FEEDBACK 1

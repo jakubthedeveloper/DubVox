@@ -22,8 +22,10 @@ constexpr float SHORTER_TIME_MS = std::min(fx::delay::TIME_AT_KNOB_MIN_MS, fx::d
 static_assert(LONGER_TIME_MS <= LARGEST_TIME_RATIO * SHORTER_TIME_MS,
               "the TIME ends may be at most 60 times apart: the read head's search per sample grows with their ratio");
 
-// Odd, slope at most 1 and 0 at 0: it never weakens a decay, and a feedback of exactly 0 adds exactly 0.
-constexpr fx::dsp::SoftClip LOOP_CLIP{fx::delay::DELAY_LOOP_CLIP_KNEE, fx::delay::DELAY_LOOP_CLIP_CEILING};
+// The loop's two curves, each odd, slope at most 1 and 0 at 0: neither weakens a decay, and a feedback of exactly 0
+// adds exactly 0. The knee is the T9a loop clip (TapeCharacter::none()); the cubic is the tape's saturation.
+constexpr fx::dsp::SoftClip LOOP_KNEE{fx::delay::DELAY_LOOP_CLIP_KNEE, fx::delay::DELAY_LOOP_CLIP_CEILING};
+constexpr fx::dsp::CubicSaturation LOOP_CUBIC{fx::delay::DELAY_LOOP_CLIP_CEILING};
 
 // The send at its top: the whole voice goes into the delay.
 constexpr float FULL_SEND = 1.0f;
@@ -38,14 +40,9 @@ float rateKeptInRange(float hz) {
                                                       : fx::delay::TAPE_WOBBLE_RATE_LOWEST_HZ;
 }
 
-// Within [0, HISS_LEVEL_MAX]; a level below HISS_LEVEL_FLOOR (NaN too) is 0.
-float hissLevelKeptInRange(float level) {
-    return level >= fx::delay::HISS_LEVEL_FLOOR ? std::min(level, fx::delay::HISS_LEVEL_MAX) : 0.0f;
-}
-
 // Each depth within [0, TAPE_WOBBLE_MAX_DEPTH]; if they add up to more, all three scaled down by the same share, so
-// the tape's slowest speed stays within the memory's headroom and the motor's bound. The rates within their range,
-// the hiss level within [0, HISS_LEVEL_MAX], and 0 below HISS_LEVEL_FLOOR. The loop low-pass keeps its corner itself.
+// the tape's slowest speed stays within the memory's headroom and the motor's bound. The rates within their range.
+// The loop low-pass keeps its corner itself.
 TapeCharacter keptInRange(TapeCharacter character) {
     constexpr float MAX_DEPTH = fx::delay::TAPE_WOBBLE_MAX_DEPTH;
     character.wowDepth = keptBetweenZeroAnd(MAX_DEPTH, character.wowDepth);
@@ -56,7 +53,6 @@ TapeCharacter keptInRange(TapeCharacter character) {
     character.wowRateHz = rateKeptInRange(character.wowRateHz);
     character.flutterRateHz = rateKeptInRange(character.flutterRateHz);
     character.driftHz = rateKeptInRange(character.driftHz);
-    character.hissLevel = hissLevelKeptInRange(character.hissLevel);
     return character;
 }
 
@@ -74,8 +70,6 @@ TapeDelay::TapeDelay(Memory memory, const TapeCharacter& character)
       longestDelay_(longestDelayOf(line_, wobbles(character))),
       positions_(memory.positions, memory.frames),
       wobble_(character.wobble(), fx::delay::TAPE_WOBBLE_SEED),
-      hiss_(character.hissLevel, fx::delay::HISS_SEED),
-      hissPlacement_(character.hissPlacement),
       saturation_(character.saturation) {
     sendGain_.setTimeMs(fx::delay::SEND_SMOOTHING_MS);
     feedback_.setTimeMs(fx::delay::FEEDBACK_SMOOTHING_MS);
@@ -126,26 +120,15 @@ void TapeDelay::setFeedback(float loopGain) {
 
 void TapeDelay::setLevel(float level) { level_.setTarget(keptBetweenZeroAnd(fx::delay::DELAY_LEVEL_MAX, level)); }
 
-// The motor moves the tape on (wavering by the wobble), the head finds what passes it now, the hiss joins the repeat
-// as it is played back, and the frame is recorded with its tape position. The repeat is read before the write (the loop
-// never holds the current input): at a steady time and without wobble a sample that enters at frame n comes out at
-// n + the delay in whole frames.
+// The motor moves the tape on (wavering by the wobble), the head finds what passes it now, and the frame is recorded
+// with its tape position. The repeat is read before the write (the loop never holds the current input): at a steady
+// time and without wobble a sample that enters at frame n comes out at n + the delay in whole frames.
 float TapeDelay::process(float voice) {
     const uint32_t now = motor_.advance(wobble_.next());
     const float repeat = repeatAt(head_.follow(now, positions_));
-    const float played = withHiss(repeat);
-    line_.write(loopInput(voice, goingRound(repeat, played)));
+    line_.write(loopInput(voice, repeat));
     positions_.write(now);
-    return atLevel(played);
-}
-
-// The gate follows the repeat read from the tape, never the hiss. A hiss of exactly 0 leaves the repeat as it is, bit
-// for bit: the line never holds -0 (flushToZero gives +0), so repeat + 0 is the repeat.
-float TapeDelay::withHiss(float repeat) { return repeat + hiss_.next(repeat); }
-
-// At the read head the hiss only goes out; in the loop it goes round with the repeat, like tape copies of tape.
-float TapeDelay::goingRound(float repeat, float played) const {
-    return hissPlacement_ == HissPlacement::Loop ? played : repeat;
+    return atLevel(repeat);
 }
 
 // What the line takes: the sent voice and the fed-back repeat. It is fed back, so it is flushed.
@@ -164,17 +147,9 @@ float TapeDelay::fedBack(float repeat) {
     return saturated(feedback_.next() * loopHighpass_.process(loopLowpass_.process(repeat)));
 }
 
-// The tape's saturation: one of the loop clip's curves, each odd, 0 at 0, slope at most 1 and at most the ceiling.
+// The tape's saturation, the cubic, or the T9a knee for the delay without a tape character.
 float TapeDelay::saturated(float loop) const {
-    switch (saturation_) {
-        case LoopSaturation::Cubic:
-            return fx::dsp::cubicSaturation(loop, fx::delay::DELAY_LOOP_CLIP_CEILING);
-        case LoopSaturation::RationalTanh:
-            return fx::dsp::rationalTanhSaturation(loop, fx::delay::DELAY_LOOP_CLIP_CEILING);
-        case LoopSaturation::Knee:
-            break;
-    }
-    return LOOP_CLIP.process(loop);
+    return saturation_ == LoopSaturation::Cubic ? LOOP_CUBIC.process(loop) : LOOP_KNEE.process(loop);
 }
 
 float TapeDelay::atLevel(float repeat) { return level_.next() * repeat; }

@@ -4,7 +4,6 @@
 
 #include <algorithm>
 #include <cmath>
-#include <cstdarg>
 #include <cstddef>
 #include <cstdint>
 #include <cstdio>
@@ -15,6 +14,7 @@
 #include "analyzers.h"
 #include "audio_signal.h"
 #include "click_detector.h"
+#include "failure_messages.h"
 #include "fx_config.h"
 #include "generators.h"
 #include "panel/panel_state.h"
@@ -151,14 +151,7 @@ constexpr float LOW_END_QUARTER = 0.25f;
 
 // ---- Failing with a number in the message.
 
-__attribute__((format(printf, 1, 2))) void failWith(const char* format, ...) {
-    char message[200];
-    va_list arguments;
-    va_start(arguments, format);
-    std::vsnprintf(message, sizeof message, format, arguments);
-    va_end(arguments);
-    TEST_FAIL_MESSAGE(message);
-}
+using fx::test::failWith;
 
 void assertRatioWithin(const char* what, double expected, double actual, double tolerance) {
     if (std::fabs(actual - expected) <= tolerance * std::fabs(expected)) return;
@@ -223,9 +216,14 @@ Signal steadyTone(size_t frames, float hz, float level) {
 
 // ---- Playing through a new box.
 
-Signal play(const Signal& input, const PanelForFrame& panelAt) {
-    fx::test::BoxTarget box{fx::effects::TapeCharacter::none()};
+// Through a box with `character`; the exact tests use none(), the T9b delay.
+Signal playWith(const fx::effects::TapeCharacter& character, const Signal& input, const PanelForFrame& panelAt) {
+    fx::test::BoxTarget box{character};
     return fx::test::processInBlocks(box, input, panelAt);
+}
+
+Signal play(const Signal& input, const PanelForFrame& panelAt) {
+    return playWith(fx::effects::TapeCharacter::none(), input, panelAt);
 }
 
 Signal play(const Signal& input, const PanelState& panel) {
@@ -703,38 +701,26 @@ void testChaosAtFullFeedbackSelfOscillates() {
     assertSustainedOscillation(fx::test::slice(output, frames - lastSecond, lastSecond), frames - lastSecond);
 }
 
-void assertChaosStaysUnderTheCeiling(const Signal& input) {
-    const Signal output = play(input, chaosAtFullFeedback());
+void assertChaosStaysUnderTheCeiling(const Signal& input, const fx::effects::TapeCharacter& character) {
+    const PanelState panel = chaosAtFullFeedback();
+    const Signal output = playWith(character, input, [panel](size_t) { return panel; });
     TEST_ASSERT_FALSE_MESSAGE(fx::test::containsNanOrInf(output), "NaN or Inf in the output");
     TEST_ASSERT_TRUE_MESSAGE(fx::test::peak(output) <= fx::output::OUTPUT_CEILING, "the output went over the ceiling");
 }
 
 void testChaosNeverGoesOverTheCeilingAfterABurst() {
-    assertChaosStaysUnderTheCeiling(shortBurst(framesOf(CEILING_RUN_SECONDS)));
+    assertChaosStaysUnderTheCeiling(shortBurst(framesOf(CEILING_RUN_SECONDS)), fx::effects::TapeCharacter::none());
 }
+
+Signal fullScaleNoise() { return fx::test::whiteNoise(framesOf(CEILING_RUN_SECONDS), NOISE_FULL_SCALE, NOISE_SEED); }
 
 void testChaosNeverGoesOverTheCeilingWithFullScaleNoise() {
-    assertChaosStaysUnderTheCeiling(fx::test::whiteNoise(framesOf(CEILING_RUN_SECONDS), NOISE_FULL_SCALE, NOISE_SEED));
+    assertChaosStaysUnderTheCeiling(fullScaleNoise(), fx::effects::TapeCharacter::none());
 }
 
-// T9c criterion 13: with each hiss placement and loop curve, at the loudest hiss, the output stays under the ceiling.
-void testChaosNeverGoesOverTheCeilingWithAnyTapeCharacter() {
-    const Signal input = fx::test::whiteNoise(framesOf(CEILING_RUN_SECONDS), NOISE_FULL_SCALE, NOISE_SEED);
-    using fx::effects::HissPlacement;
-    for (HissPlacement placement : {HissPlacement::ReadHead, HissPlacement::Loop})
-        for (fx::effects::LoopSaturation saturation :
-             {fx::effects::LoopSaturation::Knee, fx::effects::LoopSaturation::Cubic,
-              fx::effects::LoopSaturation::RationalTanh}) {
-            fx::effects::TapeCharacter character = fx::effects::TapeCharacter::configured();
-            character.hissPlacement = placement;
-            character.saturation = saturation;
-            character.hissLevel = fx::delay::HISS_LEVEL_MAX;
-            fx::test::BoxTarget box{character};
-            const Signal output = fx::test::processInBlocks(box, input, chaosAtFullFeedback());
-            TEST_ASSERT_FALSE_MESSAGE(fx::test::containsNanOrInf(output), "NaN or Inf in the output");
-            TEST_ASSERT_TRUE_MESSAGE(fx::test::peak(output) <= fx::output::OUTPUT_CEILING,
-                                     "the output went over the ceiling");
-        }
+// T9c criterion 13: with the box's own tape character (wow, flutter and drift, the cubic saturation) too.
+void testChaosNeverGoesOverTheCeilingWithTheConfiguredTapeCharacter() {
+    assertChaosStaysUnderTheCeiling(fullScaleNoise(), fx::effects::TapeCharacter::configured());
 }
 
 // A loop that gained 1.1 per pass without its clip would pass float range after ln(FLT_MAX / burst) / ln(1.1) passes
@@ -872,7 +858,7 @@ void runDelayPanelTests() {
     RUN_TEST(testChaosAtFullFeedbackSelfOscillates);
     RUN_TEST(testChaosNeverGoesOverTheCeilingAfterABurst);
     RUN_TEST(testChaosNeverGoesOverTheCeilingWithFullScaleNoise);
-    RUN_TEST(testChaosNeverGoesOverTheCeilingWithAnyTapeCharacter);
+    RUN_TEST(testChaosNeverGoesOverTheCeilingWithTheConfiguredTapeCharacter);
     RUN_TEST(testChaosAtTheShortestTimeNeverOverflowsToNanOrInf);
     RUN_TEST(testTurningFeedbackDownStopsTheOscillationWithoutAClick);
     RUN_TEST(testSwitchingToSongWhileOscillatingBringsTheTailsDownWithoutAClick);
