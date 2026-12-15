@@ -168,7 +168,7 @@ plan text is in [tasks/DONE.md](tasks/DONE.md), and what each one did is in its 
 
 **T10. Delay building blocks.** Done. `DelayLine`, the glide (`TapeMotor`) and the soft clips were built in earlier tasks. New: `Svf` (level 3), a TPT Butterworth state variable filter with low-pass and high-pass outputs, ready for T13. Decided by Jakub on 2026-12-15: the delay reads with `LinearInterpolator` only. A cubic Hermite read was built and rendered beside it; with the tape character the difference was not audible (29 to 37 dB below the signal), while it cost about 9 % more time per frame, one more frame of memory and a shortest delay of 2 frames, so the closing round removed it and the code is back to the linear read (golden checksums unchanged).
 
-**T11. Control conditioning and core handoff.** (From T5: `PanelReader` gives finite values in 0..1 for any raw code.) Level 3 tests on `KnobConditioner`, `SwitchDecoder`, `PanelReader` and `PanelInbox`:
+**T11. Control conditioning and core handoff.** (Split in two on 2026-12-16, to keep each task small: T11a builds `KnobConditioner`, `SwitchDecoder` and `PanelReader`, from raw codes to a `PanelState`; T11b builds `PanelInbox`, the handoff between the cores.) (From T5: `PanelReader` gives finite values in 0..1 for any raw code.) Level 3 tests on `KnobConditioner`, `SwitchDecoder`, `PanelReader` and `PanelInbox`:
 - a knob at rest with ±1 LSB of noise gives a value that does not move (no wobble);
 - a slow turn over the full range gives no step bigger than the configured limit (no stairs), with TIME as the hardest case. RudeBox applies a change only after 2 LSB, which is fine for drum settings captured at a hit but would make TIME move in steps;
 - a fast turn reaches the target within the configured time;
