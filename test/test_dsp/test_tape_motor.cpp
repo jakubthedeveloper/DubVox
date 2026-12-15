@@ -10,6 +10,7 @@
 
 #include "audio_signal.h"
 #include "dsp/delay_line.h"
+#include "dsp/hermite_interpolator.h"
 #include "dsp/linear_interpolator.h"
 #include "dsp/tape_motor.h"
 #include "dsp/tape_positions.h"
@@ -239,12 +240,13 @@ void testWithAnyDeviationWithinTheMaximumThePositionsStrictlyIncrease() {
 constexpr size_t HEADROOM_SECONDS = 60;
 
 // The memory the brief gives the delay (DELAY_MEMORY_FRAMES, checked against this formula at level 2): the longest
-// delay on the slowest tape, ceil(D / (1 - TAPE_WOBBLE_MAX_DEPTH)) + 1, the interpolator's older taps, and what a
-// line needs to read that back. In double, from the pieces of this level.
+// delay on the slowest tape, ceil(D / (1 - TAPE_WOBBLE_MAX_DEPTH)) + 1, the older taps of whichever interpolator reads
+// further back (T10), and what a line needs to read that back. In double, from the pieces of this level.
 size_t delayMemoryFrames() {
     const size_t longest = framesOfMs(std::max(fx::delay::TIME_AT_KNOB_MIN_MS, fx::delay::TIME_AT_KNOB_MAX_MS));
     return fx::dsp::DelayLine::framesToHold(fx::test::wobblingDelayFrames(longest, static_cast<double>(MAX_DEPTH)) +
-                                            fx::dsp::LinearInterpolator::OLDER_TAPS);
+                                            std::max(fx::dsp::LinearInterpolator::OLDER_TAPS,
+                                                     fx::dsp::HermiteInterpolator::OLDER_TAPS));
 }
 
 // The worst case of any wobble: the tape at the longest TIME, held TAPE_WOBBLE_MAX_DEPTH slower for good, so the

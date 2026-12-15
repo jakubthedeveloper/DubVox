@@ -10,6 +10,10 @@
 
 #include "box_memory.h"
 #include "dsp/cubic_saturation.h"
+#include "dsp/delay_line.h"
+#include "dsp/hermite_interpolator.h"
+#include "dsp/read_point.h"
+#include "dsp/svf.h"
 #include "dsp/tape_wobble.h"
 #include "effects/tape_character.h"
 #include "fx_config.h"
@@ -46,10 +50,10 @@ void testTheAllocationCounterSeesAnAllocation() {
     TEST_ASSERT_EQUAL_size_t(before + 1, allocationCount);
 }
 
-void testSetPanelAndProcessAllocateNoMemory() {
+void assertSetPanelAndProcessAllocateNoMemory(const fx::effects::TapeCharacter& character) {
     constexpr size_t frames = fx::audio::BLOCK_FRAMES;
     fx::test::BoxMemory memory;
-    fx::panel::VocalFxBox box{memory.memory()};
+    fx::panel::VocalFxBox box{memory.memory(), character};
     const fx::test::Signal noise = fx::test::whiteNoise(frames, NOISE_LEVEL, NOISE_SEED);
     std::array<float, frames> voice;
     std::copy(noise.begin(), noise.end(), voice.begin());
@@ -65,6 +69,17 @@ void testSetPanelAndProcessAllocateNoMemory() {
     for (int block = 0; block < BLOCKS_PROCESSED; ++block) box.process(voice.data(), wet.data(), frames);
 
     TEST_ASSERT_EQUAL_size_t(before, allocationCount);
+}
+
+void testSetPanelAndProcessAllocateNoMemory() {
+    assertSetPanelAndProcessAllocateNoMemory(fx::effects::TapeCharacter::configured());
+}
+
+// T10 criterion 21: the box reading its delay line with the Hermite interpolator.
+void testABoxReadingWithHermiteAllocatesNoMemory() {
+    fx::effects::TapeCharacter character = fx::effects::TapeCharacter::configured();
+    character.interpolation = fx::delay::DelayInterpolation::Hermite;
+    assertSetPanelAndProcessAllocateNoMemory(character);
 }
 
 // T9c criterion 15: the tape character's parts, built and run, allocate nothing.
@@ -85,10 +100,41 @@ void testTheTapeCharacterPartsAllocateNoMemory() {
     TEST_ASSERT_EQUAL_size_t(before, allocationCount);
     TEST_ASSERT_TRUE(std::isfinite(sum));
 }
+
+// T10 criterion 21: the new building blocks, built and run on memory from outside, allocate nothing.
+constexpr size_t LINE_FRAMES = 64;
+constexpr size_t READ_FRAMES_BACK = 20;
+constexpr float READ_FRACTION = 0.3f;
+constexpr float SVF_CORNER_HZ = 1000.0f;
+
+void testTheHermiteInterpolatorAndTheSvfAllocateNoMemory() {
+    const fx::test::Signal noise = fx::test::whiteNoise(fx::audio::BLOCK_FRAMES, NOISE_LEVEL, NOISE_SEED);
+    std::array<float, LINE_FRAMES> lineMemory{};
+
+    const size_t before = allocationCount;
+    fx::dsp::DelayLine line(lineMemory.data(), lineMemory.size());
+    fx::dsp::Svf svf;
+    float sum = 0.0f;
+    for (int block = 0; block < BLOCKS_PROCESSED; ++block) {
+        svf.setCornerHz(SVF_CORNER_HZ);
+        for (float sample : noise) {
+            const float read =
+                fx::dsp::HermiteInterpolator::at(line, fx::dsp::ReadPoint{READ_FRAMES_BACK, READ_FRACTION});
+            line.write(sample);
+            svf.process(read);
+            sum += svf.lowpass() + svf.highpass();
+        }
+    }
+
+    TEST_ASSERT_EQUAL_size_t(before, allocationCount);
+    TEST_ASSERT_TRUE(std::isfinite(sum));
+}
 }  // namespace
 
 void runAllocationTests() {
     RUN_TEST(testTheAllocationCounterSeesAnAllocation);
     RUN_TEST(testSetPanelAndProcessAllocateNoMemory);
+    RUN_TEST(testABoxReadingWithHermiteAllocatesNoMemory);
     RUN_TEST(testTheTapeCharacterPartsAllocateNoMemory);
+    RUN_TEST(testTheHermiteInterpolatorAndTheSvfAllocateNoMemory);
 }

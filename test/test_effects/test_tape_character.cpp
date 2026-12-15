@@ -13,6 +13,7 @@
 #include "fx_config.h"
 #include "generators.h"
 
+using fx::effects::DelayInterpolation;
 using fx::effects::LoopSaturation;
 using fx::effects::TapeCharacter;
 using fx::effects::TapeDelay;
@@ -112,6 +113,8 @@ constexpr size_t BURST_START = 100;
 constexpr float BURST_SECONDS = 0.3f;
 constexpr float DELAY_MS = 100.0f;
 constexpr float FEEDBACK = 0.7f;
+// A value of the enum that names neither interpolation, as a corrupted or future setting would.
+constexpr auto NOT_AN_INTERPOLATION = static_cast<DelayInterpolation>(7);
 
 Signal throughDelayWith(const TapeCharacter& character) {
     std::vector<float> memory(fx::effects::DELAY_MEMORY_FRAMES);
@@ -204,6 +207,32 @@ void testTheLoopLowpassCornerIsKeptAsTheLowpassKeepsIt() {
     for (float notACorner : {NEGATIVE, NOT_A_NUMBER})
         assertKeptAt(withCorner(notACorner), withCorner(0.0f), "the loop low-pass corner");
 }
+
+// ---- T10 criterion 16: the interpolation of the tape character.
+
+// The delay before T10 read linearly: the exact tests and the golden checksum keep it.
+void testNoneReadsTheLineLinearly() {
+    TEST_ASSERT_TRUE(TapeCharacter::none().interpolation == DelayInterpolation::Linear);
+}
+
+void testTheConfiguredCharacterReadsWithTheConfiguredInterpolation() {
+    TEST_ASSERT_TRUE(TapeCharacter::configured().interpolation == fx::delay::DELAY_INTERPOLATION);
+}
+
+// With wow, so the read falls between frames and the two interpolations differ.
+TapeCharacter wobblingWith(DelayInterpolation interpolation) {
+    TapeCharacter character = withDepths(HALF_MAX_DEPTH, 0.0f, 0.0f);
+    character.interpolation = interpolation;
+    return character;
+}
+
+void testAnInterpolationThatIsNeitherIsKeptToLinear() {
+    assertKeptAt(wobblingWith(NOT_AN_INTERPOLATION), wobblingWith(DelayInterpolation::Linear),
+                 "an unknown interpolation");
+    if (!(throughDelayWith(wobblingWith(DelayInterpolation::Hermite)) !=
+          throughDelayWith(wobblingWith(DelayInterpolation::Linear))))
+        fx::test::failWith("Hermite reads the wobbling tape as Linear does, so the test proves nothing");
+}
 }  // namespace
 
 void runTapeCharacterTests() {
@@ -218,4 +247,7 @@ void runTapeCharacterTests() {
     RUN_TEST(testDepthsAddingUpToMoreThanTheMaximumAreScaledDownTogether);
     RUN_TEST(testEachRateIsKeptBetweenTheLowestAndTheHighestAndNanGivesTheLowest);
     RUN_TEST(testTheLoopLowpassCornerIsKeptAsTheLowpassKeepsIt);
+    RUN_TEST(testNoneReadsTheLineLinearly);
+    RUN_TEST(testTheConfiguredCharacterReadsWithTheConfiguredInterpolation);
+    RUN_TEST(testAnInterpolationThatIsNeitherIsKeptToLinear);
 }

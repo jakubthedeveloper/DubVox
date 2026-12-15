@@ -19,6 +19,9 @@ Signal sine(size_t frames, float frequencyHz, float amplitude, float phaseRadian
 Signal sineBurst(size_t frames, float frequencyHz, float amplitude, size_t burstStart,
                  size_t burstFrames, size_t fadeFrames);
 
+// A straight line: start + stepPerFrame * n, computed in double and rounded once to float.
+Signal ramp(size_t frames, float start, float stepPerFrame);
+
 // Uniform noise in [-amplitude, amplitude], identical for the same seed on every machine.
 Signal whiteNoise(size_t frames, float amplitude, uint32_t seed);
 

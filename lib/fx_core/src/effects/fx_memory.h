@@ -11,9 +11,9 @@
 
 namespace fx::effects {
 // The frames the delay buffer needs: the longest delay of either TIME end on the slowest tape wow and flutter can give
-// (TAPE_WOBBLE_MAX_DEPTH slower, about 1 % more frames), with the frames the delay's interpolator reads older than the
-// read point, and what the ring buffer needs to read them back. An array size derived from the configuration and the
-// interpolator.
+// (TAPE_WOBBLE_MAX_DEPTH slower, about 1 % more frames), with the frames the delay's interpolators read older than the
+// read point (the larger of the two, TapeDelay::OLDER_TAPS), and what the ring buffer needs to read them back. An
+// array size derived from the configuration and the interpolators.
 inline constexpr size_t DELAY_MEMORY_FRAMES =
     fx::dsp::DelayLine::framesToHold(TapeDelay::framesReadBackOnTheSlowestTape(
         fx::dsp::framesForMs(std::max(fx::delay::TIME_AT_KNOB_MIN_MS, fx::delay::TIME_AT_KNOB_MAX_MS))));

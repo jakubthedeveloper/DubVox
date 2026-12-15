@@ -23,6 +23,8 @@
 #include "click_detector.h"
 #include "dsp/delay_line.h"
 #include "dsp/flush_to_zero.h"
+#include "dsp/hermite_interpolator.h"
+#include "dsp/linear_interpolator.h"
 #include "dsp/one_pole_highpass.h"
 #include "dsp/one_pole_lowpass.h"
 #include "dsp/smoother.h"
@@ -35,6 +37,7 @@
 #include "tail_bounds.h"
 
 using fx::delay::CHAOS_FEEDBACK_MAX;
+using fx::delay::DelayInterpolation;
 using fx::delay::SONG_FEEDBACK_MAX;
 using fx::effects::TapeCharacter;
 using fx::effects::TapeDelay;
@@ -60,8 +63,9 @@ constexpr size_t NO_MEMORY_POINTER_FRAMES = 1000;
 // Shorter than half a frame, so it rounds to 0 frames.
 constexpr float TIME_BELOW_HALF_A_FRAME_MS = 0.001f;
 constexpr float NEGATIVE_TIME_MS = -5.0f;
-// The shortest delay that is not direct sound.
-constexpr size_t ONE_FRAME = 1;
+// The shortest delay that is not direct sound: one frame, and one more for the newer tap of the Hermite interpolator,
+// which must have been written before it is read.
+constexpr size_t TWO_FRAMES = 2;
 constexpr float HALF_SEND = 0.5f;
 constexpr double MS_PER_SECOND = 1000.0;
 // "Within 1 %" of the step: the meaning of every configured smoothing time.
@@ -160,6 +164,18 @@ struct CharacterDelay {
     TapeDelay delay;
 };
 
+// T10: the two fractional reads of the line, compared on the whole box until one is chosen.
+constexpr DelayInterpolation INTERPOLATIONS[] = {DelayInterpolation::Linear, DelayInterpolation::Hermite};
+
+const char* nameOf(DelayInterpolation interpolation) {
+    return interpolation == DelayInterpolation::Hermite ? "Hermite" : "Linear";
+}
+
+TapeCharacter withInterpolation(TapeCharacter character, DelayInterpolation interpolation) {
+    character.interpolation = interpolation;
+    return character;
+}
+
 // Send and LEVEL at 1, FEEDBACK 0: one repeat of the voice.
 void atUnity(TapeDelay& delay) {
     delay.setSendGain(UNITY_GAIN);
@@ -222,8 +238,8 @@ void assertImpulseComesOutAfter(TapeDelay& delay, size_t delayFrames, size_t inp
     assertSameSamples(delayedBy(sentIntoTheLine(input, UNITY_GAIN), delayFrames), output);
 }
 
-void assertImpulseComesOutAfterTheDelayTime(float delayMs) {
-    DelayWithMemory rig;
+void assertImpulseComesOutAfterTheDelayTime(float delayMs, const TapeCharacter& character = TapeCharacter::none()) {
+    CharacterDelay rig(character);
     atUnity(rig.delay);
     rig.delay.setDelayMs(delayMs);
     const size_t delayFrames = expectedDelayFrames(delayMs);
@@ -235,6 +251,13 @@ void testWithEnoughMemoryAnImpulseComesOutAfterTheDelayTimeInWholeFrames() {
     assertImpulseComesOutAfterTheDelayTime(fx::delay::TIME_AT_KNOB_MAX_MS);
 }
 
+// T10 criterion 17: at a steady TIME every read is at fraction 0, where the Hermite read is exactly the older frame.
+void testWithHermiteAnImpulseComesOutAfterTheDelayTimeInWholeFrames() {
+    const TapeCharacter hermite = withInterpolation(TapeCharacter::none(), DelayInterpolation::Hermite);
+    assertImpulseComesOutAfterTheDelayTime(fx::delay::TIME_AT_KNOB_MIN_MS, hermite);
+    assertImpulseComesOutAfterTheDelayTime(fx::delay::TIME_AT_KNOB_MAX_MS, hermite);
+}
+
 void testWithTooLittleMemoryTheDelayIsTheLongestTheMemoryHoldsAndStaysInsideIt() {
     std::vector<float> memoryWithGuards(GUARD_FRAMES + TOO_LITTLE_MEMORY_FRAMES + GUARD_FRAMES, GUARD_VALUE);
     std::vector<uint32_t> positionsWithGuards(GUARD_FRAMES + TOO_LITTLE_MEMORY_FRAMES + GUARD_FRAMES, GUARD_POSITION);
@@ -244,7 +267,8 @@ void testWithTooLittleMemoryTheDelayIsTheLongestTheMemoryHoldsAndStaysInsideIt()
     delay.setDelayMs(DELAY_LONGER_THAN_THE_MEMORY_MS);
     TEST_ASSERT_TRUE(expectedDelayFrames(DELAY_LONGER_THAN_THE_MEMORY_MS) > TOO_LITTLE_MEMORY_FRAMES);
 
-    assertImpulseComesOutAfter(delay, TOO_LITTLE_MEMORY_FRAMES - 1, WRAP_ROUNDS * TOO_LITTLE_MEMORY_FRAMES);
+    // The ring's latest frame, and the Hermite interpolator's older tap.
+    assertImpulseComesOutAfter(delay, TOO_LITTLE_MEMORY_FRAMES - 2, WRAP_ROUNDS * TOO_LITTLE_MEMORY_FRAMES);
 
     TEST_ASSERT_EQUAL_FLOAT(GUARD_VALUE, memoryWithGuards.front());
     TEST_ASSERT_EQUAL_FLOAT(GUARD_VALUE, memoryWithGuards.back());
@@ -280,7 +304,7 @@ void testBeforeAnyDelayTimeIsSetTheDelayGivesNoDirectSound() {
     DelayWithMemory rig;
     atUnity(rig.delay);
 
-    assertImpulseComesOutAfter(rig.delay, ONE_FRAME, IMPULSE_FRAME + TAIL_FRAMES);
+    assertImpulseComesOutAfter(rig.delay, TWO_FRAMES, IMPULSE_FRAME + TAIL_FRAMES);
 }
 
 void testATimeOfZeroFramesOrNoTimeAtAllGivesTheShortestDelayNotDirectSound() {
@@ -290,7 +314,7 @@ void testATimeOfZeroFramesOrNoTimeAtAllGivesTheShortestDelayNotDirectSound() {
         atUnity(rig.delay);
         rig.delay.setDelayMs(delayMs);
 
-        assertImpulseComesOutAfter(rig.delay, ONE_FRAME, IMPULSE_FRAME + TAIL_FRAMES);
+        assertImpulseComesOutAfter(rig.delay, TWO_FRAMES, IMPULSE_FRAME + TAIL_FRAMES);
     }
 }
 
@@ -1192,8 +1216,8 @@ constexpr double PITCH_MEASURING_TOLERANCE_HZ = 0.05;
 constexpr double LEAST_SPREAD_SHARE = 0.25;
 
 // A steady tone, faded in, through the configured character: two delays and then WAVER_SECONDS.
-Signal waveringOutput() {
-    CharacterDelay rig(TapeCharacter::configured());
+Signal waveringOutput(DelayInterpolation interpolation = fx::delay::DELAY_INTERPOLATION) {
+    CharacterDelay rig(withInterpolation(TapeCharacter::configured(), interpolation));
     atUnity(rig.delay);
     rig.delay.setDelayMs(WAVER_DELAY_MS);
     const size_t frames = 2 * expectedDelayFrames(WAVER_DELAY_MS) + framesOf(WAVER_SECONDS);
@@ -1202,8 +1226,8 @@ Signal waveringOutput() {
 }
 
 // Its repeats from the second delay on, once the first has settled.
-Signal waveringRepeats() {
-    const Signal output = waveringOutput();
+Signal waveringRepeats(DelayInterpolation interpolation = fx::delay::DELAY_INTERPOLATION) {
+    const Signal output = waveringOutput(interpolation);
     const size_t settled = 2 * expectedDelayFrames(WAVER_DELAY_MS);
     return fx::test::slice(output, settled, output.size() - settled);
 }
@@ -1230,14 +1254,50 @@ double waverSwingHz() {
     return PITCH_BOUND_DEPTHS * asDouble(TapeCharacter::configured().wobbleDepthSum()) * asDouble(WAVER_TONE_HZ);
 }
 
+// T10 criterion 18: with either interpolation.
 void testWithTheConfiguredCharacterThePitchOfTheRepeatsStaysWithinTheTapesBound() {
     const double tone = asDouble(WAVER_TONE_HZ);
     const double swing = waverSwingHz();
-    for (const WindowPitch& pitch : windowPitches(waveringRepeats())) {
-        if (std::fabs(pitch.hz - tone) > swing + PITCH_MEASURING_TOLERANCE_HZ)
-            failWith("pitch %.3f Hz %zu frames into the settled repeats, beyond %.0f +- %.3f Hz", pitch.hz,
-                     pitch.start, tone, swing);
+    for (DelayInterpolation interpolation : INTERPOLATIONS) {
+        for (const WindowPitch& pitch : windowPitches(waveringRepeats(interpolation))) {
+            if (std::fabs(pitch.hz - tone) > swing + PITCH_MEASURING_TOLERANCE_HZ)
+                failWith("%s: pitch %.3f Hz %zu frames into the settled repeats, beyond %.0f +- %.3f Hz",
+                         nameOf(interpolation), pitch.hz, pitch.start, tone, swing);
+        }
     }
+}
+
+// ---- T10 criterion 18: with the wobble the read is between frames, where the Hermite read keeps more of a high tone.
+
+constexpr float HIGH_TONE_HZ = 10000.0f;
+constexpr float HIGH_TONE_SECONDS = 5.0f;
+// Theory for evenly spread fractions at 10 kHz: Linear -1.45 dB, Hermite -0.37 dB, 1.08 dB apart.
+constexpr double LEAST_HERMITE_GAIN_OVER_LINEAR_DB = 0.5;
+constexpr double DB_PER_DECADE = 20.0;
+
+// The RMS of the first repeat of a steady 10 kHz tone over HIGH_TONE_SECONDS, FEEDBACK 0, the configured wobble.
+double highToneRepeatRms(DelayInterpolation interpolation) {
+    CharacterDelay rig(withInterpolation(TapeCharacter::configured(), interpolation));
+    atUnity(rig.delay);
+    rig.delay.setDelayMs(WAVER_DELAY_MS);
+    const size_t settled = 2 * expectedDelayFrames(WAVER_DELAY_MS);
+    const size_t frames = settled + framesOf(HIGH_TONE_SECONDS);
+    const size_t fade = framesOf(TONE_FADE_IN_SECONDS);
+    const Signal output =
+        throughDelay(rig.delay, fx::test::sineBurst(frames, HIGH_TONE_HZ, TONE_LEVEL, 0, frames + fade, fade));
+    return asDouble(fx::test::rms(fx::test::slice(output, settled, frames - settled)));
+}
+
+void testWithTheWobbleTheHermiteRepeatOfAHighToneIsLouderThanTheLinearOne() {
+    const double linear = highToneRepeatRms(DelayInterpolation::Linear);
+    const double hermite = highToneRepeatRms(DelayInterpolation::Hermite);
+    const double toneRms = asDouble(TONE_LEVEL) / std::sqrt(2.0);
+    const double hermiteOverLinearDb = DB_PER_DECADE * std::log10(hermite / linear);
+    if (!(hermiteOverLinearDb >= LEAST_HERMITE_GAIN_OVER_LINEAR_DB))
+        failWith("the Hermite repeat of 10 kHz is %.3f dB over the linear one (Linear %.3f dB, Hermite %.3f dB of the "
+                 "tone), at least %.1f dB",
+                 hermiteOverLinearDb, DB_PER_DECADE * std::log10(linear / toneRms),
+                 DB_PER_DECADE * std::log10(hermite / toneRms), LEAST_HERMITE_GAIN_OVER_LINEAR_DB);
 }
 
 void testWithTheConfiguredCharacterThePitchOfTheRepeatsMoves() {
@@ -1266,8 +1326,10 @@ constexpr float DEPTH_THAT_MOVES_NOTHING = 1e-10f;
 
 // A steady tone with FEEDBACK 0: once the first repeat has arrived, a frame where the head found no tape is 0, and two
 // zeros in a row never happen in a sampled sine of 440 Hz.
-void assertNoRepeatDropsOut(float* memory, uint32_t* positions, size_t frames, float delayMs) {
-    TapeDelay delay(memory, positions, frames, TapeCharacter::configured().withWobbleAtMaximum());
+void assertNoRepeatDropsOut(float* memory, uint32_t* positions, size_t frames, float delayMs,
+                            DelayInterpolation interpolation = fx::delay::DELAY_INTERPOLATION) {
+    TapeDelay delay(memory, positions, frames,
+                    withInterpolation(TapeCharacter::configured().withWobbleAtMaximum(), interpolation));
     atUnity(delay);
     delay.setDelayMs(delayMs);
     const Signal output =
@@ -1275,30 +1337,107 @@ void assertNoRepeatDropsOut(float* memory, uint32_t* positions, size_t frames, f
     const std::optional<size_t> arrival = fx::test::firstArrival(output, 0.0f);
     TEST_ASSERT_TRUE_MESSAGE(arrival.has_value(), "no repeat at all");
     for (size_t n = *arrival + 1; n < output.size(); ++n) {
-        if (output[n] == 0.0f && output[n - 1] == 0.0f) failWith("the repeat dropped out at frame %zu", n);
+        if (output[n] == 0.0f && output[n - 1] == 0.0f)
+            failWith("%s: the repeat dropped out at frame %zu", nameOf(interpolation), n);
     }
 }
 
+// T10 criterion 20: with either interpolation.
 void testAtTheLongestTimeTheFullestWobbleNeverDropsARepeat() {
-    std::vector<float> memory(fx::effects::DELAY_MEMORY_FRAMES);
-    std::vector<uint32_t> positions(fx::effects::DELAY_MEMORY_FRAMES);
-    assertNoRepeatDropsOut(memory.data(), positions.data(), memory.size(),
-                           std::max(fx::delay::TIME_AT_KNOB_MIN_MS, fx::delay::TIME_AT_KNOB_MAX_MS));
+    for (DelayInterpolation interpolation : INTERPOLATIONS) {
+        std::vector<float> memory(fx::effects::DELAY_MEMORY_FRAMES);
+        std::vector<uint32_t> positions(fx::effects::DELAY_MEMORY_FRAMES);
+        assertNoRepeatDropsOut(memory.data(), positions.data(), memory.size(),
+                               std::max(fx::delay::TIME_AT_KNOB_MIN_MS, fx::delay::TIME_AT_KNOB_MAX_MS), interpolation);
+    }
 }
 
 // A smaller memory keeps the headroom too: the longest delay it gives leaves room for the slowest tape.
 void testOnASmallerMemoryTheFullestWobbleNeverDropsARepeat() {
-    std::vector<float> memory(TOO_LITTLE_MEMORY_FRAMES);
-    std::vector<uint32_t> positions(TOO_LITTLE_MEMORY_FRAMES);
-    assertNoRepeatDropsOut(memory.data(), positions.data(), memory.size(), DELAY_LONGER_THAN_THE_MEMORY_MS);
+    for (DelayInterpolation interpolation : INTERPOLATIONS) {
+        std::vector<float> memory(TOO_LITTLE_MEMORY_FRAMES);
+        std::vector<uint32_t> positions(TOO_LITTLE_MEMORY_FRAMES);
+        assertNoRepeatDropsOut(memory.data(), positions.data(), memory.size(), DELAY_LONGER_THAN_THE_MEMORY_MS,
+                               interpolation);
+    }
 }
 
+// At the shortest delay on a small memory: loud bursts and a quiet tone take turns, each one ring long, for as long as
+// the headroom tests run (the wobble goes through its slow cycles). While the quiet tone runs, the oldest tape in the
+// ring is the burst before it, so a read that wrapped past the latest written frame to the oldest would show it.
+constexpr size_t SHORTEST_DELAY_RING_FRAMES = 4000;
+constexpr float LOUD_BURST_LEVEL = FULL_SCALE;
+// The newest tap's weight at the fastest tape is at most about 2e-4 (fraction t up to 0.02, Hermite weight
+// t^2 (1 - t) / 2): a quiet tone lets a full-scale frame read there stand out above the bound.
+constexpr float QUIET_TONE_LEVEL = 1e-4f;
+constexpr size_t SECTION_FADE_FRAMES = 200;
+// The send high-pass's transient after a burst (time constant 2 ms at 80 Hz) is far below the quiet tone after
+// 1000 frames (11 time constants); the burst is still the oldest tape for the 3000 frames after that.
+constexpr size_t AFTER_BURST_SETTLE_FRAMES = 1000;
+// The Hermite read is at most 1.25 times its largest tap, the linear read at most its largest tap.
+constexpr double LARGEST_READ_PER_TAP = 1.25;
+
+struct TakingTurns {
+    Signal input;
+    Signal quietTone;
+};
+
+// Loud, quiet, loud, quiet...: each section one ring long, with raised-cosine edges.
+TakingTurns loudAndQuietTakingTurns() {
+    const size_t ring = SHORTEST_DELAY_RING_FRAMES;
+    const size_t sections = framesOf(HEADROOM_SECONDS) / ring;
+    TakingTurns turns{fx::test::silence(sections * ring), fx::test::silence(sections * ring)};
+    for (size_t section = 0; section < sections; ++section) {
+        const bool loud = section % 2 == 0;
+        const Signal part = fx::test::sineBurst(ring, HEADROOM_TONE_HZ, loud ? LOUD_BURST_LEVEL : QUIET_TONE_LEVEL, 0,
+                                                ring, SECTION_FADE_FRAMES);
+        for (size_t n = 0; n < ring; ++n) {
+            turns.input[section * ring + n] = part[n];
+            if (!loud) turns.quietTone[section * ring + n] = part[n];
+        }
+    }
+    return turns;
+}
+
+// T10 criterion 20: at the shortest delay a faster tape can bring the read point within a frame of the write: the
+// newest tap is then edge-held on the latest written frame, never read from the oldest tape, and the repeat goes on.
+void testAtTheShortestDelayTheFullestWobbleNeverDropsARepeat() {
+    const size_t ring = SHORTEST_DELAY_RING_FRAMES;
+    const TakingTurns turns = loudAndQuietTakingTurns();
+    const double bound = LARGEST_READ_PER_TAP * asDouble(fx::test::peak(turns.quietTone));
+    for (DelayInterpolation interpolation : INTERPOLATIONS) {
+        std::vector<float> memory(ring);
+        std::vector<uint32_t> positions(ring);
+        TapeDelay delay(memory.data(), positions.data(), ring,
+                        withInterpolation(TapeCharacter::configured().withWobbleAtMaximum(), interpolation));
+        atUnity(delay);
+        delay.setDelayMs(0.0f);
+        const Signal output = throughDelay(delay, turns.input);
+        for (size_t quietStart = ring; quietStart < output.size(); quietStart += 2 * ring) {
+            const size_t from = quietStart + AFTER_BURST_SETTLE_FRAMES;
+            const Signal quiet = fx::test::slice(output, from, quietStart + ring - from);
+            const double peak = asDouble(fx::test::peak(quiet));
+            if (!(peak <= bound))
+                failWith("%s: a peak of %.3g over the quiet tone at frame %zu, the bound %.3g: the burst came back",
+                         nameOf(interpolation), peak, from, bound);
+            for (size_t n = 1; n < quiet.size(); ++n) {
+                if (quiet[n] == 0.0f && quiet[n - 1] == 0.0f)
+                    failWith("%s: the repeat dropped out at frame %zu", nameOf(interpolation), from + n);
+            }
+        }
+    }
+}
+
+// The older taps of whichever interpolator reads further back: the delay's memory and longest delay fit both (T10).
+constexpr size_t LARGEST_OLDER_TAPS =
+    std::max(fx::dsp::LinearInterpolator::OLDER_TAPS, fx::dsp::HermiteInterpolator::OLDER_TAPS);
+
 // The longest delay on a memory with the wobble's headroom: the largest D whose slowest tape,
-// ceil(D / (1 - TAPE_WOBBLE_MAX_DEPTH)) + 1 + the interpolator's older taps, the line can still read back. In double.
+// ceil(D / (1 - TAPE_WOBBLE_MAX_DEPTH)) + 1 + the interpolators' older taps, the line can still read back. In double.
 size_t longestDelayWithHeadroom(size_t frames) {
     const auto readBack = [](size_t delay) {
         return fx::test::wobblingDelayFrames(delay, asDouble(fx::delay::TAPE_WOBBLE_MAX_DEPTH)) +
-               TapeDelay::Interpolator::OLDER_TAPS;
+               LARGEST_OLDER_TAPS;
     };
     const size_t lineLongest = frames - 1;
     size_t delay = 0;
@@ -1344,8 +1483,8 @@ size_t wobblingDelayFrames(size_t delayFrames, const TapeCharacter& character) {
 // Criterion 11: the SONG tail of a loud burst at the SONG maximum, as in the T9a tail test, with the configured
 // character: each pass at most the SONG maximum (the cubic's slope is at most 1), a pass as long as the slowest tape.
 // Streamed; it stops once the output has been exact 0 for a round of the memory, a pass and the loop high-pass's tail.
-void testWithTheConfiguredCharacterASongTailEndsInExactZeros() {
-    const TapeCharacter character = TapeCharacter::configured();
+void assertSongTailEndsInExactZeros(const TapeCharacter& character) {
+    const char* name = nameOf(character.interpolation);
     CharacterDelay rig(character);
     atUnity(rig.delay);
     rig.delay.setFeedback(SONG_FEEDBACK_MAX);
@@ -1364,18 +1503,25 @@ void testWithTheConfiguredCharacterASongTailEndsInExactZeros() {
     for (size_t frame = 0; frame < outputZeroFrom + quietToStop; ++frame) {
         const float output = rig.delay.process(frame < input.size() ? input[frame] : 0.0f);
         if (output != 0.0f && std::fabs(output) < std::numeric_limits<float>::min())
-            fx::test::failAtFrame("a denormal", frame, asDouble(output), 0.0);
+            failWith("%s: a denormal at frame %zu: %.3g", name, frame, asDouble(output));
         if (!(output == 0.0f)) lastNonZero = frame;
         const size_t quietSince = lastNonZero ? *lastNonZero + 1 : 0;
         if (frame >= input.size() && frame + 1 - quietSince >= quietToStop) break;
     }
-    TEST_ASSERT_TRUE_MESSAGE(lastNonZero.has_value(), "no repeats at all");
+    TEST_ASSERT_TRUE_MESSAGE(lastNonZero.has_value(), name);
     if (*lastNonZero >= outputZeroFrom)
-        failWith("not exact 0 by the bound: non-zero at frame %zu, bound %zu", *lastNonZero, outputZeroFrom);
-    TEST_ASSERT_TRUE_MESSAGE(*lastNonZero > input.size() + 2 * pass, "the loop did not repeat");
+        failWith("%s: not exact 0 by the bound: non-zero at frame %zu, bound %zu", name, *lastNonZero, outputZeroFrom);
+    TEST_ASSERT_TRUE_MESSAGE(*lastNonZero > input.size() + 2 * pass, name);
     for (size_t cell = 0; cell < rig.memory.size(); ++cell) {
-        if (!(rig.memory[cell] == 0.0f)) fx::test::failAtFrame("a cell not 0", cell, asDouble(rig.memory[cell]), 0.0);
+        if (!(rig.memory[cell] == 0.0f))
+            failWith("%s: cell %zu not 0: %.3g", name, cell, asDouble(rig.memory[cell]));
     }
+}
+
+// T10 criterion 19: with either interpolation (the Hermite read's gain is at most 1 at every frequency).
+void testWithTheConfiguredCharacterASongTailEndsInExactZeros() {
+    for (DelayInterpolation interpolation : INTERPOLATIONS)
+        assertSongTailEndsInExactZeros(withInterpolation(TapeCharacter::configured(), interpolation));
 }
 
 // ---- Criterion 13: the configured curve bounds a self-oscillating loop and never sustains a SONG tail.
@@ -1388,9 +1534,10 @@ constexpr size_t SUSTAIN_PASSES_CHECKED = 30;
 // maximum is below 1e-8 after the 400 passes of the run.
 constexpr float CURVE_OSCILLATION_FLOOR = 0.1f;
 
-// The T9a bound: the clip ceiling plus the sent input.
-void testTheConfiguredCurveBoundsASelfOscillatingLoop() {
-    CharacterDelay rig(TapeCharacter::configured());
+// The T9a bound: the clip ceiling plus the sent input. With either interpolation (T10 criterion 19): the Hermite read
+// may overshoot a frame, so for it the bound is empirical, for a band-limited input.
+void assertTheCurveBoundsASelfOscillatingLoop(DelayInterpolation interpolation) {
+    CharacterDelay rig(withInterpolation(TapeCharacter::configured(), interpolation));
     atUnity(rig.delay);
     rig.delay.setFeedback(CHAOS_FEEDBACK_MAX);
     rig.delay.setDelayMs(fx::delay::TIME_AT_KNOB_MIN_MS);
@@ -1401,12 +1548,16 @@ void testTheConfiguredCurveBoundsASelfOscillatingLoop() {
     for (size_t n = 0; n < frames; ++n) {
         const float output = rig.delay.process(n < input.size() ? input[n] : 0.0f);
         if (!(asDouble(std::fabs(output)) <= bound))
-            fx::test::failAtFrame("above the bound", n, asDouble(output), bound);
+            failWith("%s: %.9g at frame %zu, above the bound %.9g", nameOf(interpolation), asDouble(output), n, bound);
         if (n >= frames - framesOf(LAST_SECOND)) lastSecondPeak = std::max(lastSecondPeak, std::fabs(output));
     }
     if (!(lastSecondPeak > CURVE_OSCILLATION_FLOOR))
-        fx::test::failWithLimit("no oscillation: the last second's peak", asDouble(lastSecondPeak),
-                                asDouble(CURVE_OSCILLATION_FLOOR));
+        failWith("%s: no oscillation: the last second's peak %.4f, the floor %.4f", nameOf(interpolation),
+                 asDouble(lastSecondPeak), asDouble(CURVE_OSCILLATION_FLOOR));
+}
+
+void testTheConfiguredCurveBoundsASelfOscillatingLoop() {
+    for (DelayInterpolation interpolation : INTERPOLATIONS) assertTheCurveBoundsASelfOscillatingLoop(interpolation);
 }
 
 // A loud burst shorter than the delay, so the passes do not overlap: each pass's peak below the one before.
@@ -1573,6 +1724,7 @@ void runTapeDelayTests() {
     // Before the others: an overrun would corrupt the memory they use.
     RUN_TEST(testWithTooLittleMemoryTheDelayIsTheLongestTheMemoryHoldsAndStaysInsideIt);
     RUN_TEST(testWithEnoughMemoryAnImpulseComesOutAfterTheDelayTimeInWholeFrames);
+    RUN_TEST(testWithHermiteAnImpulseComesOutAfterTheDelayTimeInWholeFrames);
     RUN_TEST(testWithNoMemoryTheDelayGivesSilence);
     RUN_TEST(testWithNoTapePositionsTheDelayGivesSilence);
     RUN_TEST(testBeforeAnyDelayTimeIsSetTheDelayGivesNoDirectSound);
@@ -1610,10 +1762,12 @@ void runTapeDelayTests() {
     RUN_TEST(testASongTailWithATimeGlideInItEndsInExactZeros);
     RUN_TEST(testWithNoTapeCharacterTheDelayIsTheT9bDelayBitForBit);
     RUN_TEST(testWithTheConfiguredCharacterThePitchOfTheRepeatsStaysWithinTheTapesBound);
+    RUN_TEST(testWithTheWobbleTheHermiteRepeatOfAHighToneIsLouderThanTheLinearOne);
     RUN_TEST(testWithTheConfiguredCharacterThePitchOfTheRepeatsMoves);
     RUN_TEST(testWithTheConfiguredCharacterTheWaveringRepeatsMakeNoClick);
     RUN_TEST(testAtTheLongestTimeTheFullestWobbleNeverDropsARepeat);
     RUN_TEST(testOnASmallerMemoryTheFullestWobbleNeverDropsARepeat);
+    RUN_TEST(testAtTheShortestDelayTheFullestWobbleNeverDropsARepeat);
     RUN_TEST(testWithAWobblingCharacterTheLongestTimeIsStillTheConfiguredOne);
     RUN_TEST(testOnASmallerMemoryAWobblingCharacterKeepsTheHeadroomOutOfItsLongestDelay);
     RUN_TEST(testWithTheConfiguredCharacterASongTailEndsInExactZeros);

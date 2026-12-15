@@ -163,6 +163,15 @@ enum class LoopSaturation { Knee, Cubic };
 inline constexpr LoopSaturation LOOP_SATURATION = LoopSaturation::Cubic;
 static_assert(LOOP_SATURATION == LoopSaturation::Cubic,
               "LOOP_SATURATION must be the cubic: the knee is only for the delay without a tape character");
+
+// The fractional read of the delay line, between frames whenever TIME glides or the tape wobbles (T10): Linear, two
+// frames (a loss of cos(pi f / fs) at fraction 0.5, -2.4 dB at 10 kHz), or Hermite, the 4-point cubic (flatter, -0.74
+// dB at 10 kHz, about twice the reads). Both are in the binary until Jakub chooses by ear and by cost (spec section
+// 12); Linear meanwhile, as before T10. Declared here, not in the effects, so this file includes no effects header.
+enum class DelayInterpolation { Linear, Hermite };
+inline constexpr DelayInterpolation DELAY_INTERPOLATION = DelayInterpolation::Linear;
+static_assert(DELAY_INTERPOLATION == DelayInterpolation::Linear || DELAY_INTERPOLATION == DelayInterpolation::Hermite,
+              "DELAY_INTERPOLATION must be Linear or Hermite");
 }  // namespace fx::delay
 
 namespace fx::tone {

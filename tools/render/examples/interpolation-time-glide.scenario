@@ -1,0 +1,20 @@
+# "One, two, three", a recorded voice, with FEEDBACK high in SONG and TIME turned slowly up and down, then a pure
+# 3 kHz tone, for choosing the delay's interpolation (T10). While TIME glides, and all the time with the tape's wobble,
+# the delay reads its line between frames: the linear read loses highs there (cos(pi f / fs) at fraction 0.5, about
+# -0.45 dB at 4.5 kHz), on every pass again, so the repeats darken a little faster and their brightness waves with the
+# fraction; the cubic Hermite read keeps more of them. The tone, while TIME moves once more, shows the loss most
+# plainly. Render it through box-linear and box-hermite (and box and box-plain) with tools/render-candidates.sh.
+# The voice: docs/guide/samples/ATTRIBUTION.md
+length 30
+target box
+input wav ../../../docs/guide/samples/count-one.wav at 0.2
+input wav ../../../docs/guide/samples/count-two.wav at 1.4
+input wav ../../../docs/guide/samples/count-three.wav at 2.6
+input sine 3000 at 18 for 4 level 0.2
+set SEND 0.7
+set TIME 0.5
+set LEVEL 0.9
+set FEEDBACK 0.9
+move TIME to 0.7 at 4 over 5
+move TIME to 0.4 at 9 over 6
+move TIME to 0.55 at 18 over 4

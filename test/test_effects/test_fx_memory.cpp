@@ -6,6 +6,8 @@
 
 #include "audio_signal.h"
 #include "dsp/delay_line.h"
+#include "dsp/hermite_interpolator.h"
+#include "dsp/linear_interpolator.h"
 #include "effects/fx_memory.h"
 #include "fx_config.h"
 #include "tail_bounds.h"
@@ -25,12 +27,13 @@ void testTheDelayMemoryHoldsTheLongestDelayOfEitherTimeEndPlusOne() {
 }
 
 // T9c criterion 9: at a speed (1 - TAPE_WOBBLE_MAX_DEPTH) the longest delay D spans D / (1 - depth) frames; the
-// ceiling of that, one frame for the rounding of the offset and the integer positions, and the interpolator's older
-// taps, then what the ring needs to read them back. In double, independently of the core.
+// ceiling of that, one frame for the rounding of the offset and the integer positions, and the older taps of whichever
+// interpolator reads further back (T10 criterion 20: the memory fits both), then what the ring needs to read them
+// back. In double, independently of the core.
 void testTheDelayMemoryHasRoomForTheLongestDelayOnTheSlowestTape() {
     const size_t readBack =
         fx::test::wobblingDelayFrames(longestDelayFrames(), static_cast<double>(fx::delay::TAPE_WOBBLE_MAX_DEPTH)) +
-        fx::effects::TapeDelay::Interpolator::OLDER_TAPS;
+        std::max(fx::dsp::LinearInterpolator::OLDER_TAPS, fx::dsp::HermiteInterpolator::OLDER_TAPS);
 
     TEST_ASSERT_EQUAL_size_t(fx::dsp::DelayLine::framesToHold(readBack), fx::effects::DELAY_MEMORY_FRAMES);
 }

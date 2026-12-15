@@ -39,6 +39,7 @@ Tests mirror the levels: `test/test_panel/`, `test/test_effects/`, `test/test_ds
 - Control values arrive once per block. Every parameter the audio can hear is smoothed per sample inside the effect, so no control change makes a click.
 - Long silent tails end in exact zeros, never in denormals.
 - Every value stored and fed back from one sample to the next goes through `fx::dsp::flushToZero`.
+- One exception: a pair of coupled filter states may be flushed together, on the sum of their magnitudes, when flushing each one alone would stall the decay (`fx::dsp::Svf`, whose small band-pass state empties the large low-pass state). Each state of such a pair is then also set to 0 on its own when its magnitude is below the smallest normal float (`std::numeric_limits<float>::min()`), so no state stays a denormal while the other holds a value.
 
 ## Configuration
 

@@ -5,13 +5,15 @@ Level 3, technical details (audio): DSP building blocks such as the delay line, 
 - `delay_line.{h,cpp}`: `DelayLine`, a ring buffer of past samples over memory handed in from outside, with a read for feedback paths.
 - `flush_to_zero.h`: `flushToZero`, exactly 0 below `EXACT_ZERO_BELOW`, for every value stored and fed back from one sample to the next, so silent tails end in exact zeros instead of denormals.
 - `frames.h`: `framesForMs`, a time in milliseconds as whole frames.
-- `linear_interpolator.{h,cpp}`: `LinearInterpolator`, the fractional read of a delay line between the two frames around a read point; it states the extra frames it reads (none), so a cubic interpolator may replace it behind the same interface.
+- `hermite_interpolator.{h,cpp}`: `HermiteInterpolator`, the fractional read of a delay line through the four frames around a read point (the cubic Hermite in its Catmull-Rom form): exactly the older frame at fraction 0, flatter than the linear read near the top of the band, gain at most 1; it reads one frame further each side (`OLDER_TAPS`, `NEWER_TAPS`), and a newer tap past the latest written frame is that frame.
+- `linear_interpolator.{h,cpp}`: `LinearInterpolator`, the fractional read of a delay line between the two frames around a read point; it states the extra frames it reads (none), as `HermiteInterpolator` does behind the same interface, and the delay reads with the one its tape character names.
 - `one_pole_highpass.{h,cpp}`: `OnePoleHighpass`, the one-pole TPT high-pass (the input minus the low-pass), never above unity gain.
 - `one_pole_lowpass.{h,cpp}`: `OnePoleLowpass`, a one-pole TPT low-pass that stays stable while its corner moves.
 - `quadrature_oscillator.{h,cpp}`: `QuadratureOscillator`, a sine of amplitude 1 from a rotation by a fixed angle, without a transcendental function per sample.
 - `read_point.h`: `ReadPoint`, where a fractional read falls: the older of the two frames around it and the fraction towards the newer one.
 - `smoother.{h,cpp}`: `Smoother`, the one-pole smoothing of a parameter: its first target at once, later ones glided, a target of 0 reached exactly; `onePoleKeepPerFrame`, the one conversion of a time to within 1 % into the share a one-pole keeps per frame.
 - `soft_clip.{h,cpp}`: `SoftClip`, the identity up to a knee, then a tanh bend below a ceiling.
+- `svf.{h,cpp}`: `Svf`, a second-order TPT state variable filter, Butterworth (no resonance peak), with a low-pass and a high-pass output: coefficients once per block, stable and quiet while the corner moves, its two states flushed together so tails end in exact zeros.
 - `tape.h`: `TAPE_BETWEEN_HEADS`, the tape between the write head and the read head, shared by the motor and the read head.
 - `tape_motor.{h,cpp}`: `TapeMotor`, the plan's Glide: the tape speed (32.32 fixed point) glides with inertia (a one-pole over `TIME_GLIDE_MS`) to the speed of the target delay, its first target at once, and lands on it exactly; it gives each frame's tape position, moved on by the speed plus a share of it for wow and flutter (`advance(float)`).
 - `tape_positions.{h,cpp}`: `TapePositions`, a ring of the tape position of every frame beside a delay line, over memory handed in from outside, exact across the 2^32 wrap.
