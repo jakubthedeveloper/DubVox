@@ -1,0 +1,11 @@
+# A long sung "ah" at 220 Hz with FEEDBACK at its SONG top, for the T9c tape character: the repeats waver a little in
+# pitch (wow, flutter and drift), carry a faint hiss and darken pass by pass, so none is an exact copy of the one
+# before. At 6 s the voice stops and the tail dies out into silence, the hiss fading with it. Render it through every
+# candidate with tools/render-candidates.sh.
+length 45
+target box
+input vowel 220 at 0.2 for 5.8
+set SEND 0.7
+set TIME 0.5
+set LEVEL 0.9
+set FEEDBACK 1

@@ -15,10 +15,10 @@ class BypassTarget : public RenderTarget {
     void process(const float* input, float* output, size_t frames) override;
 };
 
-// The FX core: a VocalFxBox on memory this target owns.
+// The FX core: a VocalFxBox with a tape character, on memory this target owns.
 class BoxTarget : public RenderTarget {
  public:
-    BoxTarget();
+    explicit BoxTarget(const fx::effects::TapeCharacter& character = fx::effects::TapeCharacter::configured());
     void setPanel(const fx::panel::PanelState& panel) override;
     void process(const float* input, float* output, size_t frames) override;
 
@@ -30,6 +30,14 @@ class BoxTarget : public RenderTarget {
 
 // True for the names of the targets makeTarget can make. The one place that lists them.
 bool isKnownTarget(const std::string& name);
+
+// The render tool's usage line; part of its message for an unknown target.
+inline constexpr const char* RENDER_USAGE =
+    "usage: render <scenario file> [--target <name>] [--wav <path>] [--svg <path>]";
+
+// What `render --target <name>` reports for `name`: nothing for a target makeTarget can make; otherwise a one-line
+// error naming it, then RENDER_USAGE on the next line.
+std::string unknownTargetError(const std::string& name);
 
 // The target of a scenario's `target` name, or nothing for an unknown name.
 std::unique_ptr<RenderTarget> makeTarget(const std::string& name);

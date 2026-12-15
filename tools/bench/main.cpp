@@ -28,7 +28,9 @@ using fx::test::BenchResult;
 constexpr const char* USAGE = "usage: bench [--runs N] [--case NAME]...";
 constexpr const char* NOTE =
     "Host build with -O2: compare versions on the same computer; the ESP32 budget is measured in stage 2.";
-constexpr const char* TARGET_NAME = "box";
+constexpr const char* TARGET_NAME = fx::test::BOX_TARGET_NAME;
+// The box without the tape character (T9c), so its cost shows beside `typical` in the same run.
+constexpr const char* PLAIN_TARGET_NAME = fx::test::BOX_PLAIN_TARGET_NAME;
 constexpr size_t DEFAULT_RUNS = 5;
 
 // Benchmark settings, not device tuning.
@@ -190,6 +192,7 @@ BenchCase silentCase() {
     return {"silent", PanelState{}, {}, fx::test::silence(fx::test::framesFor(SILENT_SECONDS))};
 }
 BenchCase typicalCase() { return {"typical", typicalPanel(), {}, vowelFor(TYPICAL_SECONDS)}; }
+BenchCase plainCase() { return {"plain", typicalPanel(), {}, vowelFor(TYPICAL_SECONDS)}; }
 BenchCase loudCase() {
     return {"loud", loudPanel(), {}, fx::test::whiteNoise(fx::test::framesFor(LOUD_SECONDS), FULL_SCALE, NOISE_SEED)};
 }
@@ -199,6 +202,9 @@ BenchCase tailCase() {
 BenchCase glideCase() { return {"glide", glidePanel(), vowelFor(GLIDE_WARM_UP_SECONDS), vowelFor(GLIDE_SECONDS)}; }
 
 std::unique_ptr<fx::test::RenderTarget> makeBox(BlockTimes&, size_t) { return fx::test::makeTarget(TARGET_NAME); }
+std::unique_ptr<fx::test::RenderTarget> makePlainBox(BlockTimes&, size_t) {
+    return fx::test::makeTarget(PLAIN_TARGET_NAME);
+}
 std::unique_ptr<fx::test::RenderTarget> makeTimeJumpingBox(BlockTimes& times, size_t untimedFrames) {
     return std::make_unique<TimeJumpingBox>(times, untimedFrames);
 }
@@ -213,6 +219,7 @@ struct CaseEntry {
 const std::vector<CaseEntry>& allCases() {
     static const std::vector<CaseEntry> entries = {{"silent", silentCase, makeBox},
                                                    {"typical", typicalCase, makeBox},
+                                                   {"plain", plainCase, makePlainBox},
                                                    {"loud", loudCase, makeBox},
                                                    {"tail", tailCase, makeBox},
                                                    {"glide", glideCase, makeTimeJumpingBox}};

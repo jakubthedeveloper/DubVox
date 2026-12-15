@@ -15,12 +15,12 @@ constexpr float SAMPLE_RATE_HZ = static_cast<float>(fx::audio::SAMPLE_RATE_HZ);
 
 // keep^N = 0.01 after N = T fs / 1000 samples: keep = exp(-ln(100) / N), the one-pole of an RC smoother sampled
 // exactly (impulse invariance, e.g. Smith, Introduction to Digital Filters, "One-pole").
+float onePoleKeepPerFrame(float msToWithinOnePercent) {
+    return std::exp(-LN_OF_ONE_HUNDRED / (msToWithinOnePercent * SAMPLE_RATE_HZ / MS_PER_SECOND));
+}
+
 void Smoother::setTimeMs(float msToWithinOnePercent) {
-    if (!(msToWithinOnePercent > 0.0f)) {
-        keep_ = 0.0f;
-        return;
-    }
-    keep_ = std::exp(-LN_OF_ONE_HUNDRED / (msToWithinOnePercent * SAMPLE_RATE_HZ / MS_PER_SECOND));
+    keep_ = msToWithinOnePercent > 0.0f ? onePoleKeepPerFrame(msToWithinOnePercent) : 0.0f;
 }
 
 void Smoother::reset(float value) {

@@ -8,6 +8,7 @@ void runWetChainTests();
 void runToneFilterTests();
 void runOutputStageTests();
 void runPlateReverbTests();
+void runTapeCharacterTests();
 
 void setUp() {}
 void tearDown() {}
@@ -25,5 +26,6 @@ int main() {
     runToneFilterTests();
     runOutputStageTests();
     runPlateReverbTests();
+    runTapeCharacterTests();
     return UNITY_END();
 }

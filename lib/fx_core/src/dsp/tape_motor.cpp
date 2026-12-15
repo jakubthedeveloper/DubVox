@@ -1,6 +1,7 @@
 #include "dsp/tape_motor.h"
 
 #include <algorithm>
+#include <cstdint>
 
 #include "fx_config.h"
 
@@ -10,6 +11,21 @@ namespace {
 constexpr unsigned FRACTION_BITS = 32;
 // L in 32.32.
 constexpr uint64_t TAPE_BETWEEN_HEADS_FIXED = uint64_t{TAPE_BETWEEN_HEADS} << FRACTION_BITS;
+// A speed deviation in fixed point with 32 fraction bits: 2^32.
+constexpr float DEVIATION_ONE = 4294967296.0f;
+constexpr float MAX_DEVIATION = fx::delay::TAPE_WOBBLE_MAX_DEPTH;
+constexpr float INT32_LIMIT = 2147483648.0f;
+static_assert(MAX_DEVIATION * DEVIATION_ONE < INT32_LIMIT, "a speed deviation in 0.32 must fit an int32_t");
+// The fastest speed is that of a 1-frame delay, L in 32.32: its integer part must fit an int32_t too.
+static_assert((TAPE_BETWEEN_HEADS_FIXED >> FRACTION_BITS) <= uint64_t{INT32_MAX},
+              "the integer part of the fastest speed must fit an int32_t");
+
+// Within +-TAPE_WOBBLE_MAX_DEPTH; NaN fails both comparisons and gives 0.
+float keptWithinTheMaximum(float deviation) {
+    if (deviation > MAX_DEVIATION) return MAX_DEVIATION;
+    if (deviation < -MAX_DEVIATION) return -MAX_DEVIATION;
+    return deviation == deviation ? deviation : 0.0f;
+}
 
 // The steady speed of a delay of `frames` whole frames: L / frames, rounded up, so the tape over `frames` frames is
 // always L or L + 1 units and never L - 1 (the read head snaps an excess of 1 to the whole frame).
@@ -42,12 +58,30 @@ void TapeMotor::setTargetDelayFrames(size_t delayFrames) {
     glideShare_.setTarget(0.0f);
 }
 
-// T9c: wow and flutter add their offset to the position step (position_ += speed_ + offset), never to speed_, which
-// stays the glided motor speed that a new target starts from.
 uint32_t TapeMotor::advance() {
     speed_ = speedFrom(targetSpeed_, glideShare_.next());
     position_ += speed_;
     return static_cast<uint32_t>(position_ >> FRACTION_BITS);
+}
+
+// Wow and flutter add their offset to the position step, never to speed_, which stays the glided motor speed that a
+// new target starts from. The offset is a share of this frame's speed.
+uint32_t TapeMotor::advance(float speedDeviation) {
+    speed_ = speedFrom(targetSpeed_, glideShare_.next());
+    position_ += speed_ + static_cast<uint64_t>(offsetFor(speedDeviation));
+    return static_cast<uint32_t>(position_ >> FRACTION_BITS);
+}
+
+// d * speed as (d 2^32) (speed / 2^32), each truncated towards zero: the FPU's float-to-int32 truncation and one 32x32
+// -> 64-bit multiply, with no float-to-int64 or int64-to-float conversion (each a libgcc call on the ESP32). Both
+// factors fit an int32_t (the static_asserts above: |d| 2^32 <= 2.15e8, speed / 2^32 <= 2^30). Dropping the speed's
+// fraction costs a relative error of at most 2^32 / speed of the offset (about 6e-5 at 1.5 s); d = 0 gives exactly 0.
+// Both truncations go towards zero, so |offset| <= |d| speed: the tape is never slowed more than d says, and the
+// memory's one headroom frame for rounding holds. The step stays positive: |d| <= TAPE_WOBBLE_MAX_DEPTH < 1.
+int64_t TapeMotor::offsetFor(float speedDeviation) const {
+    const float deviation = keptWithinTheMaximum(speedDeviation);
+    const auto fixedDeviation = static_cast<int64_t>(static_cast<int32_t>(deviation * DEVIATION_ONE));
+    return fixedDeviation * static_cast<int64_t>(static_cast<int32_t>(speed_ >> FRACTION_BITS));
 }
 
 uint64_t TapeMotor::speed() const { return speed_; }

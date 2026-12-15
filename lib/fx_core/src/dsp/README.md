@@ -4,13 +4,18 @@ Level 3, technical details (audio): DSP building blocks such as the delay line, 
 - `delay_line.{h,cpp}`: `DelayLine`, a ring buffer of past samples over memory handed in from outside, with a read for feedback paths.
 - `flush_to_zero.h`: `flushToZero`, exactly 0 below `EXACT_ZERO_BELOW`, for every value stored and fed back from one sample to the next, so silent tails end in exact zeros instead of denormals.
 - `frames.h`: `framesForMs`, a time in milliseconds as whole frames.
+- `gated_hiss.{h,cpp}`: `GatedHiss`, tape hiss: seeded white noise scaled by a gate that follows the peak of the repeats (instant attack, one-pole release flushed to exact 0), so it is there only while there are repeats.
 - `linear_interpolator.{h,cpp}`: `LinearInterpolator`, the fractional read of a delay line between the two frames around a read point; it states the extra frames it reads (none), so a cubic interpolator may replace it behind the same interface.
+- `loop_saturation.{h,cpp}`: `cubicSaturation` and `rationalTanhSaturation`, saturation curves for the delay loop beside the knee: odd, 0 at 0, slope at most 1, |f(x)| <= |x| and never above the ceiling.
 - `one_pole_highpass.{h,cpp}`: `OnePoleHighpass`, the one-pole TPT high-pass (the input minus the low-pass), never above unity gain.
 - `one_pole_lowpass.{h,cpp}`: `OnePoleLowpass`, a one-pole TPT low-pass that stays stable while its corner moves.
+- `quadrature_oscillator.{h,cpp}`: `QuadratureOscillator`, a sine of amplitude 1 from a rotation by a fixed angle, without a transcendental function per sample.
 - `read_point.h`: `ReadPoint`, where a fractional read falls: the older of the two frames around it and the fraction towards the newer one.
-- `smoother.{h,cpp}`: `Smoother`, the one-pole smoothing of a parameter: its first target at once, later ones glided, a target of 0 reached exactly.
+- `smoother.{h,cpp}`: `Smoother`, the one-pole smoothing of a parameter: its first target at once, later ones glided, a target of 0 reached exactly; `onePoleKeepPerFrame`, the one conversion of a time to within 1 % into the share a one-pole keeps per frame (the hiss gate uses it too).
 - `soft_clip.{h,cpp}`: `SoftClip`, the identity up to a knee, then a tanh bend below a ceiling.
 - `tape.h`: `TAPE_BETWEEN_HEADS`, the tape between the write head and the read head, shared by the motor and the read head.
-- `tape_motor.{h,cpp}`: `TapeMotor`, the plan's Glide: the tape speed (32.32 fixed point) glides with inertia (a one-pole over `TIME_GLIDE_MS`) to the speed of the target delay, its first target at once, and lands on it exactly; it gives each frame's tape position.
+- `tape_motor.{h,cpp}`: `TapeMotor`, the plan's Glide: the tape speed (32.32 fixed point) glides with inertia (a one-pole over `TIME_GLIDE_MS`) to the speed of the target delay, its first target at once, and lands on it exactly; it gives each frame's tape position, moved on by the speed plus a share of it for wow and flutter (`advance(float)`).
 - `tape_positions.{h,cpp}`: `TapePositions`, a ring of the tape position of every frame beside a delay line, over memory handed in from outside, exact across the 2^32 wrap.
 - `tape_read_head.{h,cpp}`: `TapeReadHead`, finds the frame recorded one tape length ago with a monotonic search, on whole frames at a steady speed, and never reads a frame not yet written.
+- `tape_wobble.{h,cpp}`: `TapeWobble`, wow and flutter: the speed deviation of each frame, the sum of a slow sine, a faster sine and low-passed seeded noise (drift), within the sum of their depths.
+- `xorshift_noise.{h,cpp}`: `XorshiftNoise`, seeded white noise uniform in [-1, 1) from a 32-bit xorshift, the same on every machine.

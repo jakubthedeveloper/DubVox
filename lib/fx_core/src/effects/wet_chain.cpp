@@ -1,8 +1,8 @@
 #include "effects/wet_chain.h"
 
 namespace fx::effects {
-WetChain::WetChain(FxMemory memory)
-    : delay_(memory.delayBuffer, memory.delayPositions, memory.delayBufferFrames),
+WetChain::WetChain(FxMemory memory, const TapeCharacter& character)
+    : delay_(memory.delayBuffer, memory.delayPositions, memory.delayBufferFrames, character),
       plate_(memory.reverbBuffer, memory.reverbBufferFrames) {}
 
 // Routing only: each setting goes to the effect that owns it, and every audible one is smoothed there.

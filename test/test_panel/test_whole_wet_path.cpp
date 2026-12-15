@@ -6,9 +6,12 @@
 
 #include "analyzers.h"
 #include "audio_signal.h"
+#include "box_memory.h"
 #include "fx_config.h"
 #include "generators.h"
+#include "instruments.h"
 #include "panel/panel_state.h"
+#include "panel/vocal_fx_box.h"
 #include "render_target.h"
 #include "targets.h"
 
@@ -29,7 +32,7 @@ constexpr size_t IMPULSE_FRAME = 1000;
 constexpr float IMPULSE_INPUT_SECONDS = 0.5f;
 
 Signal throughNewBox(const Signal& input, const PanelState& panel) {
-    fx::test::BoxTarget box;
+    fx::test::BoxTarget box{fx::effects::TapeCharacter::none()};
     return fx::test::processInBlocks(box, input, panel);
 }
 
@@ -71,9 +74,50 @@ void testTheVoiceNeverComesOutDirectly() {
     for (size_t n = 0; n < firstPossible; ++n) TEST_ASSERT_TRUE_MESSAGE(wet[n] == 0.0f, "the voice came out directly");
     TEST_ASSERT_TRUE_MESSAGE(wet[firstPossible] != 0.0f, "nothing after the first reflection or repeat");
 }
+
+// ---- T9c criterion 16: a box built without a tape character has the configured one.
+
+constexpr float CHARACTER_VOWEL_SECONDS = 2.0f;
+constexpr float CHARACTER_VOWEL_HZ = 220.0f;
+constexpr float CHARACTER_VOWEL_LEVEL = 0.5f;
+constexpr float CHARACTER_KNOB = 0.5f;
+
+PanelState repeatsPanel() {
+    PanelState panel;
+    panel.send = FULL_SCALE;
+    panel.time = CHARACTER_KNOB;
+    panel.feedback = CHARACTER_KNOB;
+    panel.level = FULL_SCALE;
+    return panel;
+}
+
+// The box itself, block by block, so its own default is what is tested (BoxTarget has a default of its own).
+template <typename... Character>
+Signal throughABoxBuiltWith(const Signal& input, const Character&... character) {
+    fx::test::BoxMemory memory;
+    fx::panel::VocalFxBox box{memory.memory(), character...};
+    Signal output(input.size());
+    const size_t block = fx::audio::BLOCK_FRAMES;
+    for (size_t start = 0; start < input.size(); start += block) {
+        box.setPanel(repeatsPanel());
+        box.process(input.data() + start, output.data() + start, std::min(block, input.size() - start));
+    }
+    return output;
+}
+
+void testABoxWithoutATapeCharacterHasTheConfiguredOne() {
+    const Signal voice =
+        fx::test::vowel(fx::test::framesFor(CHARACTER_VOWEL_SECONDS), CHARACTER_VOWEL_HZ, CHARACTER_VOWEL_LEVEL);
+    const Signal byDefault = throughABoxBuiltWith(voice);
+    TEST_ASSERT_TRUE_MESSAGE(byDefault == throughABoxBuiltWith(voice, fx::effects::TapeCharacter::configured()),
+                             "the default is not the configured character");
+    TEST_ASSERT_TRUE_MESSAGE(byDefault != throughABoxBuiltWith(voice, fx::effects::TapeCharacter::none()),
+                             "the configured character changes nothing");
+}
 }  // namespace
 
 void runWholeWetPathTests() {
     RUN_TEST(testTheReverbGetsTheVoiceAlsoWithSendAtZero);
     RUN_TEST(testTheVoiceNeverComesOutDirectly);
+    RUN_TEST(testABoxWithoutATapeCharacterHasTheConfiguredOne);
 }

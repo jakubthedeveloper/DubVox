@@ -57,7 +57,7 @@ Signal steadySine(float seconds, float hz, float level) {
 }
 
 Signal play(const Signal& input, const PanelState& panel) {
-    fx::test::BoxTarget box;
+    fx::test::BoxTarget box{fx::effects::TapeCharacter::none()};
     return fx::test::processInBlocks(box, input, panel);
 }
 
@@ -129,7 +129,7 @@ void testALevelJumpMakesNoClick() {
     before.level = LEVEL_BEFORE_JUMP;
     PanelState after = before;
     after.level = LEVEL_AFTER_JUMP;
-    fx::test::BoxTarget box;
+    fx::test::BoxTarget box{fx::effects::TapeCharacter::none()};
     const Signal output = fx::test::processInBlocks(
         box, steadySine(JUMP_RUN_SECONDS, VOICE_HZ, VOICE_LEVEL),
         [&](size_t start) { return start < jumpFrame ? before : after; });

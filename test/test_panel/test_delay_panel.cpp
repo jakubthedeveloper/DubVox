@@ -224,7 +224,7 @@ Signal steadyTone(size_t frames, float hz, float level) {
 // ---- Playing through a new box.
 
 Signal play(const Signal& input, const PanelForFrame& panelAt) {
-    fx::test::BoxTarget box;
+    fx::test::BoxTarget box{fx::effects::TapeCharacter::none()};
     return fx::test::processInBlocks(box, input, panelAt);
 }
 
@@ -269,7 +269,7 @@ void takeChunk(StreamedRun& run, const Signal& chunk, size_t start, const Stream
 }
 
 StreamedRun streamThroughNewBox(const Signal& input, const PanelForFrame& panelAt, const StreamPlan& plan) {
-    fx::test::BoxTarget box;
+    fx::test::BoxTarget box{fx::effects::TapeCharacter::none()};
     StreamedRun run;
     run.head.reserve(plan.headFrames);
     for (size_t start = 0; start < plan.totalFrames; start += STREAM_CHUNK_FRAMES) {
@@ -717,6 +717,26 @@ void testChaosNeverGoesOverTheCeilingWithFullScaleNoise() {
     assertChaosStaysUnderTheCeiling(fx::test::whiteNoise(framesOf(CEILING_RUN_SECONDS), NOISE_FULL_SCALE, NOISE_SEED));
 }
 
+// T9c criterion 13: with each hiss placement and loop curve, at the loudest hiss, the output stays under the ceiling.
+void testChaosNeverGoesOverTheCeilingWithAnyTapeCharacter() {
+    const Signal input = fx::test::whiteNoise(framesOf(CEILING_RUN_SECONDS), NOISE_FULL_SCALE, NOISE_SEED);
+    using fx::effects::HissPlacement;
+    for (HissPlacement placement : {HissPlacement::ReadHead, HissPlacement::Loop})
+        for (fx::effects::LoopSaturation saturation :
+             {fx::effects::LoopSaturation::Knee, fx::effects::LoopSaturation::Cubic,
+              fx::effects::LoopSaturation::RationalTanh}) {
+            fx::effects::TapeCharacter character = fx::effects::TapeCharacter::configured();
+            character.hissPlacement = placement;
+            character.saturation = saturation;
+            character.hissLevel = fx::delay::HISS_LEVEL_MAX;
+            fx::test::BoxTarget box{character};
+            const Signal output = fx::test::processInBlocks(box, input, chaosAtFullFeedback());
+            TEST_ASSERT_FALSE_MESSAGE(fx::test::containsNanOrInf(output), "NaN or Inf in the output");
+            TEST_ASSERT_TRUE_MESSAGE(fx::test::peak(output) <= fx::output::OUTPUT_CEILING,
+                                     "the output went over the ceiling");
+        }
+}
+
 // A loop that gained 1.1 per pass without its clip would pass float range after ln(FLT_MAX / burst) / ln(1.1) passes
 // and give Inf, then NaN (about 70 s of audio, streamed).
 void testChaosAtTheShortestTimeNeverOverflowsToNanOrInf() {
@@ -852,6 +872,7 @@ void runDelayPanelTests() {
     RUN_TEST(testChaosAtFullFeedbackSelfOscillates);
     RUN_TEST(testChaosNeverGoesOverTheCeilingAfterABurst);
     RUN_TEST(testChaosNeverGoesOverTheCeilingWithFullScaleNoise);
+    RUN_TEST(testChaosNeverGoesOverTheCeilingWithAnyTapeCharacter);
     RUN_TEST(testChaosAtTheShortestTimeNeverOverflowsToNanOrInf);
     RUN_TEST(testTurningFeedbackDownStopsTheOscillationWithoutAClick);
     RUN_TEST(testSwitchingToSongWhileOscillatingBringsTheTailsDownWithoutAClick);

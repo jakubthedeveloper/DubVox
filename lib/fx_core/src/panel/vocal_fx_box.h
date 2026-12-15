@@ -2,6 +2,7 @@
 #include <cstddef>
 
 #include "effects/fx_memory.h"
+#include "effects/tape_character.h"
 #include "effects/wet_chain.h"
 #include "panel/panel_state.h"
 
@@ -10,7 +11,10 @@ namespace fx::panel {
 // The box is wet only; the dry voice never passes through it.
 class VocalFxBox {
  public:
-    explicit VocalFxBox(fx::effects::FxMemory memory);
+    // The device and the renders get the configured tape character; tests of exact samples build the box with
+    // TapeCharacter::none().
+    explicit VocalFxBox(fx::effects::FxMemory memory,
+                        const fx::effects::TapeCharacter& character = fx::effects::TapeCharacter::configured());
     VocalFxBox(const VocalFxBox&) = delete;
     VocalFxBox& operator=(const VocalFxBox&) = delete;
 

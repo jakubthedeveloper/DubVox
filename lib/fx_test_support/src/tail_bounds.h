@@ -37,6 +37,19 @@ size_t allpassFramesToExactZero(size_t delayFrames, double gain, double inputPea
 // input peak (delayed - g x). Exact zeros in every buffer cell and at the output after this.
 size_t plateFramesToExactZero(double decaySeconds, double inputPeak);
 
+// ln(100): a one-pole is within 1 % of a step after ln(100) time constants; every smoothing and release time in the
+// core is a time to within 1 %.
+inline constexpr double LN_OF_ONE_HUNDRED = 4.605170185988091;
+
+// The frames between the heads of a tape delay of `delayFrames` when wow and flutter slow the tape by up to
+// `wobbleDepthSum` (a share of the speed): at a speed v (1 - s) the tape between the heads spans D / (1 - s) frames,
+// rounded up, plus a frame for the rounding of the wobble's offset and the integer tape positions.
+size_t wobblingDelayFrames(size_t delayFrames, double wobbleDepthSum);
+
+// GatedHiss: its envelope falls from at most `peak` by the one-pole keep of HISS_GATE_RELEASE_MS per frame
+// (exp(-ln(100) / frames of the release)) and is flushed below EXACT_ZERO_BELOW; one frame more for the hiss after it.
+size_t gateReleaseFrames(double peak);
+
 // `frames` times TAIL_TIME_MARGIN, rounded up.
 size_t withTailMargin(size_t frames);
 }  // namespace fx::test

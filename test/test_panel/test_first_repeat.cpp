@@ -76,7 +76,7 @@ Signal delayedBy(const Signal& signal, size_t frames) {
 }
 
 Signal throughNewBox(const Signal& input, const PanelState& panel) {
-    fx::test::BoxTarget box;
+    fx::test::BoxTarget box{fx::effects::TapeCharacter::none()};
     return fx::test::processInBlocks(box, input, panel);
 }
 

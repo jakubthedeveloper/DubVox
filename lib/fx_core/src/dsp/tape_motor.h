@@ -24,10 +24,16 @@ class TapeMotor {
     // One frame: the motor moves the tape on; gives this frame's tape position.
     uint32_t advance();
 
+    // One frame with the tape moving `speedDeviation` faster than the motor speed (-0.01 is 1 % slower), as wow and
+    // flutter move it: position += speed + speedDeviation * speed. The speed and its glide stay as they are; 0 gives
+    // exactly advance(). Kept within +-TAPE_WOBBLE_MAX_DEPTH, so every step stays forward; NaN counts as 0.
+    uint32_t advance(float speedDeviation);
+
     // The speed of the latest frame (32.32 fixed point, tape units per frame).
     uint64_t speed() const;
 
  private:
+    int64_t offsetFor(float speedDeviation) const;
     uint64_t speedFrom(uint64_t target, float share) const;
 
     // The state; none of it can leave a denormal, for the reason beside each.

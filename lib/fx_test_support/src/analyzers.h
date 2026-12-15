@@ -26,6 +26,8 @@ bool containsSubnormal(const Signal& signal);
 // The amplitude of the sine component at one frequency, over the whole Hann-windowed signal.
 // A sine of amplitude A at that frequency measures A. Signals under 3 frames measure 0.
 float amplitudeAt(const Signal& signal, float frequencyHz);
+// The same for a signal at another sample rate (a decimated control signal, for example).
+float amplitudeAt(const Signal& signal, float frequencyHz, double sampleRateHz);
 
 // What happened to one frequency between `input` and `output`, in dB. The input must contain it.
 float gainDbAt(const Signal& input, const Signal& output, float frequencyHz);

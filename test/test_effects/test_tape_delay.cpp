@@ -3,10 +3,9 @@
 #include <algorithm>
 #include <cmath>
 #include <complex>
-#include <cstdarg>
 #include <cstddef>
 #include <cstdint>
-#include <cstdio>
+#include <cstring>
 #include <functional>
 #include <initializer_list>
 #include <limits>
@@ -24,12 +23,15 @@
 #include "dsp/smoother.h"
 #include "effects/fx_memory.h"
 #include "effects/tape_delay.h"
+#include "failure_messages.h"
 #include "fx_config.h"
 #include "generators.h"
+#include "instruments.h"
 #include "tail_bounds.h"
 
 using fx::delay::CHAOS_FEEDBACK_MAX;
 using fx::delay::SONG_FEEDBACK_MAX;
+using fx::effects::TapeCharacter;
 using fx::effects::TapeDelay;
 using fx::test::Signal;
 
@@ -127,14 +129,7 @@ constexpr float IMPULSE_LEVEL = 0.5f;
 // Float rounding of the few operations between the reference and the delay.
 constexpr float FIRST_SETTINGS_TOLERANCE = 1e-6f;
 
-__attribute__((format(printf, 1, 2))) void failWith(const char* format, ...) {
-    char message[200];
-    va_list arguments;
-    va_start(arguments, format);
-    std::vsnprintf(message, sizeof message, format, arguments);
-    va_end(arguments);
-    TEST_FAIL_MESSAGE(message);
-}
+using fx::test::failWith;
 
 double asDouble(float value) { return static_cast<double>(value); }
 size_t framesOf(float seconds) { return fx::test::framesFor(seconds); }
@@ -148,7 +143,7 @@ size_t expectedDelayFrames(float delayMs) {
 struct DelayWithMemory {
     std::vector<float> memory = std::vector<float>(fx::effects::DELAY_MEMORY_FRAMES);
     std::vector<uint32_t> positions = std::vector<uint32_t>(fx::effects::DELAY_MEMORY_FRAMES);
-    TapeDelay delay{memory.data(), positions.data(), memory.size()};
+    TapeDelay delay{memory.data(), positions.data(), memory.size(), TapeCharacter::none()};
 };
 
 // Send and LEVEL at 1, FEEDBACK 0: one repeat of the voice.
@@ -186,6 +181,8 @@ Signal sentIntoTheLine(const Signal& voice, float sendGain) {
     for (float sample : voice) sent.push_back(fx::dsp::flushToZero(highpass.process(sendGain * sample)));
     return sent;
 }
+
+float peakOfSent(const Signal& voice) { return fx::test::peak(sentIntoTheLine(voice, UNITY_GAIN)); }
 
 Signal delayedBy(const Signal& signal, size_t frames) {
     Signal delayed(signal.size(), 0.0f);
@@ -228,7 +225,7 @@ void testWithTooLittleMemoryTheDelayIsTheLongestTheMemoryHoldsAndStaysInsideIt()
     std::vector<float> memoryWithGuards(GUARD_FRAMES + TOO_LITTLE_MEMORY_FRAMES + GUARD_FRAMES, GUARD_VALUE);
     std::vector<uint32_t> positionsWithGuards(GUARD_FRAMES + TOO_LITTLE_MEMORY_FRAMES + GUARD_FRAMES, GUARD_POSITION);
     TapeDelay delay(memoryWithGuards.data() + GUARD_FRAMES, positionsWithGuards.data() + GUARD_FRAMES,
-                    TOO_LITTLE_MEMORY_FRAMES);
+                    TOO_LITTLE_MEMORY_FRAMES, TapeCharacter::none());
     atUnity(delay);
     delay.setDelayMs(DELAY_LONGER_THAN_THE_MEMORY_MS);
     TEST_ASSERT_TRUE(expectedDelayFrames(DELAY_LONGER_THAN_THE_MEMORY_MS) > TOO_LITTLE_MEMORY_FRAMES);
@@ -242,7 +239,7 @@ void testWithTooLittleMemoryTheDelayIsTheLongestTheMemoryHoldsAndStaysInsideIt()
 }
 
 void assertSilentForFullScaleNoise(float* memory, uint32_t* positions, size_t frames) {
-    TapeDelay delay(memory, positions, frames);
+    TapeDelay delay(memory, positions, frames, TapeCharacter::none());
     atUnity(delay);
     delay.setFeedback(SONG_FEEDBACK_MAX);
     delay.setDelayMs(fx::delay::TIME_AT_KNOB_MIN_MS);
@@ -1035,6 +1032,588 @@ void testASongTailWithATimeGlideInItEndsInExactZeros() {
     }
 }
 
+// ================= T9c =================
+
+// ---- T9c criterion 8: with no tape character the delay is the T9b delay, bit for bit.
+
+// A fixed run that touches every part of the T9b delay: a vowel and a noise burst into a loop at high feedback, a TIME
+// glide down and one up to the longest time, CHAOS above 1 (the clip at work) and back to the SONG maximum. The panel
+// arrives once per block, as from the chain. Fixed numbers, not the configured ones: the run is the record.
+constexpr float GOLDEN_SECONDS = 7.0f;
+constexpr float GOLDEN_VOWEL_SECONDS = 1.5f;
+constexpr float GOLDEN_VOWEL_HZ = 220.0f;
+constexpr float GOLDEN_VOWEL_LEVEL = 0.6f;
+constexpr float GOLDEN_NOISE_FROM_SECONDS = 2.6f;
+constexpr float GOLDEN_NOISE_SECONDS = 0.3f;
+constexpr float GOLDEN_NOISE_LEVEL = 0.8f;
+constexpr uint32_t GOLDEN_NOISE_SEED = 5;
+constexpr float GOLDEN_START_MS = 300.0f;
+constexpr float GOLDEN_GLIDE_DOWN_AT_SECONDS = 1.0f;
+constexpr float GOLDEN_GLIDE_DOWN_MS = 120.0f;
+constexpr float GOLDEN_CHAOS_AT_SECONDS = 2.5f;
+constexpr float GOLDEN_GLIDE_UP_AT_SECONDS = 4.0f;
+constexpr float GOLDEN_GLIDE_UP_MS = 1500.0f;
+constexpr float GOLDEN_SONG_AT_SECONDS = 5.5f;
+constexpr float GOLDEN_HIGH_FEEDBACK = 0.9f;
+constexpr float GOLDEN_CHAOS_FEEDBACK = 1.1f;
+constexpr float GOLDEN_SONG_FEEDBACK = 0.95f;
+// FNV-1a, 64 bits (Fowler, Noll and Vo): offset basis and prime.
+constexpr uint64_t FNV_OFFSET_BASIS = 0xcbf29ce484222325ull;
+constexpr uint64_t FNV_PRIME = 0x100000001b3ull;
+constexpr unsigned BITS_PER_BYTE = 8;
+// Recorded with this test on the unchanged T9b production code (commit 0ed34e6), native env with -ffp-contract=off.
+constexpr uint64_t T9B_GOLDEN_CHECKSUM = 0x97496195c0210b3bull;
+
+uint64_t fnv1a(uint64_t hash, uint64_t value, size_t bytes) {
+    for (size_t byte = 0; byte < bytes; ++byte) {
+        hash ^= (value >> (BITS_PER_BYTE * byte)) & 0xffu;
+        hash *= FNV_PRIME;
+    }
+    return hash;
+}
+
+Signal goldenInput() {
+    Signal input = fx::test::vowel(framesOf(GOLDEN_VOWEL_SECONDS), GOLDEN_VOWEL_HZ, GOLDEN_VOWEL_LEVEL);
+    input.resize(framesOf(GOLDEN_SECONDS), 0.0f);
+    const Signal noise = fx::test::whiteNoise(framesOf(GOLDEN_NOISE_SECONDS), GOLDEN_NOISE_LEVEL, GOLDEN_NOISE_SEED);
+    const auto noiseFrom = static_cast<std::ptrdiff_t>(framesOf(GOLDEN_NOISE_FROM_SECONDS));
+    std::copy(noise.begin(), noise.end(), input.begin() + noiseFrom);
+    return input;
+}
+
+void setGoldenPanel(TapeDelay& delay, size_t frame) {
+    const auto from = [frame](float seconds) { return frame >= framesOf(seconds); };
+    delay.setSendGain(UNITY_GAIN);
+    delay.setLevel(UNITY_GAIN);
+    delay.setDelayMs(from(GOLDEN_GLIDE_UP_AT_SECONDS)     ? GOLDEN_GLIDE_UP_MS
+                     : from(GOLDEN_GLIDE_DOWN_AT_SECONDS) ? GOLDEN_GLIDE_DOWN_MS
+                                                          : GOLDEN_START_MS);
+    delay.setFeedback(from(GOLDEN_SONG_AT_SECONDS)    ? GOLDEN_SONG_FEEDBACK
+                      : from(GOLDEN_CHAOS_AT_SECONDS) ? GOLDEN_CHAOS_FEEDBACK
+                                                      : GOLDEN_HIGH_FEEDBACK);
+}
+
+uint64_t goldenChecksum(TapeDelay& delay) {
+    const Signal input = goldenInput();
+    uint64_t hash = FNV_OFFSET_BASIS;
+    for (size_t n = 0; n < input.size(); ++n) {
+        if (n % BLOCK == 0) setGoldenPanel(delay, n);
+        uint32_t bits = 0;
+        const float output = delay.process(input[n]);
+        std::memcpy(&bits, &output, sizeof bits);
+        hash = fnv1a(hash, bits, sizeof bits);
+    }
+    return fnv1a(hash, input.size(), sizeof(uint64_t));
+}
+
+void testWithNoTapeCharacterTheDelayIsTheT9bDelayBitForBit() {
+    DelayWithMemory rig;
+    const uint64_t checksum = goldenChecksum(rig.delay);
+    if (checksum != T9B_GOLDEN_CHECKSUM)
+        failWith("checksum 0x%016llx, the T9b delay gives 0x%016llx", static_cast<unsigned long long>(checksum),
+                 static_cast<unsigned long long>(T9B_GOLDEN_CHECKSUM));
+}
+
+// A delay with a tape character on its own full memory.
+struct CharacterDelay {
+    explicit CharacterDelay(const TapeCharacter& character)
+        : delay(memory.data(), positions.data(), memory.size(), character) {}
+    std::vector<float> memory = std::vector<float>(fx::effects::DELAY_MEMORY_FRAMES);
+    std::vector<uint32_t> positions = std::vector<uint32_t>(fx::effects::DELAY_MEMORY_FRAMES);
+    TapeDelay delay;
+};
+
+// ---- T9c criterion 10: with the configured character the repeats waver in pitch, within the tape's bound.
+
+constexpr float WAVER_TONE_HZ = 440.0f;
+constexpr float WAVER_DELAY_MS = 400.0f;
+constexpr float WAVER_SECONDS = 10.0f;
+constexpr float WAVER_WINDOW_SECONDS = 0.05f;
+// A repeat's pitch is the tone times (1 + d(now)) / (1 + d(recorded)) with |d| <= s, the depth sum: between
+// (1 - s) / (1 + s) >= 1 - 2 s and (1 + s) / (1 - s) = 1 + 2 s / (1 - s): 1 + 2 s plus 2.5e-5 here (0.011 Hz).
+constexpr double PITCH_BOUND_DEPTHS = 2.0;
+// The zero-crossing estimate over 50 ms: the hiss moves a crossing of the 0.5 tone by about 0.02 frame (the pitch by
+// about 0.005 Hz), and the s^2 term adds 0.011 Hz. Measured: the pitch stays 1.5 Hz inside the 3.1 Hz bound.
+constexpr double PITCH_MEASURING_TOLERANCE_HZ = 0.05;
+// The spread must be more than this share of the wow's own pitch swing scale, tone * WOW_DEPTH.
+constexpr double LEAST_SPREAD_SHARE = 0.25;
+
+// A steady tone, faded in, through the configured character: two delays and then WAVER_SECONDS.
+Signal waveringOutput() {
+    CharacterDelay rig(TapeCharacter::configured());
+    atUnity(rig.delay);
+    rig.delay.setDelayMs(WAVER_DELAY_MS);
+    const size_t frames = 2 * expectedDelayFrames(WAVER_DELAY_MS) + framesOf(WAVER_SECONDS);
+    const size_t fade = framesOf(TONE_FADE_IN_SECONDS);
+    return throughDelay(rig.delay, fx::test::sineBurst(frames, WAVER_TONE_HZ, TONE_LEVEL, 0, frames + fade, fade));
+}
+
+// Its repeats from the second delay on, once the first has settled.
+Signal waveringRepeats() {
+    const Signal output = waveringOutput();
+    const size_t settled = 2 * expectedDelayFrames(WAVER_DELAY_MS);
+    return fx::test::slice(output, settled, output.size() - settled);
+}
+
+struct WindowPitch {
+    size_t start;
+    double hz;
+};
+
+// The pitch of every whole window of the repeats.
+std::vector<WindowPitch> windowPitches(const Signal& repeats) {
+    const size_t window = framesOf(WAVER_WINDOW_SECONDS);
+    std::vector<WindowPitch> pitches;
+    for (size_t start = 0; start + window <= repeats.size(); start += window) {
+        const std::optional<float> pitch = fx::test::pitchHz(fx::test::slice(repeats, start, window));
+        if (!pitch) failWith("no pitch %zu frames into the settled repeats", start);
+        pitches.push_back({start, asDouble(*pitch)});
+    }
+    return pitches;
+}
+
+// The most a repeat's pitch can move from the tone with the configured wobble.
+double waverSwingHz() {
+    return PITCH_BOUND_DEPTHS * asDouble(TapeCharacter::configured().wobbleDepthSum()) * asDouble(WAVER_TONE_HZ);
+}
+
+void testWithTheConfiguredCharacterThePitchOfTheRepeatsStaysWithinTheTapesBound() {
+    const double tone = asDouble(WAVER_TONE_HZ);
+    const double swing = waverSwingHz();
+    for (const WindowPitch& pitch : windowPitches(waveringRepeats())) {
+        if (std::fabs(pitch.hz - tone) > swing + PITCH_MEASURING_TOLERANCE_HZ)
+            failWith("pitch %.3f Hz %zu frames into the settled repeats, beyond %.0f +- %.3f Hz", pitch.hz,
+                     pitch.start, tone, swing);
+    }
+}
+
+void testWithTheConfiguredCharacterThePitchOfTheRepeatsMoves() {
+    double lowest = asDouble(WAVER_TONE_HZ);
+    double highest = lowest;
+    for (const WindowPitch& pitch : windowPitches(waveringRepeats())) {
+        lowest = std::min(lowest, pitch.hz);
+        highest = std::max(highest, pitch.hz);
+    }
+    const double leastSpread = LEAST_SPREAD_SHARE * asDouble(WAVER_TONE_HZ) * asDouble(fx::delay::WOW_DEPTH);
+    if (!(highest - lowest > leastSpread))
+        failWith("the pitch spreads over %.4f Hz, less than %.4f Hz", highest - lowest, leastSpread);
+}
+
+void testWithTheConfiguredCharacterTheWaveringRepeatsMakeNoClick() {
+    assertNoClickAt(waveringOutput(), asDouble(WAVER_TONE_HZ) + waverSwingHz());
+}
+
+// ---- T9c criterion 9b: the read head never runs off the tape, at the longest TIME with the fullest wobble.
+
+constexpr float HEADROOM_TONE_HZ = 440.0f;
+constexpr float HEADROOM_SECONDS = 20.0f;
+// Too small to move the tape: d 2^31 truncates to 0 in the motor's offset, so the delay is exact in whole frames, but
+// the depth sum is above 0, so the delay keeps the wobble's headroom.
+constexpr float DEPTH_THAT_MOVES_NOTHING = 1e-10f;
+
+// A steady tone with FEEDBACK 0: once the first repeat has arrived, a frame where the head found no tape is 0, and two
+// zeros in a row never happen in a sampled sine of 440 Hz.
+void assertNoRepeatDropsOut(float* memory, uint32_t* positions, size_t frames, float delayMs) {
+    TapeDelay delay(memory, positions, frames, TapeCharacter::configured().withWobbleAtMaximum());
+    atUnity(delay);
+    delay.setDelayMs(delayMs);
+    const Signal output =
+        throughDelay(delay, fx::test::sine(frames + framesOf(HEADROOM_SECONDS), HEADROOM_TONE_HZ, TONE_LEVEL));
+    const std::optional<size_t> arrival = fx::test::firstArrival(output, 0.0f);
+    TEST_ASSERT_TRUE_MESSAGE(arrival.has_value(), "no repeat at all");
+    for (size_t n = *arrival + 1; n < output.size(); ++n) {
+        if (output[n] == 0.0f && output[n - 1] == 0.0f) failWith("the repeat dropped out at frame %zu", n);
+    }
+}
+
+void testAtTheLongestTimeTheFullestWobbleNeverDropsARepeat() {
+    std::vector<float> memory(fx::effects::DELAY_MEMORY_FRAMES);
+    std::vector<uint32_t> positions(fx::effects::DELAY_MEMORY_FRAMES);
+    assertNoRepeatDropsOut(memory.data(), positions.data(), memory.size(),
+                           std::max(fx::delay::TIME_AT_KNOB_MIN_MS, fx::delay::TIME_AT_KNOB_MAX_MS));
+}
+
+// A smaller memory keeps the headroom too: the longest delay it gives leaves room for the slowest tape.
+void testOnASmallerMemoryTheFullestWobbleNeverDropsARepeat() {
+    std::vector<float> memory(TOO_LITTLE_MEMORY_FRAMES);
+    std::vector<uint32_t> positions(TOO_LITTLE_MEMORY_FRAMES);
+    assertNoRepeatDropsOut(memory.data(), positions.data(), memory.size(), DELAY_LONGER_THAN_THE_MEMORY_MS);
+}
+
+// The longest delay on a memory with the wobble's headroom: the largest D whose slowest tape,
+// ceil(D / (1 - TAPE_WOBBLE_MAX_DEPTH)) + 1 + the interpolator's older taps, the line can still read back. In double.
+size_t longestDelayWithHeadroom(size_t frames) {
+    const auto readBack = [](size_t delay) {
+        return fx::test::wobblingDelayFrames(delay, asDouble(fx::delay::TAPE_WOBBLE_MAX_DEPTH)) +
+               TapeDelay::Interpolator::OLDER_TAPS;
+    };
+    const size_t lineLongest = frames - 1;
+    size_t delay = 0;
+    while (readBack(delay + 1) <= lineLongest) ++delay;
+    return delay;
+}
+
+size_t arrivalWithADepthThatMovesNothing(size_t frames, float delayMs) {
+    std::vector<float> memory(frames);
+    std::vector<uint32_t> positions(frames);
+    TapeCharacter character = TapeCharacter::none();
+    character.wowDepth = DEPTH_THAT_MOVES_NOTHING;
+    TapeDelay delay(memory.data(), positions.data(), frames, character);
+    atUnity(delay);
+    delay.setDelayMs(delayMs);
+    const std::optional<size_t> arrival =
+        fx::test::firstArrival(throughDelay(delay, fx::test::impulse(2 * frames, IMPULSE_FRAME)), 0.0f);
+    TEST_ASSERT_TRUE_MESSAGE(arrival.has_value(), "the impulse never came out");
+    return *arrival - IMPULSE_FRAME;
+}
+
+void testWithAWobblingCharacterTheLongestTimeIsStillTheConfiguredOne() {
+    const float longestMs = std::max(fx::delay::TIME_AT_KNOB_MIN_MS, fx::delay::TIME_AT_KNOB_MAX_MS);
+    TEST_ASSERT_EQUAL_size_t(expectedDelayFrames(longestMs),
+                             arrivalWithADepthThatMovesNothing(fx::effects::DELAY_MEMORY_FRAMES, longestMs));
+}
+
+void testOnASmallerMemoryAWobblingCharacterKeepsTheHeadroomOutOfItsLongestDelay() {
+    TEST_ASSERT_EQUAL_size_t(
+        longestDelayWithHeadroom(TOO_LITTLE_MEMORY_FRAMES),
+        arrivalWithADepthThatMovesNothing(TOO_LITTLE_MEMORY_FRAMES, DELAY_LONGER_THAN_THE_MEMORY_MS));
+}
+
+// ---- T9c criteria 11 to 13: every hiss placement and saturation curve keeps the loop's promises.
+
+using fx::effects::HissPlacement;
+using fx::effects::LoopSaturation;
+constexpr HissPlacement PLACEMENTS[] = {HissPlacement::ReadHead, HissPlacement::Loop};
+constexpr LoopSaturation SATURATIONS[] = {LoopSaturation::Knee, LoopSaturation::Cubic, LoopSaturation::RationalTanh};
+constexpr const char* PLACEMENT_NAMES[] = {"read head", "loop"};
+constexpr const char* SATURATION_NAMES[] = {"knee", "cubic", "rational tanh"};
+
+TapeCharacter configuredWith(HissPlacement placement, LoopSaturation saturation) {
+    TapeCharacter character = TapeCharacter::configured();
+    character.hissPlacement = placement;
+    character.saturation = saturation;
+    return character;
+}
+
+// The frames between the heads on the slowest tape the character's wobble can give, plus a frame of rounding.
+size_t wobblingDelayFrames(size_t delayFrames, const TapeCharacter& character) {
+    return fx::test::wobblingDelayFrames(delayFrames, asDouble(character.wobbleDepthSum()));
+}
+
+// The gated hiss adds at most hissLevel / HISS_GATE_FULL_ENVELOPE of the repeats to a pass.
+double songGainPerPass(const TapeCharacter& character) {
+    return asDouble(SONG_FEEDBACK_MAX) *
+           (1.0 + asDouble(character.hissLevel) / asDouble(fx::delay::HISS_GATE_FULL_ENVELOPE));
+}
+
+void failFor(const TapeCharacter& character, const char* what, size_t frame, double value) {
+    failWith("%s, %s: %s at frame %zu (%.4g)", PLACEMENT_NAMES[static_cast<int>(character.hissPlacement)],
+             SATURATION_NAMES[static_cast<int>(character.saturation)], what, frame, value);
+}
+
+// Criterion 11: the SONG tail of a loud burst at the SONG maximum, as in the T9a tail test, with the character: each
+// pass at most the SONG maximum times the hiss's share, a pass as long as the slowest tape, and the gate's release
+// after the last of it. Streamed; it stops once the output has been exact 0 for a round of the
+// memory, a pass, the loop high-pass's tail and the gate's release.
+void assertSongTailEndsInExactZeros(const TapeCharacter& character) {
+    CharacterDelay rig(character);
+    atUnity(rig.delay);
+    rig.delay.setFeedback(SONG_FEEDBACK_MAX);
+    rig.delay.setDelayMs(fx::delay::TIME_AT_KNOB_MIN_MS);
+    const size_t pass = wobblingDelayFrames(expectedDelayFrames(fx::delay::TIME_AT_KNOB_MIN_MS), character);
+    const size_t burst = framesOf(BURST_SECONDS);
+    const Signal input = burstAt(BURST_HZ, FULL_SCALE, BURST_START + burst);
+    const double piledUp = pass < burst ? 1.0 / (1.0 - songGainPerPass(character)) : 1.0;
+    const double peakBound = asDouble(FULL_SCALE) * LOOP_TRANSIENT_ALLOWANCE * piledUp;
+    const size_t passesFrames = fx::test::framesToFallBelow(peakBound, songGainPerPass(character), pass);
+    const size_t outputZeroFrom =
+        input.size() + fx::test::withTailMargin(passesFrames + fx::test::gateReleaseFrames(peakBound));
+    const size_t quietToStop = rig.memory.size() + pass + fx::test::gateReleaseFrames(peakBound) +
+                               fx::test::onePoleFramesToExactZero(fx::delay::DELAY_LOOP_HIGHPASS_HZ, peakBound);
+    std::optional<size_t> lastNonZero;
+    size_t frame = 0;
+    for (; frame < outputZeroFrom + quietToStop; ++frame) {
+        const float output = rig.delay.process(frame < input.size() ? input[frame] : 0.0f);
+        if (output != 0.0f && std::fabs(output) < std::numeric_limits<float>::min())
+            failFor(character, "a denormal", frame, asDouble(output));
+        if (!(output == 0.0f)) lastNonZero = frame;
+        const size_t quietSince = lastNonZero ? *lastNonZero + 1 : 0;
+        if (frame >= input.size() && frame + 1 - quietSince >= quietToStop) break;
+    }
+    TEST_ASSERT_TRUE_MESSAGE(lastNonZero.has_value(), "no repeats at all");
+    if (*lastNonZero >= outputZeroFrom) failFor(character, "not exact 0 by the bound", *lastNonZero, 0.0);
+    TEST_ASSERT_TRUE_MESSAGE(*lastNonZero > input.size() + 2 * pass, "the loop did not repeat");
+    for (size_t cell = 0; cell < rig.memory.size(); ++cell) {
+        if (!(rig.memory[cell] == 0.0f)) failFor(character, "a cell not 0", cell, asDouble(rig.memory[cell]));
+    }
+}
+
+void testWithEveryHissPlacementAndCurveASongTailEndsInExactZeros() {
+    for (HissPlacement placement : PLACEMENTS)
+        for (LoopSaturation saturation : SATURATIONS)
+            assertSongTailEndsInExactZeros(configuredWith(placement, saturation));
+}
+
+// ---- Criterion 12: at the read head the hiss is never fed back; in the loop it is.
+
+constexpr float HISS_TEST_FEEDBACK = 0.5f;
+
+TapeCharacter loudHissAt(HissPlacement placement) {
+    TapeCharacter character = TapeCharacter::configured();
+    character.hissPlacement = placement;
+    character.hissLevel = fx::delay::HISS_LEVEL_MAX;
+    return character;
+}
+
+// FEEDBACK 0: the last of the burst leaves the send high-pass, crosses the slowest tape, and the gate releases after
+// it. From then on the output is exact 0: no hiss comes back a delay later.
+void testWithTheHissAtTheReadHeadNothingComesBackAfterTheLastRepeat() {
+    const TapeCharacter character = loudHissAt(HissPlacement::ReadHead);
+    CharacterDelay rig(character);
+    atUnity(rig.delay);
+    rig.delay.setDelayMs(fx::delay::TIME_AT_KNOB_MIN_MS);
+    const size_t delay = expectedDelayFrames(fx::delay::TIME_AT_KNOB_MIN_MS);
+    const Signal burst = burstAt(BURST_HZ, BURST_LEVEL, BURST_START + framesOf(BURST_SECONDS));
+    const double sentPeak = asDouble(peakOfSent(burst));
+    const size_t zeroFrom = burst.size() + wobblingDelayFrames(delay, character) +
+                            fx::test::withTailMargin(
+                                fx::test::onePoleFramesToExactZero(fx::delay::SEND_HIGHPASS_HZ, sentPeak) +
+                                fx::test::gateReleaseFrames(sentPeak));
+    Signal input = burst;
+    input.resize(zeroFrom + SETTLED_DELAYS_CHECKED * wobblingDelayFrames(delay, character), 0.0f);
+    const Signal output = throughDelay(rig.delay, input);
+    TEST_ASSERT_TRUE_MESSAGE(fx::test::peak(output) > 0.0f, "no repeat");
+    assertExactZerosFrom(output, zeroFrom);
+}
+
+// The hiss alone: the output of a character minus that of the same character without hiss (the same wobble, so the
+// same repeats), over the second and third pass of a burst at FEEDBACK 0.5.
+double hissRmsOverATail(HissPlacement placement) {
+    const size_t delay = expectedDelayFrames(LOOP_TEST_DELAY_MS);
+    const Signal input = burstAt(BURST_HZ, BURST_LEVEL, BURST_START + 4 * delay);
+    const auto run = [&input](const TapeCharacter& character) {
+        CharacterDelay rig(character);
+        atUnity(rig.delay);
+        rig.delay.setFeedback(HISS_TEST_FEEDBACK);
+        rig.delay.setDelayMs(LOOP_TEST_DELAY_MS);
+        return throughDelay(rig.delay, input);
+    };
+    TapeCharacter withoutHiss = loudHissAt(placement);
+    withoutHiss.hissLevel = 0.0f;
+    const Signal withHiss = run(loudHissAt(placement));
+    const Signal reference = run(withoutHiss);
+    Signal hiss;
+    for (size_t n = BURST_START + 2 * delay; n < BURST_START + 4 * delay; ++n)
+        hiss.push_back(withHiss[n] - reference[n]);
+    return asDouble(fx::test::rms(hiss));
+}
+
+void testWithTheHissInTheLoopATailHasAHigherNoiseFloorThanWithTheHissAtTheReadHead() {
+    const double atTheReadHead = hissRmsOverATail(HissPlacement::ReadHead);
+    const double inTheLoop = hissRmsOverATail(HissPlacement::Loop);
+    TEST_ASSERT_TRUE_MESSAGE(atTheReadHead > 0.0, "no hiss at the read head");
+    if (!(inTheLoop > atTheReadHead))
+        failWith("hiss in the loop %.3g, at the read head %.3g: the loop does not carry it", inTheLoop, atTheReadHead);
+}
+
+// ---- Criterion 13: each curve bounds a self-oscillating loop and never sustains a SONG tail.
+
+constexpr float CURVE_OSCILLATION_SECONDS = 20.0f;
+constexpr float SUSTAIN_TEST_DELAY_MS = 400.0f;
+constexpr size_t SUSTAIN_PASSES_CHECKED = 30;
+// A loop that did not oscillate would prove nothing. Each curve holds the oscillation where its gain at the level
+// meets 1 / the loop gain (about 0.48 for the rational tanh, 0.65 for the cubic, above the knee's 0.5); a loop that
+// only decays at the SONG maximum is below 1e-8 after the 400 passes of the run.
+constexpr float CURVE_OSCILLATION_FLOOR = 0.1f;
+
+// The T9a bound (the clip ceiling plus the sent input) plus the hiss on the way out.
+void assertTheCurveBoundsTheOscillation(const TapeCharacter& character) {
+    CharacterDelay rig(character);
+    atUnity(rig.delay);
+    rig.delay.setFeedback(CHAOS_FEEDBACK_MAX);
+    rig.delay.setDelayMs(fx::delay::TIME_AT_KNOB_MIN_MS);
+    const size_t frames = framesOf(CURVE_OSCILLATION_SECONDS);
+    const Signal input = burstAt(BURST_HZ, FULL_SCALE, BURST_START + framesOf(BURST_SECONDS));
+    const double bound = asDouble(fx::delay::DELAY_LOOP_CLIP_CEILING) + asDouble(peakOfSent(input)) +
+                         asDouble(character.hissLevel);
+    float lastSecondPeak = 0.0f;
+    for (size_t n = 0; n < frames; ++n) {
+        const float output = rig.delay.process(n < input.size() ? input[n] : 0.0f);
+        if (!(asDouble(std::fabs(output)) <= bound)) failFor(character, "above the bound", n, asDouble(output));
+        if (n >= frames - framesOf(LAST_SECOND)) lastSecondPeak = std::max(lastSecondPeak, std::fabs(output));
+    }
+    if (!(lastSecondPeak > CURVE_OSCILLATION_FLOOR)) failFor(character, "no oscillation", frames, lastSecondPeak);
+}
+
+void testEveryCurveBoundsASelfOscillatingLoop() {
+    for (HissPlacement placement : PLACEMENTS)
+        for (LoopSaturation saturation : SATURATIONS) {
+            TapeCharacter character = configuredWith(placement, saturation);
+            character.hissLevel = fx::delay::HISS_LEVEL_MAX;
+            assertTheCurveBoundsTheOscillation(character);
+        }
+}
+
+// A loud burst shorter than the delay, so the passes do not overlap: each pass's peak below the one before.
+void assertEveryPassIsQuieterThanTheOneBefore(const TapeCharacter& character) {
+    CharacterDelay rig(character);
+    atUnity(rig.delay);
+    rig.delay.setFeedback(SONG_FEEDBACK_MAX);
+    rig.delay.setDelayMs(SUSTAIN_TEST_DELAY_MS);
+    const size_t delay = expectedDelayFrames(SUSTAIN_TEST_DELAY_MS);
+    const Signal input = burstAt(BURST_HZ, FULL_SCALE, BURST_START + (SUSTAIN_PASSES_CHECKED + 1) * delay);
+    const Signal output = throughDelay(rig.delay, input);
+    float before = std::numeric_limits<float>::infinity();
+    for (size_t pass = 1; pass <= SUSTAIN_PASSES_CHECKED; ++pass) {
+        const float peak = fx::test::peak(fx::test::slice(output, BURST_START + pass * delay - delay / 2, delay));
+        if (!(peak < before)) failFor(character, "a pass no quieter than the one before", pass, asDouble(peak));
+        before = peak;
+    }
+}
+
+void testWithEveryCurveEachSongRepeatIsQuieterThanTheOneBefore() {
+    for (HissPlacement placement : PLACEMENTS)
+        for (LoopSaturation saturation : SATURATIONS)
+            assertEveryPassIsQuieterThanTheOneBefore(configuredWith(placement, saturation));
+}
+
+// ---- The character's curve and corner reach the loop. Without wobble or hiss (none() with one setting changed), the
+// second repeat of a burst is the first through the loop filters and the curve, read on whole frames.
+
+constexpr float LOUD_REPEAT_LEVEL = 0.8f;
+// At the SONG maximum a loop input of about 0.75, above the knee (0.5): each curve bends it its own way. The knee and
+// the cubic leave the fundamental of the second repeat 6 % apart (measured), the rational tanh bends further still.
+constexpr double LOUD_CURVES_DIFFER_SHARE = 0.02;
+// About 0.28 in the loop at the SONG maximum: below the knee, where the knee is the identity.
+constexpr float QUIET_REPEAT_LEVEL = 0.3f;
+// The cubic y = x - k x^3, k = 4 / (27 c^2), on a sine of amplitude A gives (A - 3 k A^3 / 4) at the fundamental and
+// k A^3 / 4 at the third harmonic (sin^3 = (3 sin - sin 3t) / 4).
+constexpr double CUBIC_K_NUMERATOR = 4.0;
+constexpr double CUBIC_K_DENOMINATOR = 27.0;
+constexpr double SIN_CUBED_THIRD_HARMONIC = 0.25;
+constexpr double SIN_CUBED_FUNDAMENTAL = 0.75;
+constexpr double THIRD_HARMONIC = 3.0;
+// The measured third harmonic against k A^3 / 4, A taken back from the measured fundamental (an error of O(k^2 A^4),
+// about 1e-4 relative) and the Hann window over a settled stretch: 2 % is far outside both and still sees a wrong k.
+constexpr double THIRD_HARMONIC_TOLERANCE = 0.02;
+// The knee is linear there: its third harmonic is only the window's leakage, under 1 % of the cubic's.
+constexpr double LINEAR_THIRD_HARMONIC_SHARE = 0.01;
+// Above every candidate corner, below the highest the line passes well.
+constexpr float ABOVE_THE_CORNERS_HZ = 8000.0f;
+// The second repeat over the first at one frequency, against |H| of the loop filters: measured within 5.5e-5 (the
+// loop gain test), so the ratio of two such repeats is within about 1e-4; 1e-3 still sees a corner that did not move
+// (the 4500 and 6000 Hz low-passes are 21 % apart at 8 kHz).
+constexpr double CORNER_RATIO_TOLERANCE = 1e-3;
+
+TapeCharacter noneWithSaturation(LoopSaturation saturation) {
+    TapeCharacter character = TapeCharacter::none();
+    character.saturation = saturation;
+    return character;
+}
+
+TapeCharacter noneWithLoopLowpass(float hz) {
+    TapeCharacter character = TapeCharacter::none();
+    character.loopLowpassHz = hz;
+    return character;
+}
+
+// The whole run of a burst at `hz` and `level` through two passes of the loop, at `loopGain`.
+Signal twoPassesOf(const TapeCharacter& character, float hz, float level, float loopGain) {
+    CharacterDelay rig(character);
+    atUnity(rig.delay);
+    rig.delay.setFeedback(loopGain);
+    rig.delay.setDelayMs(LOOP_TEST_DELAY_MS);
+    const size_t delay = expectedDelayFrames(LOOP_TEST_DELAY_MS);
+    return throughDelay(rig.delay, burstAt(hz, level, BURST_START + 2 * delay + framesOf(BURST_SECONDS)));
+}
+
+// The settled middle of repeat `pass` (1 is the first), without the fades.
+Signal repeatOf(const Signal& output, size_t pass) {
+    const size_t delay = expectedDelayFrames(LOOP_TEST_DELAY_MS);
+    const size_t fade = framesOf(BURST_FADE_SECONDS);
+    return fx::test::slice(output, BURST_START + pass * delay + fade, framesOf(BURST_SECONDS) - 2 * fade);
+}
+
+double secondRepeatAmplitude(const TapeCharacter& character, float hz, float level, float loopGain, double atHz) {
+    const Signal second = repeatOf(twoPassesOf(character, hz, level, loopGain), 2);
+    return asDouble(fx::test::amplitudeAt(second, static_cast<float>(atHz)));
+}
+
+void testTheCubicAndTheRationalTanhBendALoudRepeatDifferentlyFromTheKnee() {
+    const auto fundamental = [](LoopSaturation saturation) {
+        return secondRepeatAmplitude(noneWithSaturation(saturation), BURST_HZ, LOUD_REPEAT_LEVEL, SONG_FEEDBACK_MAX,
+                                     asDouble(BURST_HZ));
+    };
+    const double knee = fundamental(LoopSaturation::Knee);
+    for (LoopSaturation saturation : {LoopSaturation::Cubic, LoopSaturation::RationalTanh}) {
+        const double curve = fundamental(saturation);
+        if (!(std::fabs(curve - knee) > LOUD_CURVES_DIFFER_SHARE * knee))
+            failWith("%s: a loud second repeat of %.4f, the knee's %.4f",
+                     SATURATION_NAMES[static_cast<int>(saturation)], curve, knee);
+    }
+}
+
+// k A^3 / 4, with A from the measured fundamental: A - 3 k A^3 / 4 = measured, solved by one step from A = measured.
+double cubicThirdHarmonicFor(double measuredFundamental) {
+    const double ceiling = asDouble(fx::delay::DELAY_LOOP_CLIP_CEILING);
+    const double k = CUBIC_K_NUMERATOR / (CUBIC_K_DENOMINATOR * ceiling * ceiling);
+    const double cubed = measuredFundamental * measuredFundamental * measuredFundamental;
+    const double amplitude = measuredFundamental + SIN_CUBED_FUNDAMENTAL * k * cubed;
+    return SIN_CUBED_THIRD_HARMONIC * k * amplitude * amplitude * amplitude;
+}
+
+void testTheCubicBendsAQuietRepeatWithAThirdHarmonic() {
+    const Signal second = repeatOf(twoPassesOf(noneWithSaturation(LoopSaturation::Cubic), BURST_HZ, QUIET_REPEAT_LEVEL,
+                                               SONG_FEEDBACK_MAX),
+                                   2);
+    const double fundamental = asDouble(fx::test::amplitudeAt(second, BURST_HZ));
+    const auto thirdHz = static_cast<float>(THIRD_HARMONIC * asDouble(BURST_HZ));
+    const double third = asDouble(fx::test::amplitudeAt(second, thirdHz));
+    const double expected = cubicThirdHarmonicFor(fundamental);
+    if (std::fabs(third - expected) > THIRD_HARMONIC_TOLERANCE * expected)
+        failWith("the cubic's third harmonic %.4g, k A^3 / 4 gives %.4g", third, expected);
+}
+
+void testTheKneeLeavesAQuietRepeatWithoutAThirdHarmonic() {
+    const double third = secondRepeatAmplitude(noneWithSaturation(LoopSaturation::Knee), BURST_HZ, QUIET_REPEAT_LEVEL,
+                                               SONG_FEEDBACK_MAX, THIRD_HARMONIC * asDouble(BURST_HZ));
+    const double fundamental = secondRepeatAmplitude(noneWithSaturation(LoopSaturation::Knee), BURST_HZ,
+                                                     QUIET_REPEAT_LEVEL, SONG_FEEDBACK_MAX, asDouble(BURST_HZ));
+    const double cubicThird = cubicThirdHarmonicFor(fundamental);
+    if (!(third < LINEAR_THIRD_HARMONIC_SHARE * cubicThird))
+        failWith("the knee's third harmonic %.4g below the knee, the cubic's would be %.4g", third, cubicThird);
+}
+
+// |H_LP| of the TPT one-pole at `hz` for a corner, from the same prewarped analog prototype.
+double lowpassGainAt(double hz, double cornerHz) {
+    const std::complex<double> s(0.0, prewarped(hz));
+    return std::abs(prewarped(cornerHz) / (s + prewarped(cornerHz)));
+}
+
+void testTheDarkCandidateCornerLowersARepeatAboveItByTheRatioOfTheLowpassGains() {
+    const auto secondRepeat = [](float cornerHz) {
+        return secondRepeatAmplitude(noneWithLoopLowpass(cornerHz), ABOVE_THE_CORNERS_HZ, BURST_LEVEL,
+                                     LOOP_TEST_FEEDBACK, asDouble(ABOVE_THE_CORNERS_HZ));
+    };
+    const float darkHz = fx::delay::DELAY_LOOP_LOWPASS_CANDIDATE_DARK_HZ;
+    const double measured = secondRepeat(darkHz) / secondRepeat(fx::delay::DELAY_LOOP_LOWPASS_HZ);
+    const double expected = lowpassGainAt(asDouble(ABOVE_THE_CORNERS_HZ), asDouble(darkHz)) /
+                            lowpassGainAt(asDouble(ABOVE_THE_CORNERS_HZ), asDouble(fx::delay::DELAY_LOOP_LOWPASS_HZ));
+    TEST_ASSERT_TRUE_MESSAGE(measured < 1.0, "the darker corner does not lower the repeat");
+    if (std::fabs(measured - expected) > CORNER_RATIO_TOLERANCE * expected)
+        failWith("the dark corner's repeat over the configured one's: %.5f, the low-passes give %.5f", measured,
+                 expected);
+}
+
+void testNoneWithTheConfiguredCornerGivesTheSameRepeatsAsNone() {
+    TEST_ASSERT_TRUE(twoPassesOf(noneWithLoopLowpass(fx::delay::DELAY_LOOP_LOWPASS_HZ), ABOVE_THE_CORNERS_HZ,
+                                 BURST_LEVEL, LOOP_TEST_FEEDBACK) ==
+                     twoPassesOf(TapeCharacter::none(), ABOVE_THE_CORNERS_HZ, BURST_LEVEL, LOOP_TEST_FEEDBACK));
+}
+
+// T9c criterion 16: the delay has no default tape character; whoever builds it says which.
+static_assert(!std::is_constructible_v<TapeDelay, float*, uint32_t*, size_t>,
+              "a TapeDelay must be given its tape character");
 static_assert(!std::is_copy_constructible_v<TapeDelay>, "two delays must never share one buffer");
 static_assert(!std::is_copy_assignable_v<TapeDelay>, "two delays must never share one buffer");
 }  // namespace
@@ -1078,4 +1657,22 @@ void runTapeDelayTests() {
     RUN_TEST(testASmallTimeJumpMakesNoClickEitherWay);
     RUN_TEST(testOnceSettledAfterAGlideTheRepeatIsTheVoiceDelayedInWholeFrames);
     RUN_TEST(testASongTailWithATimeGlideInItEndsInExactZeros);
+    RUN_TEST(testWithNoTapeCharacterTheDelayIsTheT9bDelayBitForBit);
+    RUN_TEST(testWithTheConfiguredCharacterThePitchOfTheRepeatsStaysWithinTheTapesBound);
+    RUN_TEST(testWithTheConfiguredCharacterThePitchOfTheRepeatsMoves);
+    RUN_TEST(testWithTheConfiguredCharacterTheWaveringRepeatsMakeNoClick);
+    RUN_TEST(testAtTheLongestTimeTheFullestWobbleNeverDropsARepeat);
+    RUN_TEST(testOnASmallerMemoryTheFullestWobbleNeverDropsARepeat);
+    RUN_TEST(testWithAWobblingCharacterTheLongestTimeIsStillTheConfiguredOne);
+    RUN_TEST(testOnASmallerMemoryAWobblingCharacterKeepsTheHeadroomOutOfItsLongestDelay);
+    RUN_TEST(testWithEveryHissPlacementAndCurveASongTailEndsInExactZeros);
+    RUN_TEST(testWithTheHissAtTheReadHeadNothingComesBackAfterTheLastRepeat);
+    RUN_TEST(testWithTheHissInTheLoopATailHasAHigherNoiseFloorThanWithTheHissAtTheReadHead);
+    RUN_TEST(testEveryCurveBoundsASelfOscillatingLoop);
+    RUN_TEST(testWithEveryCurveEachSongRepeatIsQuieterThanTheOneBefore);
+    RUN_TEST(testTheCubicAndTheRationalTanhBendALoudRepeatDifferentlyFromTheKnee);
+    RUN_TEST(testTheCubicBendsAQuietRepeatWithAThirdHarmonic);
+    RUN_TEST(testTheKneeLeavesAQuietRepeatWithoutAThirdHarmonic);
+    RUN_TEST(testTheDarkCandidateCornerLowersARepeatAboveItByTheRatioOfTheLowpassGains);
+    RUN_TEST(testNoneWithTheConfiguredCornerGivesTheSameRepeatsAsNone);
 }

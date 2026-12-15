@@ -4,6 +4,7 @@
 #include <optional>
 
 #include "dsp/delay_line.h"
+#include "dsp/gated_hiss.h"
 #include "dsp/linear_interpolator.h"
 #include "dsp/one_pole_highpass.h"
 #include "dsp/one_pole_lowpass.h"
@@ -12,16 +13,24 @@
 #include "dsp/tape_motor.h"
 #include "dsp/tape_positions.h"
 #include "dsp/tape_read_head.h"
+#include "dsp/tape_wobble.h"
+#include "effects/tape_character.h"
+#include "fx_config.h"
 
 namespace fx::effects {
 // The delay of the box, everything of it in one place: the send (smoothed gain, then a high-pass that cuts the low
-// end), the feedback loop (the line, a low-pass and a high-pass that only cut, the smoothed loop gain and a soft clip
-// that bounds the level), and LEVEL (smoothed) on the repeats, outside the loop. The first repeat is the sent voice;
-// each later one has been once more through the loop filters, so it is darker and thinner.
+// end), the feedback loop (the line, a low-pass and a high-pass that only cut, the smoothed loop gain and a saturation
+// curve that bounds the level), and LEVEL (smoothed) on the repeats, outside the loop. The first repeat is the sent
+// voice; each later one has been once more through the loop filters, so it is darker and thinner.
 // TIME runs a tape motor (TapeMotor): the speed glides towards the speed of the new time, the read head follows the
 // tape (TapeReadHead), and the line is read between frames (LinearInterpolator). So a TIME change slides the pitch of
 // the repeats (down when the time gets longer, up when shorter) and never clicks; once the glide has settled, the read
 // is on whole frames again.
+// The tape character (TapeCharacter, taken once when the delay is built) makes the repeats sound like tape: wow,
+// flutter and drift move the tape a little faster and slower (both heads see it, so a repeat's pitch moves by the
+// speed now over the speed when it was recorded), a quiet hiss gated by the repeats joins them at the read head or in
+// the loop, the loop clip takes one of its curves, and the loop low-pass its corner. With TapeCharacter::none() the
+// delay is the T9b delay, bit for bit.
 // Each setting takes effect at once the first time it is set (a new box starts at its first panel), then glides.
 // Memory of fewer than two frames could only give a delay of 0, that is direct sound, so it counts as no memory and
 // the delay gives silence, as do no tape positions.
@@ -35,13 +44,29 @@ class TapeDelay {
  public:
     // The fractional read of the line; a cubic interpolator may replace this one.
     using Interpolator = fx::dsp::LinearInterpolator;
+    // A frame for the float rounding of the wow offset and the integer tape positions: without it, an exhaustive search
+    // finds delays one frame short (for example 99 frames at a depth of 0.01).
+    static constexpr size_t ROUNDING_FRAMES = 1;
 
     // The shortest delay: 0 frames would be direct sound, and the box is wet only. The interpolator's newer taps
     // must have been written before they are read.
     static constexpr size_t SHORTEST_DELAY_FRAMES = 1 + Interpolator::NEWER_TAPS;
 
-    // `memory` and `positions` each of `frames` frames (FxMemory::delayBuffer and delayPositions).
-    TapeDelay(float* memory, uint32_t* positions, size_t frames);
+    // The frames back the line is read for a delay of `delayFrames` when wow and flutter slow the tape by up to
+    // TAPE_WOBBLE_MAX_DEPTH: at a speed v (1 - depth) the tape between the heads spans D / (1 - depth) frames. The
+    // ceiling of that, one frame for the rounding of the offset and of the integer positions, and the interpolator's
+    // older taps. In double, at compile time for the memory size and once in the constructor; never per sample.
+    static constexpr size_t framesReadBackOnTheSlowestTape(size_t delayFrames) {
+        const double frames =
+            static_cast<double>(delayFrames) / (1.0 - static_cast<double>(fx::delay::TAPE_WOBBLE_MAX_DEPTH));
+        const auto whole = static_cast<size_t>(frames);
+        const size_t ceiling = static_cast<double>(whole) < frames ? whole + 1 : whole;
+        return ceiling + ROUNDING_FRAMES + Interpolator::OLDER_TAPS;
+    }
+
+    // `memory` and `positions` each of `frames` frames (FxMemory::delayBuffer and delayPositions). The tape character
+    // is taken once, here, and kept in range (see tape_delay.cpp); TapeCharacter::none() gives the T9b delay.
+    TapeDelay(float* memory, uint32_t* positions, size_t frames, const TapeCharacter& character);
     TapeDelay(const TapeDelay&) = delete;
     TapeDelay& operator=(const TapeDelay&) = delete;
 
@@ -72,23 +97,34 @@ class TapeDelay {
         size_t frames = 0;
     };
     static Memory usable(Memory memory);
-    explicit TapeDelay(Memory memory);
+    TapeDelay(Memory memory, const TapeCharacter& character);
 
     size_t delayFramesFor(float delayMs) const;
-    size_t longestDelay() const;
+    static size_t longestDelayOf(const fx::dsp::DelayLine& line, bool wobbles);
     float loopInput(float voice, float repeat);
+    float withHiss(float repeat);
+    float goingRound(float repeat, float played) const;
     float sent(float voice);
     float repeatAt(const std::optional<fx::dsp::ReadPoint>& point) const;
     float fedBack(float repeat);
+    float saturated(float loop) const;
     float atLevel(float repeat);
 
     fx::dsp::DelayLine line_;
+    // The longest delay TIME may ask for on this line, with the wobble's headroom when the tape wobbles.
+    size_t longestDelay_;
     // The tape position each frame of the line was recorded at: integers, no denormal.
     fx::dsp::TapePositions positions_;
     // The motor: its speed and position are integers, and its glide share is flushed to exact 0.
     fx::dsp::TapeMotor motor_{SHORTEST_DELAY_FRAMES};
     // The read head: its frame is an integer, and its fraction is computed anew each frame, never fed back.
     fx::dsp::TapeReadHead head_;
+    // Wow, flutter and drift: the oscillators stay on the unit circle, the drift's low-pass is flushed to exact 0.
+    fx::dsp::TapeWobble wobble_;
+    // The tape hiss: its gate's envelope is flushed to exact 0.
+    fx::dsp::GatedHiss hiss_;
+    HissPlacement hissPlacement_;
+    LoopSaturation saturation_;
     fx::dsp::Smoother sendGain_;
     fx::dsp::OnePoleHighpass sendHighpass_;
     fx::dsp::OnePoleLowpass loopLowpass_;

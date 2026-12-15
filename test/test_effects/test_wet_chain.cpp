@@ -4,6 +4,7 @@
 #include <cmath>
 #include <cstddef>
 #include <cstdint>
+#include <type_traits>
 #include <vector>
 
 #include "analyzers.h"
@@ -23,6 +24,7 @@
 using fx::effects::FxParameters;
 using fx::effects::PlateReverb;
 using fx::effects::ToneFilter;
+using fx::effects::TapeCharacter;
 using fx::effects::TapeDelay;
 using fx::effects::WetChain;
 using fx::test::Signal;
@@ -83,7 +85,7 @@ struct ChainMemory {
 // The chain gets its parameters once per block, as from the box.
 Signal throughChain(const FxParameters& parameters, const Signal& voice) {
     ChainMemory memory;
-    WetChain chain(memory.memory());
+    WetChain chain(memory.memory(), TapeCharacter::none());
     Signal wet(voice.size());
     const size_t block = fx::audio::BLOCK_FRAMES;
     for (size_t start = 0; start < voice.size(); start += block) {
@@ -206,7 +208,7 @@ void testWithToneAmountZeroTheRepeatsAreTheDelayAloneThroughTheOutputStage() {
     const Signal voice = noiseAt(TEST_LEVEL_BELOW_KNEE);
     std::vector<float> delayMemory(fx::effects::DELAY_MEMORY_FRAMES);
     std::vector<uint32_t> delayPositions(fx::effects::DELAY_MEMORY_FRAMES);
-    TapeDelay delay(delayMemory.data(), delayPositions.data(), delayMemory.size());
+    TapeDelay delay(delayMemory.data(), delayPositions.data(), delayMemory.size(), TapeCharacter::none());
     setLikeTheChain(delay, parameters);
     Signal expected;
     for (float sample : voice) expected.push_back(softClip(delay.process(sample)));
@@ -233,7 +235,7 @@ void testWithoutReverbTheWetSignalIsTheSoftClippedToneOfTheLeveledRepeat() {
     const Signal voice = fullScaleNoise();
     std::vector<float> delayMemory(fx::effects::DELAY_MEMORY_FRAMES);
     std::vector<uint32_t> delayPositions(fx::effects::DELAY_MEMORY_FRAMES);
-    TapeDelay delay(delayMemory.data(), delayPositions.data(), delayMemory.size());
+    TapeDelay delay(delayMemory.data(), delayPositions.data(), delayMemory.size(), TapeCharacter::none());
     setLikeTheChain(delay, parameters);
     ToneFilter repeatTone;
     repeatTone.set(parameters.toneHz, parameters.toneAmount);
@@ -266,7 +268,7 @@ void testWithSendAndReverbTheWetSignalIsTheRepeatsPlusThePlateOfRepeatsAndVoice(
     const Signal voice = fullScaleNoise();
     std::vector<float> delayMemory(fx::effects::DELAY_MEMORY_FRAMES);
     std::vector<uint32_t> delayPositions(fx::effects::DELAY_MEMORY_FRAMES);
-    TapeDelay delay(delayMemory.data(), delayPositions.data(), delayMemory.size());
+    TapeDelay delay(delayMemory.data(), delayPositions.data(), delayMemory.size(), TapeCharacter::none());
     setLikeTheChain(delay, parameters);
     ToneFilter repeatTone;
     repeatTone.set(parameters.toneHz, parameters.toneAmount);
@@ -301,6 +303,9 @@ void testTheVoiceGoesIntoTheReverbThroughTheTone() {
     TEST_ASSERT_TRUE_MESSAGE(flat > 0.0f, "no reverb of the voice");
     TEST_ASSERT_TRUE(cut <= flat * std::pow(10.0f, -VOICE_TONE_CUT_DB / DB_PER_AMPLITUDE_DECADE));
 }
+
+// T9c criterion 16: the chain has no default tape character; the box hands it on.
+static_assert(!std::is_constructible_v<WetChain, fx::effects::FxMemory>, "a WetChain must be given its tape character");
 }  // namespace
 
 void runWetChainTests() {

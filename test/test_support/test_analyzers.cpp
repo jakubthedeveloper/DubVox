@@ -133,6 +133,23 @@ void testAmplitudeAtMeasuresASineOfWholeCycles() {
                              fx::test::amplitudeAt(signal, 1000.0f));
 }
 
+// A slow sine sampled at 1 kHz, as a decimated control signal is: 70 whole cycles over 10 000 frames, past several
+// of the measurement's exact phasor resets.
+void testAmplitudeAtMeasuresASineAtAnotherSampleRate() {
+    const double sampleRateHz = 1000.0;
+    const double frequencyHz = 7.0;
+    const float amplitude = 0.25f;
+    const size_t frames = 10000;
+    Signal signal(frames);
+    for (size_t n = 0; n < frames; ++n) {
+        const double phase = 2.0 * fx::test::PI * frequencyHz * static_cast<double>(n) / sampleRateHz;
+        signal[n] = amplitude * static_cast<float>(std::sin(phase));
+    }
+
+    TEST_ASSERT_FLOAT_WITHIN(AMPLITUDE_WHOLE_CYCLES_RELATIVE_TOLERANCE * amplitude, amplitude,
+                             fx::test::amplitudeAt(signal, static_cast<float>(frequencyHz), sampleRateHz));
+}
+
 void testAmplitudeAtMeasuresASineOfBrokenCycles() {
     const float frequencyHz = 100.0f;
     const float amplitude = 0.3f;
@@ -262,6 +279,7 @@ void runAnalyzerTests() {
     RUN_TEST(testDecayTimeOfEmptyIsNone);
     RUN_TEST(testPitchOfEmptyIsNone);
     RUN_TEST(testAmplitudeAtMeasuresASineOfWholeCycles);
+    RUN_TEST(testAmplitudeAtMeasuresASineAtAnotherSampleRate);
     RUN_TEST(testAmplitudeAtMeasuresASineOfBrokenCycles);
     RUN_TEST(testAmplitudeAtRejectsLeakageFromBrokenCycles);
     RUN_TEST(testAmplitudeAtMeasuresBrokenCyclesPrecisely);

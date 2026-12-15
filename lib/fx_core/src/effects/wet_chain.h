@@ -5,6 +5,7 @@
 #include "effects/fx_parameters.h"
 #include "effects/output_stage.h"
 #include "effects/plate_reverb.h"
+#include "effects/tape_character.h"
 #include "effects/tape_delay.h"
 #include "effects/tone_filter.h"
 
@@ -14,7 +15,8 @@ namespace fx::effects {
 // and the repeats and the reverb through the output stage.
 class WetChain {
  public:
-    explicit WetChain(FxMemory memory);
+    // The tape character goes to the delay, once.
+    WetChain(FxMemory memory, const TapeCharacter& character);
     WetChain(const WetChain&) = delete;
     WetChain& operator=(const WetChain&) = delete;
 

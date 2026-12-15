@@ -15,6 +15,11 @@ void runTapePositionsTests();
 void runLinearInterpolatorTests();
 void runTapeMotorTests();
 void runTapeReadHeadTests();
+void runXorshiftNoiseTests();
+void runQuadratureOscillatorTests();
+void runTapeWobbleTests();
+void runGatedHissTests();
+void runLoopSaturationTests();
 
 void setUp() {}
 void tearDown() {}
@@ -39,5 +44,10 @@ int main() {
     runLinearInterpolatorTests();
     runTapeMotorTests();
     runTapeReadHeadTests();
+    runXorshiftNoiseTests();
+    runQuadratureOscillatorTests();
+    runTapeWobbleTests();
+    runGatedHissTests();
+    runLoopSaturationTests();
     return UNITY_END();
 }

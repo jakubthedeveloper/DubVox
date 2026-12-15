@@ -1,6 +1,7 @@
 #pragma once
 #include <array>
 #include <cstddef>
+#include <cstdint>
 
 static_assert(__cplusplus >= 201703L, "The FX core needs C++17");
 
@@ -88,6 +89,16 @@ static_assert(LEVEL_SMOOTHING_MS >= 50.0f && LEVEL_SMOOTHING_MS <= 500.0f,
 inline constexpr float DELAY_LOOP_LOWPASS_HZ = 6000.0f;
 static_assert(DELAY_LOOP_LOWPASS_HZ >= 1000.0f && DELAY_LOOP_LOWPASS_HZ <= 18000.0f,
               "DELAY_LOOP_LOWPASS_HZ must be between 1000 and 18000");
+// Listening candidates for the tape character (T9c), not device tuning: darker loop low-pass corners Jakub compares
+// by ear against DELAY_LOOP_LOWPASS_HZ. The closing round keeps the picked one as DELAY_LOOP_LOWPASS_HZ.
+inline constexpr float DELAY_LOOP_LOWPASS_CANDIDATE_DARK_HZ = 4500.0f;
+static_assert(DELAY_LOOP_LOWPASS_CANDIDATE_DARK_HZ >= 1000.0f &&
+                  DELAY_LOOP_LOWPASS_CANDIDATE_DARK_HZ < DELAY_LOOP_LOWPASS_HZ,
+              "DELAY_LOOP_LOWPASS_CANDIDATE_DARK_HZ must be at least 1000 and below DELAY_LOOP_LOWPASS_HZ");
+inline constexpr float DELAY_LOOP_LOWPASS_CANDIDATE_DARKER_HZ = 3500.0f;
+static_assert(DELAY_LOOP_LOWPASS_CANDIDATE_DARKER_HZ >= 1000.0f &&
+                  DELAY_LOOP_LOWPASS_CANDIDATE_DARKER_HZ < DELAY_LOOP_LOWPASS_CANDIDATE_DARK_HZ,
+              "DELAY_LOOP_LOWPASS_CANDIDATE_DARKER_HZ must be at least 1000 and below the dark candidate");
 inline constexpr float DELAY_LOOP_HIGHPASS_HZ = 100.0f;
 static_assert(DELAY_LOOP_HIGHPASS_HZ >= 20.0f && DELAY_LOOP_HIGHPASS_HZ <= 500.0f,
               "DELAY_LOOP_HIGHPASS_HZ must be between 20 and 500");
@@ -111,6 +122,87 @@ static_assert(DELAY_LEVEL_MAX >= 0.1f && DELAY_LEVEL_MAX <= 1.0f, "DELAY_LEVEL_M
 inline constexpr float LEVEL_CURVE_EXPONENT = 2.0f;
 static_assert(LEVEL_CURVE_EXPONENT >= 1.0f && LEVEL_CURVE_EXPONENT <= 4.0f,
               "LEVEL_CURVE_EXPONENT must be between 1 and 4");
+
+// ---- The tape character (T9c): wow, flutter, hiss and the loop saturation. Candidates until Jakub picks one sound.
+// Wow and flutter: a relative deviation of the tape speed (0.002 is 0.2 %, about 3.5 cents), added to the position
+// step of the motor, the sum of a slow sine (wow), a faster one (flutter) and low-passed noise (drift).
+// The bound on the sum of the three depths. It sizes the delay memory's headroom: at a speed (1 - this) the longest
+// delay takes 1 / (1 - this) as many frames.
+inline constexpr float TAPE_WOBBLE_MAX_DEPTH = 0.01f;
+static_assert(TAPE_WOBBLE_MAX_DEPTH >= 0.001f && TAPE_WOBBLE_MAX_DEPTH <= 0.05f,
+              "TAPE_WOBBLE_MAX_DEPTH must be between 0.001 and 0.05");
+inline constexpr float WOW_DEPTH = 0.002f;
+static_assert(WOW_DEPTH >= 0.0f && WOW_DEPTH <= TAPE_WOBBLE_MAX_DEPTH,
+              "WOW_DEPTH must be between 0 and TAPE_WOBBLE_MAX_DEPTH");
+inline constexpr float WOW_RATE_HZ = 0.6f;
+static_assert(WOW_RATE_HZ >= 0.05f && WOW_RATE_HZ <= 4.0f, "WOW_RATE_HZ must be between 0.05 and 4");
+inline constexpr float FLUTTER_DEPTH = 0.0005f;
+static_assert(FLUTTER_DEPTH >= 0.0f && FLUTTER_DEPTH <= TAPE_WOBBLE_MAX_DEPTH,
+              "FLUTTER_DEPTH must be between 0 and TAPE_WOBBLE_MAX_DEPTH");
+inline constexpr float FLUTTER_RATE_HZ = 8.0f;
+static_assert(FLUTTER_RATE_HZ >= 4.0f && FLUTTER_RATE_HZ <= 30.0f, "FLUTTER_RATE_HZ must be between 4 and 30");
+// The random part: it makes the wow irregular, so no two repeats are alike.
+inline constexpr float WOBBLE_DRIFT_DEPTH = 0.001f;
+static_assert(WOBBLE_DRIFT_DEPTH >= 0.0f && WOBBLE_DRIFT_DEPTH <= TAPE_WOBBLE_MAX_DEPTH,
+              "WOBBLE_DRIFT_DEPTH must be between 0 and TAPE_WOBBLE_MAX_DEPTH");
+// The corner of the drift's low-pass.
+inline constexpr float WOBBLE_DRIFT_HZ = 1.5f;
+static_assert(WOBBLE_DRIFT_HZ >= 0.1f && WOBBLE_DRIFT_HZ <= 10.0f, "WOBBLE_DRIFT_HZ must be between 0.1 and 10");
+static_assert(WOW_DEPTH + FLUTTER_DEPTH + WOBBLE_DRIFT_DEPTH <= TAPE_WOBBLE_MAX_DEPTH,
+              "the wow, flutter and drift depths must add up to at most TAPE_WOBBLE_MAX_DEPTH");
+// Not tuning values: the rates the delay keeps any wow, flutter or drift setting between (NaN gives the lowest).
+inline constexpr float TAPE_WOBBLE_RATE_LOWEST_HZ = 0.05f;
+inline constexpr float TAPE_WOBBLE_RATE_HIGHEST_HZ = 30.0f;
+static_assert(TAPE_WOBBLE_RATE_LOWEST_HZ > 0.0f && TAPE_WOBBLE_RATE_LOWEST_HZ <= WOW_RATE_HZ,
+              "TAPE_WOBBLE_RATE_LOWEST_HZ must be above 0 and not above WOW_RATE_HZ");
+static_assert(TAPE_WOBBLE_RATE_HIGHEST_HZ >= FLUTTER_RATE_HZ && TAPE_WOBBLE_RATE_HIGHEST_HZ <= 30.0f,
+              "TAPE_WOBBLE_RATE_HIGHEST_HZ must be between FLUTTER_RATE_HZ and 30");
+// The seed of the drift's noise, so renders and tests repeat exactly.
+inline constexpr uint32_t TAPE_WOBBLE_SEED = 0x2545F491u;
+static_assert(TAPE_WOBBLE_SEED != 0u, "TAPE_WOBBLE_SEED must not be 0 (xorshift would stay at 0)");
+
+// Hiss: quiet white noise under the repeats, gated by them, so it is there only while there are repeats.
+// The linear peak of the hiss, about -66 dB.
+inline constexpr float HISS_LEVEL = 0.0005f;
+// The loudest hiss a character may have (about -50 dB), for listening; a louder setting is kept at this.
+inline constexpr float HISS_LEVEL_MAX = 0.003f;
+static_assert(HISS_LEVEL_MAX > 0.0f && HISS_LEVEL_MAX <= 0.01f, "HISS_LEVEL_MAX must be above 0 and at most 0.01");
+// A hiss level below this is kept at 0: far below hearing, and it keeps the hiss (level times the gate's gain, at least
+// 1e-14 while it is open, times the noise, at least 2^-23 in magnitude unless 0) a normal float, never a denormal.
+inline constexpr float HISS_LEVEL_FLOOR = 1e-6f;
+static_assert(HISS_LEVEL_FLOOR > 0.0f && HISS_LEVEL_FLOOR <= 1e-5f,
+              "HISS_LEVEL_FLOOR must be above 0 and at most 1e-5");
+static_assert(HISS_LEVEL >= 0.0f && HISS_LEVEL <= HISS_LEVEL_MAX, "HISS_LEVEL must be between 0 and HISS_LEVEL_MAX");
+static_assert(HISS_LEVEL == 0.0f || HISS_LEVEL >= HISS_LEVEL_FLOOR,
+              "HISS_LEVEL must be 0 or at least HISS_LEVEL_FLOOR");
+// Repeats at this peak (linear, -20 dB) get the full hiss; below it the hiss falls with them.
+inline constexpr float HISS_GATE_FULL_ENVELOPE = 0.1f;
+static_assert(HISS_GATE_FULL_ENVELOPE >= 0.01f && HISS_GATE_FULL_ENVELOPE <= 0.5f,
+              "HISS_GATE_FULL_ENVELOPE must be between 0.01 and 0.5");
+// The release of the gate's envelope, to within 1 %, as every smoothing time.
+inline constexpr float HISS_GATE_RELEASE_MS = 50.0f;
+static_assert(HISS_GATE_RELEASE_MS >= 10.0f && HISS_GATE_RELEASE_MS <= 500.0f,
+              "HISS_GATE_RELEASE_MS must be between 10 and 500");
+inline constexpr uint32_t HISS_SEED = 0x9E3779B9u;
+static_assert(HISS_SEED != 0u && HISS_SEED != TAPE_WOBBLE_SEED,
+              "HISS_SEED must not be 0 and must differ from TAPE_WOBBLE_SEED");
+// The gated hiss adds at most HISS_LEVEL / HISS_GATE_FULL_ENVELOPE of the repeats to the loop: with the loudest hiss
+// in the loop, a SONG tail must still die out.
+static_assert(SONG_FEEDBACK_MAX * (1.0f + HISS_LEVEL_MAX / HISS_GATE_FULL_ENVELOPE) < 1.0f,
+              "SONG_FEEDBACK_MAX with the loudest hiss in the loop must stay below a loop gain of 1");
+
+// Where the hiss joins the repeats: at the read head (on the way out only) or in the loop (fed back like tape copies
+// of tape). Declared here, not in the effects, so this file includes no effects header.
+enum class HissPlacement { ReadHead, Loop };
+// The curve of the loop clip, the tape's saturation: each odd, 0 at 0, slope at most 1 and never above the ceiling.
+enum class LoopSaturation { Knee, Cubic, RationalTanh };
+inline constexpr HissPlacement HISS_PLACEMENT = HissPlacement::ReadHead;
+static_assert(HISS_PLACEMENT == HissPlacement::ReadHead || HISS_PLACEMENT == HissPlacement::Loop,
+              "HISS_PLACEMENT must be one of the named placements");
+inline constexpr LoopSaturation LOOP_SATURATION = LoopSaturation::Knee;
+static_assert(LOOP_SATURATION == LoopSaturation::Knee || LOOP_SATURATION == LoopSaturation::Cubic ||
+                  LOOP_SATURATION == LoopSaturation::RationalTanh,
+              "LOOP_SATURATION must be one of the named curves");
 }  // namespace fx::delay
 
 namespace fx::tone {

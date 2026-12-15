@@ -8,6 +8,9 @@
 
 namespace fx::test {
 namespace {
+// How often amplitudeAt sets its turning phasors exactly.
+constexpr size_t RESYNC_FRAMES = 4096;
+
 double sumOfSquares(const Signal& signal, size_t start, size_t end) {
     double sum = 0.0;
     for (size_t n = start; n < end; ++n) sum += static_cast<double>(signal[n]) * static_cast<double>(signal[n]);
@@ -100,18 +103,34 @@ bool containsSubnormal(const Signal& signal) {
 }
 
 float amplitudeAt(const Signal& signal, float frequencyHz) {
-    // Single-bin DTFT with a symmetric Hann window, normalised by the window's coherent gain.
+    return amplitudeAt(signal, frequencyHz, SAMPLE_RATE_HZ_DOUBLE);
+}
+
+float amplitudeAt(const Signal& signal, float frequencyHz, double sampleRateHz) {
+    // Single-bin DTFT with a symmetric Hann window, normalised by the window's coherent gain. The DFT's and the
+    // window's phasors turn by multiplication and are set exactly every RESYNC_FRAMES frames, so their rounding stays
+    // near 1e-13 and the cost is a few multiplications a frame (a spectrum scan calls this thousands of times).
     const size_t frames = signal.size();
     if (frames < 3) return 0.0f;
-    const double omega = 2.0 * PI * static_cast<double>(frequencyHz) / SAMPLE_RATE_HZ_DOUBLE;
+    const double omega = 2.0 * PI * static_cast<double>(frequencyHz) / sampleRateHz;
     const double windowStep = 2.0 * PI / static_cast<double>(frames - 1);
+    const std::complex<double> turn = std::polar(1.0, -omega);
+    const std::complex<double> windowTurn = std::polar(1.0, windowStep);
+    std::complex<double> phasor = 1.0;
+    std::complex<double> windowPhasor = 1.0;
     std::complex<double> sum = 0.0;
     double windowSum = 0.0;
     for (size_t n = 0; n < frames; ++n) {
-        const double index = static_cast<double>(n);
-        const double window = 0.5 - 0.5 * std::cos(windowStep * index);
-        sum += window * static_cast<double>(signal[n]) * std::polar(1.0, -omega * index);
+        if (n % RESYNC_FRAMES == 0) {
+            const double index = static_cast<double>(n);
+            phasor = std::polar(1.0, -omega * index);
+            windowPhasor = std::polar(1.0, windowStep * index);
+        }
+        const double window = 0.5 - 0.5 * windowPhasor.real();
+        sum += window * static_cast<double>(signal[n]) * phasor;
         windowSum += window;
+        phasor *= turn;
+        windowPhasor *= windowTurn;
     }
     return static_cast<float>(2.0 * std::abs(sum) / windowSum);
 }
