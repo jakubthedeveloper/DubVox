@@ -23,7 +23,7 @@ None at the moment.
 | `fx-dsp-implementer` | Opus | Test-first implementation of signal-processing algorithms: delay and glide, filters, reverb, soft clip |
 | `fx-test-runner` | Haiku | Runs the tests and the device build, reports the result |
 | `fx-spec-reviewer` | Sonnet | Checks the change against the brief: every criterion met and tested, nothing outside scope |
-| `fx-code-reviewer` | Sonnet | Checks the change against CODING_STANDARDS.md: levels, real-time rules, readability |
+| `fx-code-reviewer` | Haiku | Checks the change against CODING_STANDARDS.md: levels, real-time rules, readability |
 | `fx-dsp-reviewer` | Opus | Checks the signal processing: numerical correctness, stability, clicks, denormals, CPU cost on the ESP32 |
 | `fx-architect` | Opus | Knows the whole project and the platform datasheets ([docs/platform/](../docs/platform/README.md)). Answers questions from the other agents, and reviews every task for fit with the architecture and the platform, independently of the reviewers |
 | `fx-guide-writer` | Sonnet | After a feature is approved, writes its page in the [sound guide](../docs/guide/README.md): what the musician hears, with pictures of the input and the output |
