@@ -6,6 +6,10 @@ For the review agents. You get the path to one brief in `tasks/`, the base commi
 
 Read the brief, [CODING_STANDARDS.md](../CODING_STANDARDS.md), the changed files and whatever they include. See the change with `git diff <base>` and new files with `git status --short`. You are read-only: you report, the implementer fixes.
 
+In a re-review round you get, besides the brief, the commit of the previous round and your own findings from it. Review only `git diff <previous round>`: check that each of your findings is fixed and that the fix broke nothing near it. Do not review the rest of the task again.
+
+Do not run the whole suite or the builds: the orchestrator ran `tools/check.sh` before your review and gives you its summary. Run a single suite (`pio test -e native -f <suite>`) only to prove a defect you suspect.
+
 Judge the change by the brief, not by what the whole project might need. Something that looks wrong but is outside the brief goes under `OUTSIDE SCOPE`, never as a finding.
 
 ## Severity
