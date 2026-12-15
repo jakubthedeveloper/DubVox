@@ -103,6 +103,8 @@ Figures from the TI TL07xx datasheet, SLOS080W p11 and p13 (not in docs/platform
 
 ![Schematic of the analog board](analog-board.svg)
 
+The same circuit drawn around U1 as a DIP-14 package, top view, with every part wired to the pin it connects to, for building on perfboard: [analog-board-dip14.svg](analog-board-dip14.svg). Pinout from the TI TL07xx datasheet, the same for DIP-14 and SOIC-14.
+
 The same circuit as text:
 
 ```text
