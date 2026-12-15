@@ -79,7 +79,7 @@ General: mono, 44.1 kHz, wet only at the output, analog bypass in the codec disa
 - SONG/CHAOS is a switch.
 - A low-pass and a high-pass filter inside the feedback loop shape the repeats. Their frequencies are set in the firmware configuration.
 - LEVEL sets how loud the repeats are, from none to unity gain; it never boosts **(proposal for the maximum)**. SEND and the pedal set what goes into the delay.
-- One repeat sound that works well, instead of several TYPE options. To be discussed.
+- One repeat sound that works well, instead of several TYPE options: tape character, chosen by ear on 2026-12-15 from rendered candidates. The tape speed wavers slightly (wow about 0.2 %, flutter about 0.05 %, a slow random drift about 0.1 %), so no two repeats are exactly alike. The loop saturates gently with a cubic curve that never raises a repeat above the one before. The loop low-pass is at 4.5 kHz **(to be checked with a real voice: the repeats must not die too fast)**. No tape hiss. No panel control for it.
 
 ### Tone
 
@@ -155,7 +155,7 @@ General: mono, 44.1 kHz, wet only at the output, analog bypass in the codec disa
 
 ## 12. Open questions
 
-- The sound of the delay repeats beyond the loop filters, the delay interpolation (linear or cubic) and the plate algorithm: chosen by ear from rendered candidates.
+- The delay interpolation (linear or cubic) and the plate algorithm: chosen by ear from rendered candidates. (The repeat sound was chosen this way: see Delay, tape character.)
 - TONE modulation, to be considered.
 - Model and wiring of the expression pedal (the one from the EHX Blurst).
 
