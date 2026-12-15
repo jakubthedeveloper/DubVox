@@ -48,7 +48,8 @@ void testTheReverbGetsTheVoiceAlsoWithSendAtZero() {
     PanelState panel;
     panel.send = 0.0f;
     panel.space = 1.0f;
-    panel.focus = 0.0f;
+    panel.tone = 0.0f;
+    panel.level = 1.0f;
     const Signal burst = fx::test::sineBurst(fx::test::framesFor(BURST_INPUT_SECONDS), BURST_HZ, FULL_SCALE,
                                              BURST_START_FRAME, fx::test::framesFor(BURST_SECONDS),
                                              fx::test::framesFor(BURST_FADE_SECONDS));
@@ -61,7 +62,8 @@ void testTheVoiceNeverComesOutDirectly() {
     panel.send = 1.0f;
     panel.time = 0.0f;
     panel.space = 1.0f;
-    panel.focus = 0.0f;
+    panel.tone = 0.0f;
+    panel.level = 1.0f;
     const Signal wet =
         throughNewBox(fx::test::impulse(fx::test::framesFor(IMPULSE_INPUT_SECONDS), IMPULSE_FRAME, FULL_SCALE), panel);
 

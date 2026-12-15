@@ -40,17 +40,20 @@ constexpr uint32_t NOISE_SEED = 1;
 
 constexpr float TYPICAL_SEND = 0.7f;
 constexpr float TYPICAL_TIME = 0.6f;
-constexpr float TYPICAL_FILTER = 0.5f;
-constexpr float TYPICAL_FOCUS = 0.5f;
+constexpr float TYPICAL_LEVEL = 0.8f;
+constexpr float TYPICAL_TONE = 0.5f;
 constexpr float TYPICAL_SPACE = 0.6f;
 constexpr float LOUD_SEND = 1.0f;
 constexpr float LOUD_TIME = 0.3f;
 constexpr float LOUD_FEEDBACK = 1.0f;
-constexpr float LOUD_FILTER = 1.0f;
-constexpr float LOUD_FOCUS = 0.0f;
+constexpr float LOUD_LEVEL = 1.0f;
+// Both TONE filters cutting: the worst case.
+constexpr float LOUD_TONE = 1.0f;
 constexpr float LOUD_SPACE = 1.0f;
 constexpr float TAIL_SEND = 1.0f;
 constexpr float TAIL_TIME = 0.6f;
+constexpr float TAIL_LEVEL = 1.0f;
+constexpr float TAIL_TONE = 0.0f;
 constexpr float TAIL_SPACE = 1.0f;
 
 struct Failure {
@@ -66,8 +69,8 @@ PanelState typicalPanel() {
     PanelState panel;
     panel.send = TYPICAL_SEND;
     panel.time = TYPICAL_TIME;
-    panel.filter = TYPICAL_FILTER;
-    panel.focus = TYPICAL_FOCUS;
+    panel.level = TYPICAL_LEVEL;
+    panel.tone = TYPICAL_TONE;
     panel.space = TYPICAL_SPACE;
     return panel;
 }
@@ -78,8 +81,8 @@ PanelState loudPanel() {
     panel.send = LOUD_SEND;
     panel.time = LOUD_TIME;
     panel.feedback = LOUD_FEEDBACK;
-    panel.filter = LOUD_FILTER;
-    panel.focus = LOUD_FOCUS;
+    panel.level = LOUD_LEVEL;
+    panel.tone = LOUD_TONE;
     panel.space = LOUD_SPACE;
     panel.mode = DelayMode::Chaos;
     return panel;
@@ -89,6 +92,8 @@ PanelState tailPanel() {
     PanelState panel;
     panel.send = TAIL_SEND;
     panel.time = TAIL_TIME;
+    panel.level = TAIL_LEVEL;
+    panel.tone = TAIL_TONE;
     panel.space = TAIL_SPACE;
     return panel;
 }

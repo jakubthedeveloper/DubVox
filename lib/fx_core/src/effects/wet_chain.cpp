@@ -7,18 +7,23 @@ WetChain::WetChain(FxMemory memory)
 void WetChain::apply(const FxParameters& parameters) {
     sendGain_ = parameters.sendGain;
     delay_.setDelayMs(parameters.delayMs);
-    repeatFilter_.set(parameters.filterHz, parameters.focus);
-    voiceFilter_.set(parameters.filterHz, parameters.focus);
+    delayLevel_ = parameters.delayLevel;
+    repeatTone_.set(parameters.toneHz, parameters.toneAmount);
+    voiceTone_.set(parameters.toneHz, parameters.toneAmount);
     plate_.set(parameters.reverbLevel, parameters.reverbDecaySeconds);
 }
 
 float WetChain::send(float voice) const { return sendGain_ * voice; }
 
-// SEND changes only what goes into the delay; the filter sits after it, outside its loop.
-float WetChain::repeatsOf(float voice) { return repeatFilter_.process(delay_.process(send(voice))); }
+float WetChain::atLevel(float repeat) const { return delayLevel_ * repeat; }
+
+// SEND changes only what goes into the delay; LEVEL and TONE sit after it, outside its loop.
+float WetChain::repeatsOf(float voice) {
+    return repeatTone_.process(atLevel(delay_.process(send(voice))));
+}
 
 // The reverb always gets the voice, also with SEND at 0.
-float WetChain::reverbOf(float repeats, float voice) { return plate_.process(repeats + voiceFilter_.process(voice)); }
+float WetChain::reverbOf(float repeats, float voice) { return plate_.process(repeats + voiceTone_.process(voice)); }
 
 // The voice reaches the wet signal only through the delay or the reverb: the dry voice is in the analog path
 // already, and a digital copy would comb filter with it.

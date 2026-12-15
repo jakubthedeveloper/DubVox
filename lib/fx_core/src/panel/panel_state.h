@@ -12,8 +12,8 @@ struct PanelState {
     float send = 0.0f;
     float time = 0.0f;
     float feedback = 0.0f;
-    float filter = 0.0f;
-    float focus = 0.0f;
+    float level = 0.0f;
+    float tone = 0.0f;
     float space = 0.0f;
     float pedal = PEDAL_UNPLUGGED;
     DelayMode mode = DelayMode::Song;

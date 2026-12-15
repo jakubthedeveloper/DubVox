@@ -21,6 +21,11 @@ static_assert(BLOCK_FRAMES >= 16 && BLOCK_FRAMES <= 256, "BLOCK_FRAMES must be b
 inline constexpr float EXACT_ZERO_BELOW = 1e-15f;
 static_assert(EXACT_ZERO_BELOW >= 1e-20f && EXACT_ZERO_BELOW <= 1e-6f,
               "EXACT_ZERO_BELOW must be between 1e-20 and 1e-6");
+// Not a tuning value: the highest corner a filter takes, as a share of the sample rate, so tan(pi fc / fs)
+// stays finite and well away from its pole at fs / 2.
+inline constexpr float HIGHEST_CORNER_PER_SAMPLE_RATE = 0.45f;
+static_assert(HIGHEST_CORNER_PER_SAMPLE_RATE > 0.0f && HIGHEST_CORNER_PER_SAMPLE_RATE < 0.5f,
+              "HIGHEST_CORNER_PER_SAMPLE_RATE must be above 0 and below 0.5 (tan has its pole at fs / 2)");
 }  // namespace fx::audio
 
 namespace fx::delay {
@@ -77,28 +82,26 @@ static_assert(DELAY_LOOP_LOWPASS_HZ >= 1000.0f && DELAY_LOOP_LOWPASS_HZ <= 18000
 inline constexpr float DELAY_LOOP_HIGHPASS_HZ = 100.0f;
 static_assert(DELAY_LOOP_HIGHPASS_HZ >= 20.0f && DELAY_LOOP_HIGHPASS_HZ <= 500.0f,
               "DELAY_LOOP_HIGHPASS_HZ must be between 20 and 500");
+// The gain of the delay repeats with LEVEL at its maximum. At most 1: LEVEL never boosts.
+inline constexpr float DELAY_LEVEL_MAX = 1.0f;
+static_assert(DELAY_LEVEL_MAX >= 0.1f && DELAY_LEVEL_MAX <= 1.0f, "DELAY_LEVEL_MAX must be between 0.1 and 1");
 }  // namespace fx::delay
 
-namespace fx::filter {
-// The corner of the FILTER knob at each end, on an exponential curve (equal ratio per turn) between them.
-inline constexpr float FILTER_AT_KNOB_MIN_HZ = 200.0f;
-static_assert(FILTER_AT_KNOB_MIN_HZ >= 20.0f && FILTER_AT_KNOB_MIN_HZ <= 20000.0f,
-              "FILTER_AT_KNOB_MIN_HZ must be between 20 and 20000");
-inline constexpr float FILTER_AT_KNOB_MAX_HZ = 8000.0f;
-static_assert(FILTER_AT_KNOB_MAX_HZ >= 20.0f && FILTER_AT_KNOB_MAX_HZ <= 20000.0f,
-              "FILTER_AT_KNOB_MAX_HZ must be between 20 and 20000");
-static_assert(FILTER_AT_KNOB_MIN_HZ != FILTER_AT_KNOB_MAX_HZ, "the FILTER knob must change the corner");
-
-// Not a tuning value: the highest corner a filter takes, as a share of the sample rate, so tan(pi fc / fs)
-// stays finite and well away from its pole at fs / 2.
-inline constexpr float HIGHEST_CORNER_PER_SAMPLE_RATE = 0.45f;
-static_assert(HIGHEST_CORNER_PER_SAMPLE_RATE > 0.0f && HIGHEST_CORNER_PER_SAMPLE_RATE < 0.5f,
-              "HIGHEST_CORNER_PER_SAMPLE_RATE must be above 0 and below 0.5 (tan has its pole at fs / 2)");
-static_assert(FILTER_AT_KNOB_MIN_HZ < HIGHEST_CORNER_PER_SAMPLE_RATE * static_cast<float>(fx::audio::SAMPLE_RATE_HZ),
-              "FILTER_AT_KNOB_MIN_HZ must be below 0.45 of the sample rate");
-static_assert(FILTER_AT_KNOB_MAX_HZ < HIGHEST_CORNER_PER_SAMPLE_RATE * static_cast<float>(fx::audio::SAMPLE_RATE_HZ),
-              "FILTER_AT_KNOB_MAX_HZ must be below 0.45 of the sample rate");
-}  // namespace fx::filter
+namespace fx::tone {
+// The corner of the TONE high-pass at each end of the knob, on an exponential curve (equal ratio per turn) between
+// them. At TONE 0 the filter is exactly flat whatever the minimum is; it only keeps the low-pass inside at a real
+// corner, so the filter leaves and returns to flat cleanly.
+inline constexpr float TONE_AT_KNOB_MIN_HZ = 40.0f;
+static_assert(TONE_AT_KNOB_MIN_HZ >= 20.0f && TONE_AT_KNOB_MIN_HZ <= 500.0f,
+              "TONE_AT_KNOB_MIN_HZ must be between 20 and 500");
+inline constexpr float TONE_AT_KNOB_MAX_HZ = 2000.0f;
+static_assert(TONE_AT_KNOB_MAX_HZ >= 200.0f && TONE_AT_KNOB_MAX_HZ <= 5000.0f,
+              "TONE_AT_KNOB_MAX_HZ must be between 200 and 5000");
+static_assert(TONE_AT_KNOB_MIN_HZ < TONE_AT_KNOB_MAX_HZ, "TONE_AT_KNOB_MIN_HZ must be below TONE_AT_KNOB_MAX_HZ");
+static_assert(TONE_AT_KNOB_MAX_HZ <
+                  fx::audio::HIGHEST_CORNER_PER_SAMPLE_RATE * static_cast<float>(fx::audio::SAMPLE_RATE_HZ),
+              "TONE_AT_KNOB_MAX_HZ must be below 0.45 of the sample rate");
+}  // namespace fx::tone
 
 namespace fx::output {
 // The wet signal never goes above this, of full scale (spec section 6, "Protection").

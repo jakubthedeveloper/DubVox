@@ -11,8 +11,8 @@
 
 using fx::delay::TIME_AT_KNOB_MAX_MS;
 using fx::delay::TIME_AT_KNOB_MIN_MS;
-using fx::filter::FILTER_AT_KNOB_MAX_HZ;
-using fx::filter::FILTER_AT_KNOB_MIN_HZ;
+using fx::tone::TONE_AT_KNOB_MAX_HZ;
+using fx::tone::TONE_AT_KNOB_MIN_HZ;
 using fx::plate::PLATE_DECAY_AT_SPACE_MAX_S;
 using fx::plate::PLATE_DECAY_AT_SPACE_MIN_S;
 using fx::panel::PanelState;
@@ -39,12 +39,12 @@ fx::effects::FxParameters parametersWith(void (*setKnob)(PanelState&, float), fl
     return fx::panel::parametersFor(panel);
 }
 
-fx::effects::FxParameters parametersAtFilter(float filter) {
-    return parametersWith([](PanelState& panel, float position) { panel.filter = position; }, filter);
+fx::effects::FxParameters parametersAtLevel(float level) {
+    return parametersWith([](PanelState& panel, float position) { panel.level = position; }, level);
 }
 
-fx::effects::FxParameters parametersAtFocus(float focus) {
-    return parametersWith([](PanelState& panel, float position) { panel.focus = position; }, focus);
+fx::effects::FxParameters parametersAtTone(float tone) {
+    return parametersWith([](PanelState& panel, float position) { panel.tone = position; }, tone);
 }
 
 fx::effects::FxParameters parametersAtSpace(float space) {
@@ -71,17 +71,17 @@ float curveKnob(size_t step) { return static_cast<float>(step) / static_cast<flo
 
 void testTheExponentialCurveIsExactAtBothEndsWhicheverEndIsLarger() {
     using fx::panel::onExponentialCurve;
-    assertExactly(FILTER_AT_KNOB_MIN_HZ, onExponentialCurve(0.0f, FILTER_AT_KNOB_MIN_HZ, FILTER_AT_KNOB_MAX_HZ));
-    assertExactly(FILTER_AT_KNOB_MAX_HZ, onExponentialCurve(1.0f, FILTER_AT_KNOB_MIN_HZ, FILTER_AT_KNOB_MAX_HZ));
-    assertExactly(FILTER_AT_KNOB_MAX_HZ, onExponentialCurve(0.0f, FILTER_AT_KNOB_MAX_HZ, FILTER_AT_KNOB_MIN_HZ));
-    assertExactly(FILTER_AT_KNOB_MIN_HZ, onExponentialCurve(1.0f, FILTER_AT_KNOB_MAX_HZ, FILTER_AT_KNOB_MIN_HZ));
+    assertExactly(TONE_AT_KNOB_MIN_HZ, onExponentialCurve(0.0f, TONE_AT_KNOB_MIN_HZ, TONE_AT_KNOB_MAX_HZ));
+    assertExactly(TONE_AT_KNOB_MAX_HZ, onExponentialCurve(1.0f, TONE_AT_KNOB_MIN_HZ, TONE_AT_KNOB_MAX_HZ));
+    assertExactly(TONE_AT_KNOB_MAX_HZ, onExponentialCurve(0.0f, TONE_AT_KNOB_MAX_HZ, TONE_AT_KNOB_MIN_HZ));
+    assertExactly(TONE_AT_KNOB_MIN_HZ, onExponentialCurve(1.0f, TONE_AT_KNOB_MAX_HZ, TONE_AT_KNOB_MIN_HZ));
 }
 
 void testTheExponentialCurveHasAnEqualRatioPerTurn() {
     for (size_t step = 0; step < CURVE_STEPS; ++step) {
         const float knob = curveKnob(step);
-        const double expected = onExponentialCurveInDouble(knob, FILTER_AT_KNOB_MIN_HZ, FILTER_AT_KNOB_MAX_HZ);
-        const float actual = fx::panel::onExponentialCurve(knob, FILTER_AT_KNOB_MIN_HZ, FILTER_AT_KNOB_MAX_HZ);
+        const double expected = onExponentialCurveInDouble(knob, TONE_AT_KNOB_MIN_HZ, TONE_AT_KNOB_MAX_HZ);
+        const float actual = fx::panel::onExponentialCurve(knob, TONE_AT_KNOB_MIN_HZ, TONE_AT_KNOB_MAX_HZ);
         assertWithinRelativeTolerance(expected, actual);
     }
 }
@@ -90,23 +90,39 @@ void testTheExponentialCurveRisesOrFallsMonotonically() {
     for (size_t step = 1; step < CURVE_STEPS; ++step) {
         const float before = curveKnob(step - 1);
         const float after = curveKnob(step);
-        TEST_ASSERT_TRUE(fx::panel::onExponentialCurve(after, FILTER_AT_KNOB_MIN_HZ, FILTER_AT_KNOB_MAX_HZ) >
-                         fx::panel::onExponentialCurve(before, FILTER_AT_KNOB_MIN_HZ, FILTER_AT_KNOB_MAX_HZ));
-        TEST_ASSERT_TRUE(fx::panel::onExponentialCurve(after, FILTER_AT_KNOB_MAX_HZ, FILTER_AT_KNOB_MIN_HZ) <
-                         fx::panel::onExponentialCurve(before, FILTER_AT_KNOB_MAX_HZ, FILTER_AT_KNOB_MIN_HZ));
+        TEST_ASSERT_TRUE(fx::panel::onExponentialCurve(after, TONE_AT_KNOB_MIN_HZ, TONE_AT_KNOB_MAX_HZ) >
+                         fx::panel::onExponentialCurve(before, TONE_AT_KNOB_MIN_HZ, TONE_AT_KNOB_MAX_HZ));
+        TEST_ASSERT_TRUE(fx::panel::onExponentialCurve(after, TONE_AT_KNOB_MAX_HZ, TONE_AT_KNOB_MIN_HZ) <
+                         fx::panel::onExponentialCurve(before, TONE_AT_KNOB_MAX_HZ, TONE_AT_KNOB_MIN_HZ));
     }
 }
 
-void testTheFilterFrequencyIsExactAtBothEndsAndTheGeometricMeanInTheMiddle() {
-    assertExactly(FILTER_AT_KNOB_MIN_HZ, parametersAtFilter(0.0f).filterHz);
-    assertExactly(FILTER_AT_KNOB_MAX_HZ, parametersAtFilter(1.0f).filterHz);
-    const double geometricMean =
-        std::sqrt(static_cast<double>(FILTER_AT_KNOB_MIN_HZ) * static_cast<double>(FILTER_AT_KNOB_MAX_HZ));
-    assertWithinRelativeTolerance(geometricMean, parametersAtFilter(HALF).filterHz);
+void testTheDelayLevelIsZeroAtLevelZeroAndTheMaximumAtLevelOne() {
+    assertExactly(0.0f, parametersAtLevel(0.0f).delayLevel);
+    assertExactly(fx::delay::DELAY_LEVEL_MAX, parametersAtLevel(1.0f).delayLevel);
 }
 
-void testTheFocusIsTheFocusKnob() {
-    for (float focus : {0.0f, HALF, 1.0f}) assertExactly(focus, parametersAtFocus(focus).focus);
+void testTheDelayLevelRisesWithTheLevelKnob() {
+    for (size_t step = 0; step + 1 < CURVE_STEPS; ++step) {
+        const float before = static_cast<float>(step) / static_cast<float>(CURVE_STEPS - 1);
+        const float after = static_cast<float>(step + 1) / static_cast<float>(CURVE_STEPS - 1);
+        TEST_ASSERT_TRUE(parametersAtLevel(after).delayLevel > parametersAtLevel(before).delayLevel);
+    }
+}
+
+void testTheToneIsExactlyFlatAtToneZeroAndTheHighpassAloneAtToneOne() {
+    assertExactly(0.0f, parametersAtTone(0.0f).toneAmount);
+    assertExactly(1.0f, parametersAtTone(1.0f).toneAmount);
+    assertExactly(TONE_AT_KNOB_MAX_HZ, parametersAtTone(1.0f).toneHz);
+}
+
+void testTheToneCornerRisesWithTheToneKnob() {
+    for (size_t step = 0; step + 1 < CURVE_STEPS; ++step) {
+        const float before = static_cast<float>(step) / static_cast<float>(CURVE_STEPS - 1);
+        const float after = static_cast<float>(step + 1) / static_cast<float>(CURVE_STEPS - 1);
+        TEST_ASSERT_TRUE(parametersAtTone(after).toneHz > parametersAtTone(before).toneHz);
+        TEST_ASSERT_TRUE(parametersAtTone(after).toneAmount > parametersAtTone(before).toneAmount);
+    }
 }
 
 void testTheReverbLevelIsTheSpaceKnob() {
@@ -151,8 +167,10 @@ void runPanelVoicingTests() {
     RUN_TEST(testTheExponentialCurveIsExactAtBothEndsWhicheverEndIsLarger);
     RUN_TEST(testTheExponentialCurveHasAnEqualRatioPerTurn);
     RUN_TEST(testTheExponentialCurveRisesOrFallsMonotonically);
-    RUN_TEST(testTheFilterFrequencyIsExactAtBothEndsAndTheGeometricMeanInTheMiddle);
-    RUN_TEST(testTheFocusIsTheFocusKnob);
+    RUN_TEST(testTheDelayLevelIsZeroAtLevelZeroAndTheMaximumAtLevelOne);
+    RUN_TEST(testTheDelayLevelRisesWithTheLevelKnob);
+    RUN_TEST(testTheToneIsExactlyFlatAtToneZeroAndTheHighpassAloneAtToneOne);
+    RUN_TEST(testTheToneCornerRisesWithTheToneKnob);
     RUN_TEST(testTheReverbLevelIsTheSpaceKnob);
     RUN_TEST(testTheReverbDecayIsExactAtBothEndsOfTheSpaceKnob);
 }

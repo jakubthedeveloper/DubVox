@@ -7,4 +7,4 @@ input wav ../../../docs/guide/samples/count-two.wav at 2.2
 input wav ../../../docs/guide/samples/count-three.wav at 4.2
 set SEND 0
 set SPACE 0.8
-set FOCUS 0
+set TONE 0

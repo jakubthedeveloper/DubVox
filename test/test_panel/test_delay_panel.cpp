@@ -169,7 +169,8 @@ PanelState delayOnly(float send, float time) {
     PanelState panel;
     panel.send = send;
     panel.time = time;
-    return panel;  // FEEDBACK, FILTER, FOCUS and SPACE at 0
+    panel.level = KNOB_MAX;
+    return panel;  // FEEDBACK, TONE and SPACE at 0: the delay alone, its repeats at unity
 }
 
 PanelState withFeedback(PanelState panel, float feedback, DelayMode mode = DelayMode::Song) {

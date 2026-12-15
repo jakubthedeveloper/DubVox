@@ -14,12 +14,17 @@ float delayMsFor(float time) {
     return onStraightLine(time, fx::delay::TIME_AT_KNOB_MIN_MS, fx::delay::TIME_AT_KNOB_MAX_MS);
 }
 
-// Equal ratio per turn: an octave is the same turn of the knob anywhere on it.
-float filterHzFor(float filter) {
-    return onExponentialCurve(filter, fx::filter::FILTER_AT_KNOB_MIN_HZ, fx::filter::FILTER_AT_KNOB_MAX_HZ);
+// Placeholder straight line until the final LEVEL curve (T8).
+float delayLevelFor(float level) { return level * fx::delay::DELAY_LEVEL_MAX; }
+
+// Placeholder (T8 voices it, T13 replaces the filter): equal ratio per turn, so an octave is the same turn of the
+// knob anywhere on it.
+float toneHzFor(float tone) {
+    return onExponentialCurve(tone, fx::tone::TONE_AT_KNOB_MIN_HZ, fx::tone::TONE_AT_KNOB_MAX_HZ);
 }
 
-float focusFor(float focus) { return focus; }
+// Placeholder straight line (T8, T13).
+float toneAmountFor(float tone) { return tone; }
 
 // SPACE raises the level and the length of the reverb together (spec section 6); placeholder voicing.
 float reverbLevelFor(float space) { return space; }
@@ -44,8 +49,9 @@ fx::effects::FxParameters parametersFor(const PanelState& panel) {
     fx::effects::FxParameters parameters;
     parameters.sendGain = sendGainFor(panel.send);
     parameters.delayMs = delayMsFor(panel.time);
-    parameters.filterHz = filterHzFor(panel.filter);
-    parameters.focus = focusFor(panel.focus);
+    parameters.delayLevel = delayLevelFor(panel.level);
+    parameters.toneHz = toneHzFor(panel.tone);
+    parameters.toneAmount = toneAmountFor(panel.tone);
     parameters.reverbLevel = reverbLevelFor(panel.space);
     parameters.reverbDecaySeconds = reverbDecaySecondsFor(panel.space);
     return parameters;

@@ -47,6 +47,7 @@ PanelState panelWith(float send, float time) {
     panel.send = send;
     panel.time = time;
     panel.feedback = 0.0f;
+    panel.level = 1.0f;
     panel.space = 0.0f;
     return panel;
 }

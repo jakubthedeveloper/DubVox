@@ -52,6 +52,8 @@ void testSetPanelAndProcessAllocateNoMemory() {
     std::array<float, frames> wet{};
     fx::panel::PanelState panel;
     panel.send = 1.0f;
+    panel.level = 1.0f;
+    panel.tone = 1.0f;
     panel.space = 1.0f;
 
     const size_t before = allocationCount;

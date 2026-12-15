@@ -55,8 +55,8 @@ void assertPanel(const PanelState& panel, float send, float time, float feedback
     TEST_ASSERT_FLOAT_WITHIN(PANEL_TOLERANCE, send, panel.send);
     TEST_ASSERT_FLOAT_WITHIN(PANEL_TOLERANCE, time, panel.time);
     TEST_ASSERT_FLOAT_WITHIN(PANEL_TOLERANCE, feedback, panel.feedback);
-    TEST_ASSERT_FLOAT_WITHIN(PANEL_TOLERANCE, 0.0f, panel.filter);
-    TEST_ASSERT_FLOAT_WITHIN(PANEL_TOLERANCE, 0.0f, panel.focus);
+    TEST_ASSERT_FLOAT_WITHIN(PANEL_TOLERANCE, 0.0f, panel.level);
+    TEST_ASSERT_FLOAT_WITHIN(PANEL_TOLERANCE, 0.0f, panel.tone);
     TEST_ASSERT_FLOAT_WITHIN(PANEL_TOLERANCE, 0.0f, panel.space);
     TEST_ASSERT_FLOAT_WITHIN(PANEL_TOLERANCE, 1.0f, panel.pedal);
     TEST_ASSERT_TRUE(mode == panel.mode);
@@ -76,6 +76,15 @@ void testTheExampleScenarioParsesAndTheKnobsFollowIt() {
     assertPanel(fx::test::panelAt(scenario, 3.5f), 0.7f, 0.8f, 0.5f, DelayMode::Song);
     assertPanel(fx::test::panelAt(scenario, 4.5f), 0.7f, 0.8f, 0.5f, DelayMode::Chaos);
     assertPanel(fx::test::panelAt(scenario, 5.9f), 0.7f, 0.8f, 0.5f, DelayMode::Chaos);
+}
+
+void testLevelAndToneAreControls() {
+    const Scenario scenario = parsed("length 4\ninput sine 440\nset LEVEL 0.8\nmove TONE to 1 at 1 over 2\n");
+
+    TEST_ASSERT_FLOAT_WITHIN(PANEL_TOLERANCE, 0.8f, fx::test::panelAt(scenario, 0.0f).level);
+    TEST_ASSERT_FLOAT_WITHIN(PANEL_TOLERANCE, 0.0f, fx::test::panelAt(scenario, 0.5f).tone);
+    TEST_ASSERT_FLOAT_WITHIN(PANEL_TOLERANCE, 0.5f, fx::test::panelAt(scenario, 2.0f).tone);
+    TEST_ASSERT_FLOAT_WITHIN(PANEL_TOLERANCE, 1.0f, fx::test::panelAt(scenario, 3.5f).tone);
 }
 
 void testWithoutOtherStatementsTheTargetIsBypassAndThePanelIsAtItsDefaults() {
@@ -102,6 +111,8 @@ const std::string HEAD = "length 6\ninput sine 440\n";
 
 void testProblemUnknownKeyword() { assertErrorAtLine(3, HEAD + "wobble SEND 1\n"); }
 void testProblemUnknownControl() { assertErrorAtLine(3, HEAD + "set TIMR 0.5\n"); }
+void testProblemSettingARetiredKnob() { assertErrorAtLine(3, HEAD + "set FILTER 0.5\n"); }
+void testProblemMovingARetiredKnob() { assertErrorAtLine(3, HEAD + "move FOCUS to 1 at 1 over 1\n"); }
 void testProblemKnobValueAboveOne() { assertErrorAtLine(3, HEAD + "set SEND 1.5\n"); }
 void testProblemNegativeAt() { assertErrorAtLine(3, HEAD + "set SEND 0.5 at -1\n"); }
 void testProblemWordWhereANumberIsNeeded() { assertErrorAtLine(3, HEAD + "set SEND high\n"); }
@@ -236,10 +247,13 @@ void testAMissingWavFileGivesNoInput() {
 
 void runScenarioTests() {
     RUN_TEST(testTheExampleScenarioParsesAndTheKnobsFollowIt);
+    RUN_TEST(testLevelAndToneAreControls);
     RUN_TEST(testWithoutOtherStatementsTheTargetIsBypassAndThePanelIsAtItsDefaults);
     RUN_TEST(testCommentsBlankLinesAndWhitespaceAreIgnoredAndOptionsComeInAnyOrder);
     RUN_TEST(testProblemUnknownKeyword);
     RUN_TEST(testProblemUnknownControl);
+    RUN_TEST(testProblemSettingARetiredKnob);
+    RUN_TEST(testProblemMovingARetiredKnob);
     RUN_TEST(testProblemKnobValueAboveOne);
     RUN_TEST(testProblemNegativeAt);
     RUN_TEST(testProblemWordWhereANumberIsNeeded);

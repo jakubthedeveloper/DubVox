@@ -38,15 +38,15 @@ constexpr float GUARD_VALUE = 0.123f;
 constexpr size_t ALL_CORNER_COUNT = 256;
 constexpr size_t WET_ONLY_CORNER_COUNT = 64;
 
-// A bit of `bits` picks 0 or 1 for one control: SEND, TIME, FEEDBACK, FILTER, FOCUS, SPACE, pedal, mode.
+// A bit of `bits` picks 0 or 1 for one control: SEND, TIME, FEEDBACK, LEVEL, TONE, SPACE, pedal, mode.
 PanelState cornerPanel(unsigned bits) {
     const auto level = [bits](unsigned bit) { return ((bits >> bit) & 1u) != 0 ? 1.0f : 0.0f; };
     PanelState panel;
     panel.send = level(0);
     panel.time = level(1);
     panel.feedback = level(2);
-    panel.filter = level(3);
-    panel.focus = level(4);
+    panel.level = level(3);
+    panel.tone = level(4);
     panel.space = level(5);
     panel.pedal = level(6);
     panel.mode = level(7) != 0.0f ? DelayMode::Chaos : DelayMode::Song;
@@ -98,7 +98,7 @@ void assertFiniteForEveryCorner(const Signal& input) {
 
 void testDefaultPanelHasKnobsAtZeroPedalOpenAndModeSong() {
     const PanelState panel;
-    for (float knob : {panel.send, panel.time, panel.feedback, panel.filter, panel.focus, panel.space}) {
+    for (float knob : {panel.send, panel.time, panel.feedback, panel.level, panel.tone, panel.space}) {
         TEST_ASSERT_EQUAL_FLOAT(0.0f, knob);
     }
     TEST_ASSERT_EQUAL_FLOAT(fx::panel::PEDAL_UNPLUGGED, panel.pedal);

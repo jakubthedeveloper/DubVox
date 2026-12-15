@@ -41,8 +41,8 @@ struct ControlName {
     Control control;
 };
 constexpr ControlName CONTROL_NAMES[] = {
-    {"SEND", Control::Send},   {"TIME", Control::Time},   {"FEEDBACK", Control::Feedback}, {"FILTER", Control::Filter},
-    {"FOCUS", Control::Focus}, {"SPACE", Control::Space}, {"PEDAL", Control::Pedal},       {"MODE", Control::Mode}};
+    {"SEND", Control::Send},   {"TIME", Control::Time},   {"FEEDBACK", Control::Feedback}, {"LEVEL", Control::Level},
+    {"TONE", Control::Tone},   {"SPACE", Control::Space}, {"PEDAL", Control::Pedal},       {"MODE", Control::Mode}};
 
 struct InputKindName {
     const char* name;
@@ -402,8 +402,8 @@ fx::panel::PanelState panelAt(const Scenario& scenario, float seconds) {
     panel.send = valueAt(scenario, Control::Send, t);
     panel.time = valueAt(scenario, Control::Time, t);
     panel.feedback = valueAt(scenario, Control::Feedback, t);
-    panel.filter = valueAt(scenario, Control::Filter, t);
-    panel.focus = valueAt(scenario, Control::Focus, t);
+    panel.level = valueAt(scenario, Control::Level, t);
+    panel.tone = valueAt(scenario, Control::Tone, t);
     panel.space = valueAt(scenario, Control::Space, t);
     panel.pedal = valueAt(scenario, Control::Pedal, t);
     const bool chaos = valueAt(scenario, Control::Mode, t) >= MODE_CHAOS_VALUE;

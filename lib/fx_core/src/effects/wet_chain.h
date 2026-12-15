@@ -1,16 +1,16 @@
 #pragma once
 #include <cstddef>
 
-#include "effects/focus_filter.h"
 #include "effects/fx_memory.h"
 #include "effects/fx_parameters.h"
 #include "effects/output_stage.h"
 #include "effects/plate_reverb.h"
 #include "effects/tape_delay.h"
+#include "effects/tone_filter.h"
 
 namespace fx::effects {
 // The effects chain that turns the voice into the wet signal (spec section 4): SEND into the delay, the repeats
-// through the filter, the filtered repeats and the filtered voice into the reverb, and the repeats and the reverb
+// through LEVEL and TONE, the toned repeats and the toned voice into the reverb, and the repeats and the reverb
 // through the output stage.
 class WetChain {
  public:
@@ -26,14 +26,16 @@ class WetChain {
 
  private:
     float send(float voice) const;
+    float atLevel(float repeat) const;
     float repeatsOf(float voice);
     float reverbOf(float repeats, float voice);
 
     float sendGain_ = 0.0f;
+    float delayLevel_ = 0.0f;
     TapeDelay delay_;
-    // Two filters with one setting, each with its own state.
-    FocusFilter repeatFilter_;
-    FocusFilter voiceFilter_;
+    // Two TONE filters with one setting, each with its own state.
+    ToneFilter repeatTone_;
+    ToneFilter voiceTone_;
     PlateReverb plate_;
     OutputStage output_;
 };

@@ -212,7 +212,7 @@ Delay done when: all T7 tests pass. This is the core part of stage 3; the device
 
 **T12. Panel-level tone tests.** TONE at minimum leaves the repeats and the reverb input flat (within a set tolerance across the audio band); turning TONE up cuts more of the low end; no TONE setting boosts any frequency; turning TONE quickly makes no click; both filters (after LEVEL and on the voice into the reverb) follow the same knob.
 
-**T13. Tone filter.** Level 2 and 3. Design: a high-pass without resonance, its corner rising on an exponential curve to about 2 kHz **(proposal)**, built from TPT sections because they stay clean while modulated; one or two poles, chosen by ear from renders. Tests: flat at TONE 0, the corner rises monotonically with TONE, gain never above unity, stable and quiet while the coefficients move per sample and when TONE leaves or returns to 0.
+**T13. Tone filter.** (From T7a: the placeholder TONE blend `input - amount * lowpass` is flat at 0 and never boosts in frequency, but sharp edges can peak up to about 2 times the input at TONE 1; bounds on sample peaks after TONE use a factor of 2, and any "never louder than the voice" check holds only at TONE 0.) Level 2 and 3. Design: a high-pass without resonance, its corner rising on an exponential curve to about 2 kHz **(proposal)**, built from TPT sections because they stay clean while modulated; one or two poles, chosen by ear from renders. Tests: flat at TONE 0, the corner rises monotonically with TONE, gain never above unity, stable and quiet while the coefficients move per sample and when TONE leaves or returns to 0.
 
 ### Reverb (spec stage 4, part 2)
 

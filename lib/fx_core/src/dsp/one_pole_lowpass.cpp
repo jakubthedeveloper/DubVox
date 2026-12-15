@@ -10,7 +10,7 @@ namespace fx::dsp {
 namespace {
 constexpr float PI = 3.14159265358979f;
 constexpr float SAMPLE_RATE_HZ = static_cast<float>(fx::audio::SAMPLE_RATE_HZ);
-constexpr float HIGHEST_CORNER_HZ = fx::filter::HIGHEST_CORNER_PER_SAMPLE_RATE * SAMPLE_RATE_HZ;
+constexpr float HIGHEST_CORNER_HZ = fx::audio::HIGHEST_CORNER_PER_SAMPLE_RATE * SAMPLE_RATE_HZ;
 
 // Not above 0 (also NaN) is 0 Hz: the filter holds its state.
 float cornerKeptInRange(float hz) { return hz > 0.0f ? std::min(hz, HIGHEST_CORNER_HZ) : 0.0f; }

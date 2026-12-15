@@ -4,4 +4,4 @@ target box
 input vowel 220 at 0.2 for 1.5
 set SEND 0
 set SPACE 0.8
-set FOCUS 0
+set TONE 0

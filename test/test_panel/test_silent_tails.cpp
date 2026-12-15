@@ -18,7 +18,8 @@ using fx::test::Signal;
 namespace {
 constexpr float FULL_SEND = 1.0f;
 constexpr float TAIL_TIME = 0.6f;
-constexpr float FULL_FOCUS = 1.0f;
+constexpr float FULL_LEVEL = 1.0f;
+constexpr float FULL_TONE = 1.0f;
 constexpr float FULL_SPACE = 1.0f;
 constexpr float VOWEL_SECONDS = 2.0f;
 constexpr float VOWEL_HZ = 220.0f;
@@ -26,13 +27,16 @@ constexpr float VOWEL_LEVEL = 0.5f;
 // After the time limit the output must stay exactly 0 for this long.
 constexpr float STAYS_SILENT_SECONDS = 5.0f;
 constexpr double MS_PER_SECOND = 1000.0;
+// TONE never boosts any frequency, but a sample peak can still grow: input - amount * lowpass has an impulse
+// response summing to 1 + amount (1 - 2 G), at most 2. The one-pole state bound below stays the input peak.
+constexpr double TONE_PEAK_GAIN_BOUND = 2.0;
 
 PanelState tailPanel() {
     PanelState panel;
     panel.send = FULL_SEND;
     panel.time = TAIL_TIME;
-    panel.filter = 0.0f;
-    panel.focus = FULL_FOCUS;
+    panel.level = FULL_LEVEL;
+    panel.tone = FULL_TONE;
     panel.space = FULL_SPACE;
     return panel;
 }
@@ -45,15 +49,16 @@ size_t delayFramesAt(float time) {
     return static_cast<size_t>(std::lround(delayMs * fx::test::SAMPLE_RATE_HZ_DOUBLE / MS_PER_SECOND));
 }
 
-// From the end of the voice: the last repeat leaves the delay after the TIME delay, the repeat filter (FILTER 0) ends
-// its tail (the voice filter's ended earlier), and from then on the plate gets exact zeros. Its input is the
-// filtered repeat, at most SEND times the voice peak, plus the filtered voice, at most the voice peak (a low-pass
-// never exceeds its input peak). SPACE 1 gives PLATE_DECAY_AT_SPACE_MAX_S.
+// From the end of the voice: the last repeat leaves the delay after the TIME delay, the repeat TONE filter ends its
+// tail (its slowest corner, TONE_AT_KNOB_MIN_HZ, bounds it; the voice filter's ended earlier), and from then on the
+// plate gets exact zeros. Its input is the repeat, at most SEND times the voice peak (LEVEL 1 never boosts) times
+// TONE_PEAK_GAIN_BOUND, plus the voice through TONE, at most the voice peak times the same bound.
+// SPACE 1 gives PLATE_DECAY_AT_SPACE_MAX_S.
 size_t framesToExactZeroAfterTheVoice(double voicePeak) {
     const double repeatPeak = static_cast<double>(FULL_SEND) * voicePeak;
-    const double plateInputPeak = repeatPeak + voicePeak;
+    const double plateInputPeak = TONE_PEAK_GAIN_BOUND * (repeatPeak + voicePeak);
     const size_t decayFrames =
-        fx::test::onePoleFramesToExactZero(fx::filter::FILTER_AT_KNOB_MIN_HZ, repeatPeak) +
+        fx::test::onePoleFramesToExactZero(fx::tone::TONE_AT_KNOB_MIN_HZ, repeatPeak) +
         fx::test::plateFramesToExactZero(static_cast<double>(fx::plate::PLATE_DECAY_AT_SPACE_MAX_S), plateInputPeak);
     return delayFramesAt(TAIL_TIME) + fx::test::withTailMargin(decayFrames);
 }
