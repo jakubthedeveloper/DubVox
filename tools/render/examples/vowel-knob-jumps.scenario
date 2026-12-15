@@ -1,0 +1,14 @@
+# A long sung "ah" at 220 Hz with the delay on, and SEND, LEVEL and FEEDBACK each jumping in one block: every jump is
+# smoothed, so you hear the level change but no click or zipper.
+length 12
+target box
+input vowel 220 at 0.2 for 10
+set SEND 0.2
+set TIME 0.3
+set LEVEL 0.6
+set FEEDBACK 0.3
+set SEND 0.9 at 2
+set LEVEL 1 at 4
+set LEVEL 0.3 at 6
+set FEEDBACK 0.8 at 8
+set SEND 0 at 10
