@@ -4,7 +4,7 @@
 
 #include "dsp/flush_to_zero.h"
 #include "dsp/frames.h"
-#include "dsp/loop_saturation.h"
+#include "dsp/cubic_saturation.h"
 #include "dsp/soft_clip.h"
 #include "fx_config.h"
 

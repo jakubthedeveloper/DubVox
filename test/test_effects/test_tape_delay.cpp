@@ -1383,9 +1383,9 @@ void testWithTheConfiguredCharacterASongTailEndsInExactZeros() {
 constexpr float CURVE_OSCILLATION_SECONDS = 20.0f;
 constexpr float SUSTAIN_TEST_DELAY_MS = 400.0f;
 constexpr size_t SUSTAIN_PASSES_CHECKED = 30;
-// A loop that did not oscillate would prove nothing. The cubic holds the oscillation where its gain at the level meets
-// 1 / the loop gain (about 0.65); a loop that only decays at the SONG maximum is below 1e-8 after the 400 passes of
-// the run.
+// A loop that did not oscillate would prove nothing. The cubic holds the oscillation at the level where its gain meets
+// 1 / the loop gain (an oscillation peak of about 0.62, measured); a loop that only decays at the SONG
+// maximum is below 1e-8 after the 400 passes of the run.
 constexpr float CURVE_OSCILLATION_FLOOR = 0.1f;
 
 // The T9a bound: the clip ceiling plus the sent input.

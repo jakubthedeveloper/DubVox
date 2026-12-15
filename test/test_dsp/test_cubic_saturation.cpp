@@ -5,7 +5,7 @@
 #include <limits>
 #include <vector>
 
-#include "dsp/loop_saturation.h"
+#include "dsp/cubic_saturation.h"
 #include "failure_messages.h"
 #include "fx_config.h"
 
@@ -197,7 +197,7 @@ void testACurveBuiltAtCompileTimeIsTheSameCurve() {
 }
 }  // namespace
 
-void runLoopSaturationTests() {
+void runCubicSaturationTests() {
     RUN_TEST(testTheCubicIsOdd);
     RUN_TEST(testTheCubicIsExactlyZeroAtZero);
     RUN_TEST(testTheCubicNeverGoesAboveTheCeiling);

@@ -1,6 +1,7 @@
 #!/usr/bin/env bash
 # Renders one scenario through the box with its tape character (box) and without it (box-plain), to hear what the
-# character does, from the project root:
+# character does, from the project root. box-plain has the configured loop low-pass corner too (not the T9b 6000 Hz),
+# so the two differ only in the wobble and the saturation:
 #
 #   tools/render-candidates.sh <scenario file>
 #

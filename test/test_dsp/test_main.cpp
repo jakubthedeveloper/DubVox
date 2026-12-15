@@ -18,7 +18,7 @@ void runTapeReadHeadTests();
 void runXorshiftNoiseTests();
 void runQuadratureOscillatorTests();
 void runTapeWobbleTests();
-void runLoopSaturationTests();
+void runCubicSaturationTests();
 
 void setUp() {}
 void tearDown() {}
@@ -46,6 +46,6 @@ int main() {
     runXorshiftNoiseTests();
     runQuadratureOscillatorTests();
     runTapeWobbleTests();
-    runLoopSaturationTests();
+    runCubicSaturationTests();
     return UNITY_END();
 }

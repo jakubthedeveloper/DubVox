@@ -9,7 +9,7 @@
 #include <new>
 
 #include "box_memory.h"
-#include "dsp/loop_saturation.h"
+#include "dsp/cubic_saturation.h"
 #include "dsp/tape_wobble.h"
 #include "effects/tape_character.h"
 #include "fx_config.h"

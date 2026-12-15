@@ -114,7 +114,7 @@ Buffers are passed in from outside (`FxMemory`), so the ESP32 code can put the d
 - Controls in: eight raw ADS7830 codes into `PanelReader`, on the control core.
 - Between the cores: `PanelInbox`.
 - Indicator out: the clip flag to the LED driver, on the control core.
-- The stage 2 CPU check (from T5): run the full chain with a tail decaying into silence for about 30 s after the input stops (whether the ESP32 FPU is slow on denormals is unverified), and with an input loud enough to keep the output above the soft clip knee on every sample (`tanhf` per sample; T9 adds a second clip in the loop, since T9c the cubic, a polynomial without `tanhf`, plus the tape wobble per sample; their cost on the ESP32 is unverified).
+- The stage 2 CPU check (from T5): run the full chain with a tail decaying into silence for about 30 s after the input stops (whether the ESP32 FPU is slow on denormals is unverified), and with an input loud enough to keep the output above the soft clip knee on every sample (`tanhf` per sample; T9 adds a second clip in the loop, since T9c the cubic, a polynomial without `tanhf`, plus the tape wobble per sample; their cost on the ESP32 is unverified). In the cubic, `x * x` is subnormal for |x| of about 3e-23 to 1.1e-19, which the last pass of a decaying tail can reach (nothing subnormal is stored: the loop write goes through `flushToZero`); if stage 2 measures a cost there, the fix is a guard at the top of `CubicSaturation::process`: `if (magnitude < EXACT_ZERO_BELOW) return x;` (below it the cubic term is far under one float step of x).
 - Stage 2 also plays again after a tail has reached exact zeros (from T6a): no pop (ES8388 register 0x19 = 0x22, section 8.2).
 - Stage 2 runs the four T6 bench cases (`silent`, `typical`, `loud`, `tail`) on the ESP32. Their signals do not fit there (30 s of silence is 5.3 MB of `float`), so the device harness generates the input per block, and reports both the average and the slowest block against the 1.45 ms deadline of a 64-frame block. It also runs the T9b `glide` case (repeated jumps between the TIME ends, the read head searching up to about 24 tape positions per sample in PSRAM) and reports its slowest block.
 
@@ -208,9 +208,9 @@ Built (2026-12-15): round 1 rendered every candidate (wow strength, hiss at the 
 
 **T10. Delay building blocks.** Level 3 tests:
 - `DelayLine`: wrap-around, integer read, buffer from injected memory;
-- `Interpolator`: fractional read accuracy on a sine, no zipper noise while the read position moves. Linear and cubic Hermite both behind one interface, chosen by ear in T2 and by cost with the T6 bench (T10 adds a target or case per interpolator). From T9b: `DELAY_MEMORY_FRAMES` and the longest delay already derive from `OLDER_TAPS`/`NEWER_TAPS`; the cubic interpolator must also give exactly the older frame at fraction 0 without reading the newer taps (the shortest delay depends on it); `TapeDelay::Interpolator` is a compile-time alias, so comparing interpolators side by side needs a template or a build flag. From T9c: wobble shortens the shortest delay by a factor 1/(1 + depth); that is safe with the linear read (the read head stops at 1 frame back), but a cubic interpolator's newer tap needs `SHORTEST_DELAY_FRAMES` to cover the sped-up tape, or the read head's lower bound raised to 1 + `NEWER_TAPS`;
+- `Interpolator`: fractional read accuracy on a sine, no zipper noise while the read position moves. Linear and cubic Hermite both behind one interface, chosen by ear in T2 and by cost with the T6 bench (T10 adds a target or case per interpolator). From T9b: `DELAY_MEMORY_FRAMES` and the longest delay already derive from `OLDER_TAPS`/`NEWER_TAPS`; the cubic interpolator must also give exactly the older frame at fraction 0 without reading the newer taps (the shortest delay depends on it); `TapeDelay::Interpolator` is a compile-time alias, so comparing interpolators side by side needs a template or a build flag. From T9c: wobble shortens the shortest delay by a factor 1/(1 + depth); that is safe with the linear read (the read head stops at 1 frame back), but a cubic interpolator's newer tap needs `SHORTEST_DELAY_FRAMES` to cover the sped-up tape, or the read head's lower bound raised to 1 + `NEWER_TAPS`. Also from T9c: with the wobble on, the read point is between frames on almost every frame, so the interpolator is part of every repeat's sound and of each pass's high-frequency loss (linear at fraction 0.5 is cos(pi f / fs): about -0.45 dB at 4.5 kHz per pass). Compare the interpolators on `box` with `tape-character-count.scenario`, and redo the 4.5 kHz real-voice check of the loop low-pass after the interpolator is chosen;
 - `Glide`: step response, time to reach the target, no overshoot, no denormals in long silence (`flushToZero` from T6a): done in T9b as the level-3 `TapeMotor` (an integer tape speed whose glide share is a `Smoother`), with these tests;
-- `SoftClip` (built in T5 for the output stage): its tests from T5 stay; T10 only checks its use inside the delay loop;
+- `SoftClip` (built in T5 for the output stage; in the loop only for `TapeCharacter::none()`) and `CubicSaturation` (the device's loop saturation, T9c): their tests stay; nothing left for T10;
 - `Svf` high-pass and low-pass: response at the corner and far from it matches the design formula, stays quiet while the corner moves.
 
 **T11. Control conditioning and core handoff.** (From T5: `PanelReader` gives finite values in 0..1 for any raw code.) Level 3 tests on `KnobConditioner`, `SwitchDecoder`, `PanelReader` and `PanelInbox`:
@@ -218,7 +218,6 @@ Built (2026-12-15): round 1 rendered every candidate (wow strength, hiss at the 
 - a slow turn over the full range gives no step bigger than the configured limit (no stairs), with TIME as the hardest case. RudeBox applies a change only after 2 LSB, which is fine for drum settings captured at a hit but would make TIME move in steps;
 - a fast turn reaches the target within the configured time;
 - the SONG/CHAOS channel switches with hysteresis and never chatters;
-- the pedal channel at full scale reads as 1.0 (pedal unplugged, spec section 7 proposal);
 - `PanelInbox`: with a writer thread and a reader thread on the host, the reader never sees a half-written `PanelState`, and never blocks.
 
 Delay done when: all T7 tests pass. This is the core part of stage 3; the device part (pedal and knobs on the real box) comes on top of it.
@@ -241,6 +240,10 @@ Delay done when: all T7 tests pass. This is the core part of stage 3; the device
 
 **T17. Clip indicator.** `ClipMeter` tests: the flag comes on when the input peak passes -3 dBFS, stays on for 150 ms so a short peak is visible, and goes off after it.
 
+### Pedal (moved to the end by Jakub on 2026-12-15)
+
+**T18. Pedal channel.** The pedal formula, its smoothing and its click tests are done (T7, T8, T9a). What is left, level 3 tests on the pedal channel of `PanelReader` and `KnobConditioner`: the pedal channel at full scale reads as 1.0 (pedal unplugged, spec section 7 proposal); a pedal at rest with ±1 LSB of noise does not move; a fast sweep reaches its target within the configured time. The model and wiring of the pedal (spec section 12) come first.
+
 ## 7. Decisions
 
 ### 7.1 Decided
@@ -254,6 +257,7 @@ Delay done when: all T7 tests pass. This is the core part of stage 3; the device
 | FEEDBACK knob | The lower part of the knob (`FEEDBACK_SHARED_KNOB_RANGE`, 0.8 to start with) is the same in both modes. Only the top part differs: up to 0.95 in SONG, up to about 1.1 in CHAOS. No dead zone, and the switch matters only at high feedback |
 | Glide | Tape motor model: the speed (1/time) glides with inertia over `TIME_GLIDE_MS` and the delay time follows from it, so the pitch of the repeats moves by the ratio of the speeds, like on tape. Compared by ear with a plain time glide in T2 |
 | Delay interpolation | Linear and cubic Hermite behind one interface, chosen by ear and CPU cost |
+| Tape character | Wow 0.2 %, flutter 0.05 % and drift 0.1 % on the tape speed; the cubic loop saturation; loop low-pass at 4.5 kHz (to be checked with a real voice); no hiss. One sound, no panel control (T9c, chosen by Jakub by ear) |
 | Plate algorithm | Candidates rendered and chosen by ear |
 | I/O latency | Subtracted from the internal delay, so the first repeat comes when TIME says. The latency is a configuration constant measured in stage 2 |
 | Audio block size | Smaller than the 256 frames in RudeBox (for example 64 or 128), to keep the wet latency low, if the CPU allows |

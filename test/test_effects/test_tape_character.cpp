@@ -36,7 +36,7 @@ void testTheConfiguredCharacterSaturatesOnTheCubic() {
     TEST_ASSERT_TRUE(TapeCharacter::configured().saturation == LoopSaturation::Cubic);
 }
 
-void testNoneHasNoWobbleAndTheT9bLoopClip() {
+void testNoneHasNoWobbleAndTheKneeClip() {
     const TapeCharacter character = TapeCharacter::none();
     TEST_ASSERT_TRUE(character.wowDepth == 0.0f);
     TEST_ASSERT_TRUE(character.flutterDepth == 0.0f);
@@ -209,7 +209,7 @@ void testTheLoopLowpassCornerIsKeptAsTheLowpassKeepsIt() {
 void runTapeCharacterTests() {
     RUN_TEST(testTheConfiguredCharacterHoldsTheConfiguredValues);
     RUN_TEST(testTheConfiguredCharacterSaturatesOnTheCubic);
-    RUN_TEST(testNoneHasNoWobbleAndTheT9bLoopClip);
+    RUN_TEST(testNoneHasNoWobbleAndTheKneeClip);
     RUN_TEST(testTheWobbleSettingsTakeTheWowFlutterAndDriftFieldsInOrder);
     RUN_TEST(testTheWobbleDepthSumAddsTheWowFlutterAndDriftDepths);
     RUN_TEST(testWithEveryDepthZeroTheWobbleAtMaximumIsTheCharacterUnchanged);
