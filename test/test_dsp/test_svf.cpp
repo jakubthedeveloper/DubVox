@@ -425,8 +425,10 @@ void testAfterNoiseBothOutputsEndInExactZeros() {
     }
 }
 
-// A guard on the flush, beside the exact-zero test above: after the tail, an impulse gives the outputs of a new filter,
-// bit for bit.
+// A guard on the flush, beside the exact-zero test above. That test sees only the two outputs at silence; this one
+// shows that the whole filter is back to its initial state: a state the outputs do not show at silence (a band-pass
+// state left over, or a flush that cleared one state of the pair and not the other) would change the impulse response,
+// which must equal that of a new filter bit for bit.
 void testAfterTheTailAnImpulseGivesTheResponseOfANewFilter() {
     TailRun run = noiseThenSilence();
     const Signal impulse = fx::test::impulse(IMPULSE_RESPONSE_FRAMES, 0);
@@ -440,6 +442,7 @@ void testAfterTheTailAnImpulseGivesTheResponseOfANewFilter() {
         }
     }
 }
+
 // ---- No state stays a denormal while the other one holds a value.
 
 constexpr float CONSTANT_CORNER_HZ = 1000.0f;

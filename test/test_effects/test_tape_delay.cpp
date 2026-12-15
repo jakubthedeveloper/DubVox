@@ -1367,13 +1367,15 @@ void testOnASmallerMemoryTheFullestWobbleNeverDropsARepeat() {
 // ring is the burst before it, so a read that wrapped past the latest written frame to the oldest would show it.
 constexpr size_t SHORTEST_DELAY_RING_FRAMES = 4000;
 constexpr float LOUD_BURST_LEVEL = FULL_SCALE;
-// The newest tap's weight at the fastest tape is at most about 2e-4 (fraction t up to 0.02, Hermite weight
-// t^2 (1 - t) / 2): a quiet tone lets a full-scale frame read there stand out above the bound.
-constexpr float QUIET_TONE_LEVEL = 1e-4f;
+// The newest tap's weight is t^2 (1 - t) / 2 (Hermite): at the fullest wobble the fraction t at 2 frames back reaches
+// about 0.018 and averages about 0.0075 (measured), a weight of up to 1.6e-4 and about 3e-5 on average. The quiet tone
+// is far below that, so a full-scale frame read from the oldest tape stands out above the bound on many frames, not
+// only where the largest fraction meets a peak of the burst.
+constexpr float QUIET_TONE_LEVEL = 1e-6f;
 constexpr size_t SECTION_FADE_FRAMES = 200;
 // The send high-pass's transient after a burst (time constant 2 ms at 80 Hz) is far below the quiet tone after
-// 1000 frames (11 time constants); the burst is still the oldest tape for the 3000 frames after that.
-constexpr size_t AFTER_BURST_SETTLE_FRAMES = 1000;
+// 2000 frames (22 time constants, e^-22 = 3e-10); the burst is still the oldest tape for the 2000 frames after that.
+constexpr size_t AFTER_BURST_SETTLE_FRAMES = 2000;
 // The Hermite read is at most 1.25 times its largest tap, the linear read at most its largest tap.
 constexpr double LARGEST_READ_PER_TAP = 1.25;
 
@@ -1399,8 +1401,10 @@ TakingTurns loudAndQuietTakingTurns() {
     return turns;
 }
 
-// T10 criterion 20: at the shortest delay a faster tape can bring the read point within a frame of the write: the
-// newest tap is then edge-held on the latest written frame, never read from the oldest tape, and the repeat goes on.
+// T10 criterion 20: at the shortest delay (2 frames) a faster tape brings the read point under 2 frames, so the
+// Hermite read's newest tap is at 0 frames back: it is edge-held on the latest written frame (DelayLine's
+// readBeforeWrite), never read from the oldest tape, and the repeat goes on. (The saturation in the interpolator's own
+// newer taps needs a read at 1 frame back between frames, which the read head never gives; its level 3 tests cover it.)
 void testAtTheShortestDelayTheFullestWobbleNeverDropsARepeat() {
     const size_t ring = SHORTEST_DELAY_RING_FRAMES;
     const TakingTurns turns = loudAndQuietTakingTurns();
