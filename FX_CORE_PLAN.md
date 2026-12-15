@@ -27,7 +27,7 @@ Level 2  EFFECTS AND ROUTING   how the effects sound and how they are connected
          WetChain, TapeDelay, ToneFilter, PlateReverb, OutputStage, ClipMeter
 
 Level 3  TECHNICAL DETAILS     DSP building blocks, control conditioning, core handoff
-         DelayLine, Interpolator, Glide, Smoother, Svf, SoftClip, DcBlocker,
+         DelayLine, TapePositions, TapeReadHead, TapeMotor, LinearInterpolator, Smoother, Svf, SoftClip, DcBlocker,
          Allpass, KnobConditioner, SwitchDecoder, PanelReader, PanelInbox
 ```
 
@@ -69,7 +69,7 @@ float WetChain::processSample(float voice) {
 
 ### 3.3 Level 3 - technical details
 
-- Audio: `DelayLine` (ring buffer of `float` over injected memory), `Interpolator` (fractional read), `Glide` (inertia for TIME), `Smoother` (parameter smoothing), `Svf` (filter sections that stay stable while modulated), `OnePoleLowpass` (TPT, stable while modulated), `SoftClip` (curve), `DcBlocker`, `Allpass` (reverb diffusion), `DampedComb` (the rough plate of T5).
+- Audio: `DelayLine` (ring buffer of `float` over injected memory), `TapePositions` (the tape position of every frame, T9b), `TapeReadHead` (finds the read point on the tape), `LinearInterpolator` (fractional read; cubic Hermite may replace it in T10), `TapeMotor` (the plan's Glide: tape speed with inertia for TIME), `Smoother` (parameter smoothing), `Svf` (filter sections that stay stable while modulated), `OnePoleLowpass` (TPT, stable while modulated), `SoftClip` (curve), `DcBlocker`, `Allpass` (reverb diffusion), `DampedComb` (the rough plate of T5).
 - Controls: `KnobConditioner` (8-bit value to a smooth 0..1 without steps or wobble), `SwitchDecoder` (SONG/CHAOS read through an ADC channel, with hysteresis), `PanelReader` (eight raw codes to a `PanelState`).
 - Core handoff: `PanelInbox`, a lock-free single-writer, single-reader slot that carries the latest `PanelState` from the control core to the audio core, and the clip flag back.
 
@@ -191,10 +191,16 @@ Done when: no FILTER or FOCUS is left in code, tests or tools, and `native`, `es
 - the send high-pass removes low end below `SEND_HIGHPASS_HZ`;
 - the repeat level follows LEVEL, smoothed, never a step, and reaches exact zero at LEVEL 0.
 
+**T9c. Tape character.** (Added 2026-12-15 at Jakub's request, after T9b.) Candidates rendered and chosen by ear; one sound ships, not a panel option (spec section 6, "one repeat sound"):
+- wow and flutter: a slow, slightly random speed offset added to the tape position step in `TapeMotor` (never to the glided speed). Plan 4.4 then needs wow headroom of about the depth times the longest delay, with a test that at the longest TIME with full wow the read head always has tape after start-up. Wow on the motor moves both heads, so the wobble of a repeat depends on TIME (true to tape); the alternative is flutter on the read point only, decided by ear. The exact T4, T5 and T9a tests run with wow off, without loosening them (for example a wow depth setting that the tests set to 0);
+- hiss: very quiet (about -60 to -70 dB), gated by the loop signal so silent input still gives exact zeros (T3, T6a), seeded state inside the object; decide whether it enters the loop (it builds up with feedback and can start self-oscillation in CHAOS) or only at the read head;
+- saturation: variants of the loop clip curve that keep its properties (odd, 0 at 0, slope at most 1, ceiling at most 1), so SONG tails still die and end in exact zeros;
+- bandwidth: only cuts (the loop low-pass already darkens each pass). A head bump is a boost and conflicts with spec section 6 ("no filter boosts"): it needs a spec change by Jakub first.
+
 **T10. Delay building blocks.** Level 3 tests:
 - `DelayLine`: wrap-around, integer read, buffer from injected memory;
-- `Interpolator`: fractional read accuracy on a sine, no zipper noise while the read position moves. Linear and cubic Hermite both behind one interface, chosen by ear in T2 and by cost with the T6 bench (T10 adds a target or case per interpolator);
-- `Glide`: step response, time to reach the target, no overshoot, no denormals in long silence (`flushToZero` from T6a). done in T9b as the level-3 `TapeMotor` (an integer tape speed whose glide share is a `Smoother`), with these tests;
+- `Interpolator`: fractional read accuracy on a sine, no zipper noise while the read position moves. Linear and cubic Hermite both behind one interface, chosen by ear in T2 and by cost with the T6 bench (T10 adds a target or case per interpolator). From T9b: `DELAY_MEMORY_FRAMES` and the longest delay already derive from `OLDER_TAPS`/`NEWER_TAPS`; the cubic interpolator must also give exactly the older frame at fraction 0 without reading the newer taps (the shortest delay depends on it); `TapeDelay::Interpolator` is a compile-time alias, so comparing interpolators side by side needs a template or a build flag;
+- `Glide`: step response, time to reach the target, no overshoot, no denormals in long silence (`flushToZero` from T6a): done in T9b as the level-3 `TapeMotor` (an integer tape speed whose glide share is a `Smoother`), with these tests;
 - `SoftClip` (built in T5 for the output stage): its tests from T5 stay; T10 only checks its use inside the delay loop;
 - `Svf` high-pass and low-pass: response at the corner and far from it matches the design formula, stays quiet while the corner moves.
 
@@ -222,7 +228,7 @@ Delay done when: all T7 tests pass. This is the core part of stage 3; the device
 
 ### Safety and output
 
-**T16. Every setting is safe.** The acceptance test behind spec section 2. (From T5: also a `PanelState` with NaN and out-of-range values gives finite output under the ceiling.) Sweep every corner of the panel (each knob at 0 and 1, both modes, pedal at 0 and 1: 256 combinations) with loud noise and with loud sine bursts. For each one: output peak under the ceiling, no NaN or Inf, no DC, silence after the input stops and FEEDBACK goes down. A second test jumps between random corners every block, flips the mode switch, and checks the click detector.
+**T16. Every setting is safe.** The acceptance test behind spec section 2. (From T5: also a `PanelState` with NaN and out-of-range values gives finite output under the ceiling.) Sweep every corner of the panel (each knob at 0 and 1, both modes, pedal at 0 and 1: 256 combinations) with loud noise and with loud sine bursts. For each one: output peak under the ceiling, no NaN or Inf, no DC, silence after the input stops and FEEDBACK goes down. A second test jumps between random corners every block, flips the mode switch, and checks the click detector. (From T9b: `PanelVoicing` keeps TIME inside 0..1, NaN going to one end, with a test that a NaN or out-of-range TIME gives a delay between the TIME ends: below the TIME ends the tape read head's per-sample search is no longer bounded.)
 
 **T17. Clip indicator.** `ClipMeter` tests: the flag comes on when the input peak passes -3 dBFS, stays on for 150 ms so a short peak is visible, and goes off after it.
 

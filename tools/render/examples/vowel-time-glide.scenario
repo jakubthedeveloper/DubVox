@@ -1,0 +1,14 @@
+# A long sung "ah" at 220 Hz with FEEDBACK at about half, and TIME moved like a tape motor: a slow turn up at 3 s, a
+# jump up at 8 s and a jump down at 12 s. Every move glides over TIME_GLIDE_MS: the repeats slide down in pitch when the
+# time gets longer and up when it gets shorter, then settle back at 220 Hz at the new time, with no click. For judging
+# whether the glide time feels right.
+length 18
+target box
+input vowel 220 at 0.2 for 14
+set SEND 0.7
+set TIME 0.3
+set LEVEL 0.8
+set FEEDBACK 0.5
+move TIME to 0.6 at 3 over 2
+set TIME 0.9 at 8
+set TIME 0.3 at 12

@@ -11,6 +11,10 @@ void runDampedCombTests();
 void runFlushToZeroTests();
 void runSmootherTests();
 void runOnePoleHighpassTests();
+void runTapePositionsTests();
+void runLinearInterpolatorTests();
+void runTapeMotorTests();
+void runTapeReadHeadTests();
 
 void setUp() {}
 void tearDown() {}
@@ -31,5 +35,9 @@ int main() {
     runFlushToZeroTests();
     runSmootherTests();
     runOnePoleHighpassTests();
+    runTapePositionsTests();
+    runLinearInterpolatorTests();
+    runTapeMotorTests();
+    runTapeReadHeadTests();
     return UNITY_END();
 }

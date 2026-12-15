@@ -1,0 +1,10 @@
+# A steady low tone (80 Hz, a steady note in place of the sung vowel so the pitch is easy to see), FEEDBACK 0 so only one repeat is heard. At 0.4 s TIME jumps to a longer time (knob 0.2 to 0.5):
+# the repeat slides in pitch while the tape speed follows, then settles back at 80 Hz.
+length 1.6
+target box
+input sine 80 at 0.05 for 1.5 level 0.6
+set SEND 1
+set TIME 0.2
+set LEVEL 1
+set FEEDBACK 0
+set TIME 0.5 at 0.4

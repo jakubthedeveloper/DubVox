@@ -6,7 +6,7 @@ The pages are written by the `fx-guide-writer` agent after each feature is finis
 
 ## Pages
 
-None yet. The first page comes with the first feature you can hear: the delay.
+- [Delay](delay.md): SEND, TIME, FEEDBACK, LEVEL and the pedal; SONG and CHAOS.
 
 ## Format
 

@@ -468,17 +468,14 @@ void assertTimeMoveMakesNoClick(float from, float to, size_t turnFrames) {
 }
 
 void testTurningTimeSlowlyUpMakesNoClick() {
-    FX_PENDING_UNTIL("T9b");
     assertTimeMoveMakesNoClick(TIME_LOW, TIME_MID, framesOf(TURN_SECONDS));
 }
 
 void testJumpingTimeUpInOneBlockMakesNoClick() {
-    FX_PENDING_UNTIL("T9b");
     assertTimeMoveMakesNoClick(TIME_LOW, TIME_HIGH, 0);
 }
 
 void testJumpingTimeDownInOneBlockMakesNoClick() {
-    FX_PENDING_UNTIL("T9b");
     assertTimeMoveMakesNoClick(TIME_HIGH, TIME_LOW, 0);
 }
 
@@ -512,7 +509,6 @@ float pitchAfterTheGlide(const TimeMoveRun& run) {
 }
 
 void testLongerTimeLowersThePitchOfTheRepeatsDuringTheGlide() {
-    FX_PENDING_UNTIL("T9b");
     const TimeMoveRun run = runTimeJump(TIME_LOW, TIME_MID);
     const float pitch = pitchDuringTheGlide(run);
     const float limit = VOICE_TONE_HZ * (1.0f - PITCH_SHIFT_MIN_SHARE);
@@ -522,7 +518,6 @@ void testLongerTimeLowersThePitchOfTheRepeatsDuringTheGlide() {
 }
 
 void testShorterTimeRaisesThePitchOfTheRepeatsDuringTheGlide() {
-    FX_PENDING_UNTIL("T9b");
     const TimeMoveRun run = runTimeJump(TIME_HIGH, TIME_LOW);
     const float pitch = pitchDuringTheGlide(run);
     const float limit = VOICE_TONE_HZ * (1.0f + PITCH_SHIFT_MIN_SHARE);
@@ -542,12 +537,10 @@ void assertPitchReturnsAfterTheGlide(float from, float to) {
 }
 
 void testPitchReturnsToTheOriginalAfterLongerTime() {
-    FX_PENDING_UNTIL("T9b");
     assertPitchReturnsAfterTheGlide(TIME_LOW, TIME_MID);
 }
 
 void testPitchReturnsToTheOriginalAfterShorterTime() {
-    FX_PENDING_UNTIL("T9b");
     assertPitchReturnsAfterTheGlide(TIME_HIGH, TIME_LOW);
 }
 

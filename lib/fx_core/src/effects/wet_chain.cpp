@@ -2,7 +2,8 @@
 
 namespace fx::effects {
 WetChain::WetChain(FxMemory memory)
-    : delay_(memory.delayBuffer, memory.delayBufferFrames), plate_(memory.reverbBuffer, memory.reverbBufferFrames) {}
+    : delay_(memory.delayBuffer, memory.delayPositions, memory.delayBufferFrames),
+      plate_(memory.reverbBuffer, memory.reverbBufferFrames) {}
 
 // Routing only: each setting goes to the effect that owns it, and every audible one is smoothed there.
 void WetChain::apply(const FxParameters& parameters) {

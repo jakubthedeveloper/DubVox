@@ -1,16 +1,21 @@
 // The host performance check: plays fixed cases through the whole box and prints how fast it ran.
 //   bench [--runs N] [--case NAME]...
 // Not a pass/fail test: it makes the cost of a change visible.
+#include <algorithm>
+#include <chrono>
 #include <cstdint>
 #include <cstdio>
 #include <cstdlib>
 #include <iostream>
+#include <limits>
+#include <memory>
 #include <string>
 #include <vector>
 
 #include "fx_config.h"
 #include "generators.h"
 #include "instruments.h"
+#include "render_target.h"
 #include "targets.h"
 #include "throughput.h"
 
@@ -55,6 +60,16 @@ constexpr float TAIL_TIME = 0.6f;
 constexpr float TAIL_LEVEL = 1.0f;
 constexpr float TAIL_TONE = 0.0f;
 constexpr float TAIL_SPACE = 1.0f;
+// TIME jumps between the ends of the knob, each held long enough for the glide and the longer delay to pass: the read
+// head works hardest in the fast start of a glide to the shortest time.
+constexpr float GLIDE_SECONDS = 10.0f;
+constexpr float GLIDE_WARM_UP_SECONDS = 2.0f;
+constexpr float GLIDE_JUMP_EVERY_SECONDS = 2.0f;
+constexpr float GLIDE_FEEDBACK = 0.5f;
+constexpr float KNOB_MIN = 0.0f;
+constexpr float KNOB_MAX = 1.0f;
+constexpr double NANOSECONDS_PER_SECOND = 1e9;
+constexpr double MICROSECONDS_PER_SECOND = 1e6;
 
 struct Failure {
     std::string message;
@@ -98,6 +113,75 @@ PanelState tailPanel() {
     return panel;
 }
 
+PanelState glidePanel() {
+    PanelState panel = typicalPanel();
+    panel.feedback = GLIDE_FEEDBACK;
+    return panel;
+}
+
+// The time of single blocks after the warm-up: the device must meet its deadline in every block, and a 1 s segment
+// would hide the one block where the read head catches up after a jump (the host clock resolves a block's 1.45 ms).
+// Like the slowest segment, the slowest block is the least disturbed run's: the smallest of each run's slowest block.
+struct BlockTimes {
+    double fastestSeconds = std::numeric_limits<double>::infinity();
+    double slowestSeconds = std::numeric_limits<double>::infinity();
+    size_t runs = 0;
+
+    void addRun(double runFastest, double runSlowest) {
+        fastestSeconds = std::min(fastestSeconds, runFastest);
+        slowestSeconds = std::min(slowestSeconds, runSlowest);
+        ++runs;
+    }
+};
+
+// The box with TIME jumping between the ends of the knob every GLIDE_JUMP_EVERY_SECONDS, counted in blocks from its
+// first one (the warm-up's), whatever the case's panel says. It times each block after `untimedFrames` and adds its
+// run's fastest and slowest block to `times` when the run ends.
+class TimeJumpingBox : public fx::test::RenderTarget {
+ public:
+    TimeJumpingBox(BlockTimes& times, size_t untimedFrames) : times_(times), untimedFrames_(untimedFrames) {}
+    TimeJumpingBox(const TimeJumpingBox&) = delete;
+    TimeJumpingBox& operator=(const TimeJumpingBox&) = delete;
+    ~TimeJumpingBox() override {
+        if (timedBlocks_ > 0) times_.addRun(fastest_, slowest_);
+    }
+
+    void setPanel(const PanelState& panel) override {
+        PanelState jumping = panel;
+        jumping.time = (blocks_ / blocksPerJump()) % 2 == 0 ? KNOB_MIN : KNOB_MAX;
+        ++blocks_;
+        box_->setPanel(jumping);
+    }
+    void process(const float* input, float* output, size_t frames) override {
+        const bool timed = framesSeen_ >= untimedFrames_;
+        framesSeen_ += frames;
+        if (!timed) {
+            box_->process(input, output, frames);
+            return;
+        }
+        const auto start = std::chrono::steady_clock::now();
+        box_->process(input, output, frames);
+        const double seconds = std::chrono::duration<double>(std::chrono::steady_clock::now() - start).count();
+        fastest_ = std::min(fastest_, seconds);
+        slowest_ = std::max(slowest_, seconds);
+        ++timedBlocks_;
+    }
+
+ private:
+    static size_t blocksPerJump() {
+        return fx::test::framesFor(GLIDE_JUMP_EVERY_SECONDS) / static_cast<size_t>(fx::audio::BLOCK_FRAMES);
+    }
+
+    std::unique_ptr<fx::test::RenderTarget> box_ = fx::test::makeTarget(TARGET_NAME);
+    BlockTimes& times_;
+    size_t untimedFrames_;
+    size_t blocks_ = 0;
+    size_t framesSeen_ = 0;
+    size_t timedBlocks_ = 0;
+    double fastest_ = std::numeric_limits<double>::infinity();
+    double slowest_ = 0.0;
+};
+
 fx::test::Signal vowelFor(float seconds) {
     return fx::test::vowel(fx::test::framesFor(seconds), VOWEL_HZ, VOWEL_LEVEL);
 }
@@ -112,15 +196,26 @@ BenchCase loudCase() {
 BenchCase tailCase() {
     return {"tail", tailPanel(), vowelFor(TAIL_WARM_UP_SECONDS), fx::test::silence(fx::test::framesFor(TAIL_SECONDS))};
 }
+BenchCase glideCase() { return {"glide", glidePanel(), vowelFor(GLIDE_WARM_UP_SECONDS), vowelFor(GLIDE_SECONDS)}; }
 
-// The one place that lists the cases, in table order. A case's signals are made only when it runs.
+std::unique_ptr<fx::test::RenderTarget> makeBox(BlockTimes&, size_t) { return fx::test::makeTarget(TARGET_NAME); }
+std::unique_ptr<fx::test::RenderTarget> makeTimeJumpingBox(BlockTimes& times, size_t untimedFrames) {
+    return std::make_unique<TimeJumpingBox>(times, untimedFrames);
+}
+
+// The one place that lists the cases, in table order. A case's signals are made only when it runs. A target may time
+// single blocks after the case's warm-up into the BlockTimes it gets.
 struct CaseEntry {
     const char* name;
     BenchCase (*build)();
+    std::unique_ptr<fx::test::RenderTarget> (*makeTarget)(BlockTimes&, size_t untimedFrames);
 };
 const std::vector<CaseEntry>& allCases() {
-    static const std::vector<CaseEntry> entries = {
-        {"silent", silentCase}, {"typical", typicalCase}, {"loud", loudCase}, {"tail", tailCase}};
+    static const std::vector<CaseEntry> entries = {{"silent", silentCase, makeBox},
+                                                   {"typical", typicalCase, makeBox},
+                                                   {"loud", loudCase, makeBox},
+                                                   {"tail", tailCase, makeBox},
+                                                   {"glide", glideCase, makeTimeJumpingBox}};
     return entries;
 }
 
@@ -179,15 +274,40 @@ void printRow(const BenchCase& benchCase, size_t runs, const BenchResult& result
                 static_cast<double>(result.outputPeak));
 }
 
+struct CaseBlockTimes {
+    std::string name;
+    BlockTimes times;
+};
+
+void printBlockTimes(const std::vector<CaseBlockTimes>& cases) {
+    const double frames = static_cast<double>(fx::audio::BLOCK_FRAMES);
+    const double deadline = frames / fx::audio::SAMPLE_RATE_HZ;
+    for (const CaseBlockTimes& entry : cases) {
+        std::printf("%s blocks of %.0f frames: fastest %.1f ns/frame (%.1f us), slowest %.1f ns/frame (%.1f us) of the "
+                    "%.0f us deadline, the least disturbed of %zu runs\n",
+                    entry.name.c_str(), frames, entry.times.fastestSeconds * NANOSECONDS_PER_SECOND / frames,
+                    entry.times.fastestSeconds * MICROSECONDS_PER_SECOND,
+                    entry.times.slowestSeconds * NANOSECONDS_PER_SECOND / frames,
+                    entry.times.slowestSeconds * MICROSECONDS_PER_SECOND, deadline * MICROSECONDS_PER_SECOND,
+                    entry.times.runs);
+    }
+}
+
 int run(const Arguments& arguments) {
-    const fx::test::TargetFactory makeBox = [] { return fx::test::makeTarget(TARGET_NAME); };
     const fx::test::SecondsClock clock = fx::test::steadyClock();
+    std::vector<CaseBlockTimes> blockTimes;
     printHeader();
     for (const CaseEntry& entry : allCases()) {
         if (!requested(arguments, entry.name)) continue;
         const BenchCase benchCase = entry.build();
-        printRow(benchCase, arguments.runs, fx::test::measure(benchCase, makeBox, arguments.runs, clock));
+        BlockTimes times;
+        const auto makeTarget = [&entry, &times, &benchCase] {
+            return entry.makeTarget(times, benchCase.warmUp.size());
+        };
+        printRow(benchCase, arguments.runs, fx::test::measure(benchCase, makeTarget, arguments.runs, clock));
+        if (times.runs > 0) blockTimes.push_back({entry.name, times});
     }
+    printBlockTimes(blockTimes);
     std::printf("%s\n", NOTE);
     return EXIT_SUCCESS;
 }

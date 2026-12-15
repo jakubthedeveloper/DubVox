@@ -72,9 +72,11 @@ size_t expectedDelayFrames(float delayMs) {
 // Owns the buffers the chain works in.
 struct ChainMemory {
     std::vector<float> delayBuffer = std::vector<float>(fx::effects::DELAY_MEMORY_FRAMES);
+    std::vector<uint32_t> delayPositions = std::vector<uint32_t>(fx::effects::DELAY_MEMORY_FRAMES);
     std::vector<float> reverbBuffer = std::vector<float>(fx::effects::REVERB_MEMORY_FRAMES);
     fx::effects::FxMemory memory() {
-        return {delayBuffer.data(), delayBuffer.size(), reverbBuffer.data(), reverbBuffer.size()};
+        return {delayBuffer.data(), delayPositions.data(), delayBuffer.size(), reverbBuffer.data(),
+                reverbBuffer.size()};
     }
 };
 
@@ -203,7 +205,8 @@ void testWithToneAmountZeroTheRepeatsAreTheDelayAloneThroughTheOutputStage() {
     const FxParameters parameters = plainParameters(FULL_SEND, 0.0f);
     const Signal voice = noiseAt(TEST_LEVEL_BELOW_KNEE);
     std::vector<float> delayMemory(fx::effects::DELAY_MEMORY_FRAMES);
-    TapeDelay delay(delayMemory.data(), delayMemory.size());
+    std::vector<uint32_t> delayPositions(fx::effects::DELAY_MEMORY_FRAMES);
+    TapeDelay delay(delayMemory.data(), delayPositions.data(), delayMemory.size());
     setLikeTheChain(delay, parameters);
     Signal expected;
     for (float sample : voice) expected.push_back(softClip(delay.process(sample)));
@@ -229,7 +232,8 @@ void testWithoutReverbTheWetSignalIsTheSoftClippedToneOfTheLeveledRepeat() {
     const FxParameters parameters = toneParameters(FULL_SEND, 0.0f);
     const Signal voice = fullScaleNoise();
     std::vector<float> delayMemory(fx::effects::DELAY_MEMORY_FRAMES);
-    TapeDelay delay(delayMemory.data(), delayMemory.size());
+    std::vector<uint32_t> delayPositions(fx::effects::DELAY_MEMORY_FRAMES);
+    TapeDelay delay(delayMemory.data(), delayPositions.data(), delayMemory.size());
     setLikeTheChain(delay, parameters);
     ToneFilter repeatTone;
     repeatTone.set(parameters.toneHz, parameters.toneAmount);
@@ -261,7 +265,8 @@ void testWithSendAndReverbTheWetSignalIsTheRepeatsPlusThePlateOfRepeatsAndVoice(
     const FxParameters parameters = toneParameters(FULL_SEND, FULL_REVERB);
     const Signal voice = fullScaleNoise();
     std::vector<float> delayMemory(fx::effects::DELAY_MEMORY_FRAMES);
-    TapeDelay delay(delayMemory.data(), delayMemory.size());
+    std::vector<uint32_t> delayPositions(fx::effects::DELAY_MEMORY_FRAMES);
+    TapeDelay delay(delayMemory.data(), delayPositions.data(), delayMemory.size());
     setLikeTheChain(delay, parameters);
     ToneFilter repeatTone;
     repeatTone.set(parameters.toneHz, parameters.toneAmount);

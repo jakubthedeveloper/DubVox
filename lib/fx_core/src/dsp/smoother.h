@@ -1,7 +1,7 @@
 #pragma once
 
 namespace fx::dsp {
-// A one-pole smoother for a parameter (the plan's Smoother; the TIME tape motor, the plan's Glide, is T9b's): each
+// A one-pole smoother for a parameter (the plan's Smoother; the tape motor's glide share is one too): each
 // sample the value moves a fixed share of the way to the target, so a step becomes an exponential glide that never
 // overshoots. It starts unset: the first target is taken at once (a new box starts at its first panel), later ones
 // glide. A target of 0 is reached exactly.
@@ -10,7 +10,7 @@ class Smoother {
     // Once, before the audio: the time to reach the target within 1 % (tau = time / ln(100)). Not above 0 (also NaN)
     // takes every target at once.
     void setTimeMs(float msToWithinOnePercent);
-    // Value and target `value` at once, for tests.
+    // Value and target `value` at once (tests, and the tape motor restarting its glide share at 1).
     void reset(float value);
     // Once per block: the first call jumps to the target, later ones glide to it.
     void setTarget(float target);

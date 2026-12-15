@@ -4,11 +4,13 @@
 #include "effects/fx_memory.h"
 
 namespace {
-void testBoxMemoryGivesADelayBufferOfTheFramesTheDelayNeeds() {
+void testBoxMemoryGivesADelayBufferAndItsTapePositionsOfTheFramesTheDelayNeeds() {
     fx::test::BoxMemory boxMemory;
     const fx::effects::FxMemory memory = boxMemory.memory();
 
     TEST_ASSERT_NOT_NULL(memory.delayBuffer);
+    // One frame count for both: the positions have delayBufferFrames frames too.
+    TEST_ASSERT_NOT_NULL(memory.delayPositions);
     TEST_ASSERT_EQUAL_size_t(fx::effects::DELAY_MEMORY_FRAMES, memory.delayBufferFrames);
 }
 
@@ -22,6 +24,6 @@ void testBoxMemoryGivesAReverbBufferOfTheFramesThePlateNeeds() {
 }  // namespace
 
 void runBoxMemoryTests() {
-    RUN_TEST(testBoxMemoryGivesADelayBufferOfTheFramesTheDelayNeeds);
+    RUN_TEST(testBoxMemoryGivesADelayBufferAndItsTapePositionsOfTheFramesTheDelayNeeds);
     RUN_TEST(testBoxMemoryGivesAReverbBufferOfTheFramesThePlateNeeds);
 }

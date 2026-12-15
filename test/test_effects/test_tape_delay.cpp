@@ -21,6 +21,7 @@
 #include "dsp/flush_to_zero.h"
 #include "dsp/one_pole_highpass.h"
 #include "dsp/one_pole_lowpass.h"
+#include "dsp/smoother.h"
 #include "effects/fx_memory.h"
 #include "effects/tape_delay.h"
 #include "fx_config.h"
@@ -45,6 +46,7 @@ constexpr float DELAY_LONGER_THAN_THE_MEMORY_MS = 1500.0f;
 constexpr size_t WRAP_ROUNDS = 3;
 constexpr size_t GUARD_FRAMES = 1;
 constexpr float GUARD_VALUE = 0.123f;
+constexpr uint32_t GUARD_POSITION = 0xA5A5A5A5u;
 constexpr float NOISE_SECONDS = 1.0f;
 constexpr uint32_t NOISE_SEED = 11;
 constexpr size_t NO_MEMORY_POINTER_FRAMES = 1000;
@@ -145,7 +147,8 @@ size_t expectedDelayFrames(float delayMs) {
 // A delay on its own full memory.
 struct DelayWithMemory {
     std::vector<float> memory = std::vector<float>(fx::effects::DELAY_MEMORY_FRAMES);
-    TapeDelay delay{memory.data(), memory.size()};
+    std::vector<uint32_t> positions = std::vector<uint32_t>(fx::effects::DELAY_MEMORY_FRAMES);
+    TapeDelay delay{memory.data(), positions.data(), memory.size()};
 };
 
 // Send and LEVEL at 1, FEEDBACK 0: one repeat of the voice.
@@ -223,7 +226,9 @@ void testWithEnoughMemoryAnImpulseComesOutAfterTheDelayTimeInWholeFrames() {
 
 void testWithTooLittleMemoryTheDelayIsTheLongestTheMemoryHoldsAndStaysInsideIt() {
     std::vector<float> memoryWithGuards(GUARD_FRAMES + TOO_LITTLE_MEMORY_FRAMES + GUARD_FRAMES, GUARD_VALUE);
-    TapeDelay delay(memoryWithGuards.data() + GUARD_FRAMES, TOO_LITTLE_MEMORY_FRAMES);
+    std::vector<uint32_t> positionsWithGuards(GUARD_FRAMES + TOO_LITTLE_MEMORY_FRAMES + GUARD_FRAMES, GUARD_POSITION);
+    TapeDelay delay(memoryWithGuards.data() + GUARD_FRAMES, positionsWithGuards.data() + GUARD_FRAMES,
+                    TOO_LITTLE_MEMORY_FRAMES);
     atUnity(delay);
     delay.setDelayMs(DELAY_LONGER_THAN_THE_MEMORY_MS);
     TEST_ASSERT_TRUE(expectedDelayFrames(DELAY_LONGER_THAN_THE_MEMORY_MS) > TOO_LITTLE_MEMORY_FRAMES);
@@ -232,10 +237,12 @@ void testWithTooLittleMemoryTheDelayIsTheLongestTheMemoryHoldsAndStaysInsideIt()
 
     TEST_ASSERT_EQUAL_FLOAT(GUARD_VALUE, memoryWithGuards.front());
     TEST_ASSERT_EQUAL_FLOAT(GUARD_VALUE, memoryWithGuards.back());
+    TEST_ASSERT_EQUAL_HEX32(GUARD_POSITION, positionsWithGuards.front());
+    TEST_ASSERT_EQUAL_HEX32(GUARD_POSITION, positionsWithGuards.back());
 }
 
-void assertSilentForFullScaleNoise(float* memory, size_t frames) {
-    TapeDelay delay(memory, frames);
+void assertSilentForFullScaleNoise(float* memory, uint32_t* positions, size_t frames) {
+    TapeDelay delay(memory, positions, frames);
     atUnity(delay);
     delay.setFeedback(SONG_FEEDBACK_MAX);
     delay.setDelayMs(fx::delay::TIME_AT_KNOB_MIN_MS);
@@ -245,10 +252,17 @@ void assertSilentForFullScaleNoise(float* memory, size_t frames) {
 }
 
 void testWithNoMemoryTheDelayGivesSilence() {
-    assertSilentForFullScaleNoise(nullptr, 0);
-    assertSilentForFullScaleNoise(nullptr, NO_MEMORY_POINTER_FRAMES);
+    assertSilentForFullScaleNoise(nullptr, nullptr, 0);
+    assertSilentForFullScaleNoise(nullptr, nullptr, NO_MEMORY_POINTER_FRAMES);
     float singleFrame = 0.0f;
-    assertSilentForFullScaleNoise(&singleFrame, 1);
+    uint32_t singlePosition = 0;
+    assertSilentForFullScaleNoise(&singleFrame, &singlePosition, 1);
+}
+
+// The tape positions are part of the delay's memory: without them there is no tape to read, as without samples.
+void testWithNoTapePositionsTheDelayGivesSilence() {
+    std::vector<float> memory(fx::effects::DELAY_MEMORY_FRAMES);
+    assertSilentForFullScaleNoise(memory.data(), nullptr, memory.size());
 }
 
 void testBeforeAnyDelayTimeIsSetTheDelayGivesNoDirectSound() {
@@ -674,6 +688,353 @@ void testANewDelayTakesItsFirstSettingsAtOnce() {
                                      "FEEDBACK not taken at once");
 }
 
+// ================= T9b: TIME moves the tape motor =================
+
+// The glide against the model of the read head's tests (test_dsp), in double and independent of the implementation but
+// for the glide's per-frame coefficient: its own one-pole recursion on the speed, its own tape added up frame by frame,
+// and its own read point m(n), whose tape since is the tape between the heads (L = 1 here), linear between frames.
+
+// The one value the model takes from the implementation: the glide's per-frame coefficient, from the Smoother over
+// TIME_GLIDE_MS (its own tests prove its time). With it, the head's read point and the model's agree within 0.025 frame
+// in the fastest glide; the same coefficient computed in double from TIME_GLIDE_MS is 6.7e-9 above the float one, and
+// that alone moves the model's read point by up to 0.69 frame there (both measured at level 3).
+double glideKeep() {
+    fx::dsp::Smoother share;
+    share.setTimeMs(fx::delay::TIME_GLIDE_MS);
+    share.reset(1.0f);
+    share.setTarget(0.0f);
+    return asDouble(share.next());
+}
+
+// The model adds up at most a few hundred thousand speeds in double: its tape is exact to far better than this share
+// of L.
+constexpr double MODEL_ROUNDING = 1e-9;
+
+// The tape in double. Frame n's read point m(n) is a frame number, fractional; none until the tape since frame 0 is L.
+class ModelTape {
+ public:
+    explicit ModelTape(size_t firstDelayFrames) : keep_(glideKeep()) { setDelay(firstDelayFrames); }
+
+    void setDelay(size_t frames) {
+        from_ = speed_;
+        target_ = 1.0 / static_cast<double>(frames);
+        share_ = positions_.empty() ? 0.0 : 1.0;
+    }
+
+    std::optional<double> next() {
+        share_ *= keep_;
+        speed_ = target_ + share_ * (from_ - target_);
+        positions_.push_back((positions_.empty() ? 0.0 : positions_.back()) + speed_);
+        const size_t now = positions_.size() - 1;
+        if (positions_[now] - positions_[0] < 1.0 - MODEL_ROUNDING) return std::nullopt;
+        while (positions_[now] - positions_[older_ + 1] >= 1.0 - MODEL_ROUNDING) ++older_;
+        const double gap = positions_[older_ + 1] - positions_[older_];
+        return static_cast<double>(older_) + (positions_[now] - 1.0 - positions_[older_]) / gap;
+    }
+
+ private:
+    double keep_;
+    std::vector<double> positions_;
+    double speed_ = 0.0;
+    double target_ = 0.0;
+    double share_ = 0.0;
+    double from_ = 0.0;
+    size_t older_ = 0;
+};
+
+constexpr size_t SETTLED_DELAYS_CHECKED = 2;
+
+// The glide share flushes to exact 0 by then (tail_bounds, from 1 at the one-pole's fall per frame); one delay later
+// every frame around the read point was recorded at the exact target speed, so the read is the T9a integer read.
+size_t exactAgainAfterJump(float toMs) {
+    const double frames = asDouble(fx::delay::TIME_GLIDE_MS) * fx::test::SAMPLE_RATE_HZ_DOUBLE / MS_PER_SECOND;
+    const double fall = std::exp(std::log(WITHIN_ONE_PERCENT) / frames);
+    return fx::test::withTailMargin(fx::test::framesToFallBelow(1.0, fall, 1)) + expectedDelayFrames(toMs);
+}
+
+// A TIME change at a block start, a steady stretch after the first repeat.
+constexpr float STEADY_BEFORE_JUMP_SECONDS = 0.5f;
+constexpr size_t BLOCK = fx::audio::BLOCK_FRAMES;
+size_t jumpFrameAfter(float fromMs) {
+    return (expectedDelayFrames(fromMs) + framesOf(STEADY_BEFORE_JUMP_SECONDS) + BLOCK) / BLOCK * BLOCK;
+}
+
+// A steady tone through a delay at `fromMs` that jumps to `toMs`: FEEDBACK 0, so the output is the sent tone read at
+// the tape's read point.
+Signal toneThroughATimeJump(float hz, float fromMs, float toMs, size_t frames) {
+    DelayWithMemory rig;
+    atUnity(rig.delay);
+    rig.delay.setDelayMs(fromMs);
+    const size_t fade = framesOf(TONE_FADE_IN_SECONDS);
+    const Signal tone = fx::test::sineBurst(frames, hz, TONE_LEVEL, 0, frames + fade, fade);
+    return throughDelayWithAChange(rig.delay, tone, jumpFrameAfter(fromMs),
+                                   [toMs](TapeDelay& d) { d.setDelayMs(toMs); });
+}
+
+// The model's read point of every frame of a run with that jump (NaN before the first).
+std::vector<double> modelReadPoints(float fromMs, float toMs, size_t frames) {
+    ModelTape model(expectedDelayFrames(fromMs));
+    std::vector<double> points(frames, std::numeric_limits<double>::quiet_NaN());
+    for (size_t n = 0; n < frames; ++n) {
+        if (n == jumpFrameAfter(fromMs)) model.setDelay(expectedDelayFrames(toMs));
+        if (const std::optional<double> point = model.next()) points[n] = *point;
+    }
+    return points;
+}
+
+// fMax is the highest tone the output may hold times CLICK_FMAX_PER_TONE, as the click detector's rule says.
+void assertNoClickAt(const Signal& output, double highestToneHz) {
+    const fx::test::ClickReport report =
+        fx::test::detectClicks(output, static_cast<float>(highestToneHz) * fx::test::CLICK_FMAX_PER_TONE);
+    if (report.found)
+        failWith("click at frame %zu, worst ratio %.2f", report.firstFrame, asDouble(report.worstRatio));
+}
+
+// ---- T9b criterion 7: the pitch of the repeats follows the tape.
+
+// A repeat's pitch is the tone's times the speed of the read point: over a window, (m(end) - m(start)) / window. The
+// tone for a jump to a shorter time stays low enough that its highest pitch (up to the delay ratio, 30) is well below
+// Nyquist; the one for a jump to a longer time high enough that its lowest pitch (down to 1 / 30) still has crossings
+// in every window.
+constexpr float PITCH_TONE_TO_SHORTER_HZ = 220.0f;
+constexpr float PITCH_TONE_TO_LONGER_HZ = 4000.0f;
+constexpr float PITCH_WINDOW_SECONDS = 0.04f;
+// Where the pitch is steady within a window, the zero-crossing estimate and the model agree within 0.4 % (measured);
+// a missing glide (the pitch staying at the tone, or jumping by the delay ratio) is off by tens of percent.
+constexpr double PITCH_MODEL_TOLERANCE = 0.01;
+// The tape's bound: a repeat is never faster than the ratio of the two delays, or 1 when the time gets longer.
+constexpr double PITCH_BOUND_TOLERANCE = 0.01;
+
+// The zero-crossing estimate spans its window from the first to the last rising crossing, so it may leave out up to one
+// period at each end. Where the pitch moves within the window (by a factor of up to 18 in the first 40 ms of a glide to
+// the shortest time), that moves the estimate by up to the share left out times the pitch change across the window.
+double crossingsAllowanceHz(float hz, const std::vector<double>& points, size_t start, size_t window) {
+    const double rateAtStart = points[start + 1] - points[start];
+    const double rateAtEnd = points[start + window] - points[start + window - 1];
+    const double framesLeftOut = fx::test::SAMPLE_RATE_HZ_DOUBLE / (asDouble(hz) * rateAtStart) +
+                                 fx::test::SAMPLE_RATE_HZ_DOUBLE / (asDouble(hz) * rateAtEnd);
+    return asDouble(hz) * std::fabs(rateAtEnd - rateAtStart) * framesLeftOut / static_cast<double>(window);
+}
+
+void assertPitchFollowsTheTape(float hz, float fromMs, float toMs) {
+    const size_t jump = jumpFrameAfter(fromMs);
+    const size_t frames = jump + exactAgainAfterJump(toMs);
+    const Signal output = toneThroughATimeJump(hz, fromMs, toMs, frames);
+    const std::vector<double> points = modelReadPoints(fromMs, toMs, frames);
+    const size_t window = framesOf(PITCH_WINDOW_SECONDS);
+    const double bound =
+        asDouble(hz) * std::max(1.0, asDouble(fromMs) / asDouble(toMs)) * (1.0 + PITCH_BOUND_TOLERANCE);
+    for (size_t start = jump; start + window < frames; start += window) {
+        const std::optional<float> pitch = fx::test::pitchHz(fx::test::slice(output, start, window));
+        if (!pitch) failWith("%.0f -> %.0f ms: no pitch at frame %zu", asDouble(fromMs), asDouble(toMs), start);
+        const double expected = asDouble(hz) * (points[start + window] - points[start]) / static_cast<double>(window);
+        const double allowance = PITCH_MODEL_TOLERANCE * expected + crossingsAllowanceHz(hz, points, start, window);
+        const double error = std::fabs(asDouble(*pitch) - expected);
+        if (error > allowance)
+            failWith("%.0f -> %.0f ms: pitch %.1f Hz at frame %zu, the tape gives %.1f Hz", asDouble(fromMs),
+                     asDouble(toMs), asDouble(*pitch), start, expected);
+        if (asDouble(*pitch) > bound)
+            failWith("%.0f -> %.0f ms: pitch %.1f Hz at frame %zu, above the tape's %.1f Hz", asDouble(fromMs),
+                     asDouble(toMs), asDouble(*pitch), start, bound);
+    }
+}
+
+void testAfterAJumpToAShorterTimeThePitchOfTheRepeatsFollowsTheTape() {
+    assertPitchFollowsTheTape(PITCH_TONE_TO_SHORTER_HZ, fx::delay::TIME_AT_KNOB_MAX_MS, fx::delay::TIME_AT_KNOB_MIN_MS);
+}
+
+void testAfterAJumpToALongerTimeThePitchOfTheRepeatsFollowsTheTape() {
+    assertPitchFollowsTheTape(PITCH_TONE_TO_LONGER_HZ, fx::delay::TIME_AT_KNOB_MIN_MS, fx::delay::TIME_AT_KNOB_MAX_MS);
+}
+
+// ---- T9b criterion 8: a new delay takes its first time at once; a TIME change before the first repeat glides.
+
+constexpr float BEFORE_THE_FIRST_REPEAT_SECONDS = 0.25f;
+// The model's read point is within MODEL_TOLERANCE_FRAMES of the head's (level 3); a read moved by that much along the
+// straight line between two frames moves by at most that times the largest step between frames of what was sent.
+constexpr double MODEL_TOLERANCE_FRAMES = 0.05;
+
+double largestStepBetweenFrames(const Signal& signal) {
+    double largest = 0.0;
+    for (size_t n = 1; n < signal.size(); ++n)
+        largest = std::max(largest, std::fabs(asDouble(signal[n]) - asDouble(signal[n - 1])));
+    return largest;
+}
+
+void testANewDelayTakesItsFirstTimeAtOnce() {
+    for (float delayMs : {fx::delay::TIME_AT_KNOB_MIN_MS, fx::delay::TIME_AT_KNOB_MAX_MS}) {
+        DelayWithMemory rig;
+        atUnity(rig.delay);
+        rig.delay.setDelayMs(delayMs);
+        const Signal output = throughDelay(rig.delay, fx::test::impulse(expectedDelayFrames(delayMs) + TAIL_FRAMES, 0));
+        const std::optional<size_t> arrival = fx::test::firstArrival(output, 0.0f);
+        TEST_ASSERT_TRUE_MESSAGE(arrival.has_value(), "the impulse never came out");
+        TEST_ASSERT_EQUAL_size_t(expectedDelayFrames(delayMs), *arrival);
+    }
+}
+
+// The impulse is recorded at the speed of the first time; TIME changes before it reaches the read head, and it arrives
+// when the tape since it reaches L, as in the model: every frame of the run is the sent impulse read at the model's
+// read point.
+void testATimeChangeBeforeTheFirstRepeatMovesItWhereTheTapeTakesIt() {
+    const float fromMs = fx::delay::TIME_AT_KNOB_MAX_MS;
+    const float toMs = fx::delay::TIME_AT_KNOB_MIN_MS;
+    const size_t change = framesOf(BEFORE_THE_FIRST_REPEAT_SECONDS) / BLOCK * BLOCK;
+    const size_t frames = expectedDelayFrames(fromMs) + TAIL_FRAMES;
+    const Signal input = fx::test::impulse(frames, IMPULSE_FRAME, FULL_SCALE);
+    DelayWithMemory rig;
+    atUnity(rig.delay);
+    rig.delay.setDelayMs(fromMs);
+    const Signal output = throughDelayWithAChange(rig.delay, input, change, [&](TapeDelay& d) { d.setDelayMs(toMs); });
+
+    ModelTape model(expectedDelayFrames(fromMs));
+    const Signal sent = sentIntoTheLine(input, UNITY_GAIN);
+    const double readTolerance = MODEL_TOLERANCE_FRAMES * largestStepBetweenFrames(sent);
+    std::optional<size_t> modelArrival;
+    for (size_t n = 0; n < frames; ++n) {
+        if (n == change) model.setDelay(expectedDelayFrames(toMs));
+        const std::optional<double> point = model.next();
+        double expected = 0.0;
+        if (point) {
+            const size_t older = static_cast<size_t>(std::floor(*point));
+            const double fraction = *point - static_cast<double>(older);
+            expected = asDouble(sent[older]) + fraction * (asDouble(sent[older + 1]) - asDouble(sent[older]));
+            if (!modelArrival && *point >= static_cast<double>(IMPULSE_FRAME)) modelArrival = n;
+        }
+        if (std::fabs(asDouble(output[n]) - expected) > readTolerance)
+            failWith("frame %zu: %.4f, the tape gives %.4f", n, asDouble(output[n]), expected);
+    }
+    TEST_ASSERT_TRUE_MESSAGE(modelArrival.has_value(), "the model's repeat never arrived");
+    TEST_ASSERT_TRUE_MESSAGE(*modelArrival < IMPULSE_FRAME + expectedDelayFrames(fromMs), "the change came too late");
+    // Nothing before the frame before the model's arrival, the repeat on it.
+    const std::optional<size_t> arrival = fx::test::firstArrival(output, 0.0f);
+    TEST_ASSERT_TRUE_MESSAGE(arrival.has_value(), "the impulse never came out");
+    if (*arrival + 1 < *modelArrival || *arrival > *modelArrival)
+        failWith("the repeat arrives at frame %zu, the tape since the voice reaches L at frame %zu", *arrival,
+                 *modelArrival);
+    TEST_ASSERT_TRUE_MESSAGE(output[*modelArrival] != 0.0f, "no repeat where the tape since the voice reaches L");
+}
+
+// A tone that starts with the box: TIME changes before its first repeat, which then starts gliding, without a click.
+void testATimeChangeBeforeTheFirstRepeatMakesNoClick() {
+    const float fromMs = fx::delay::TIME_AT_KNOB_MAX_MS;
+    const float toMs = fx::delay::TIME_AT_KNOB_MIN_MS;
+    const size_t change = framesOf(BEFORE_THE_FIRST_REPEAT_SECONDS) / BLOCK * BLOCK;
+    const size_t frames = expectedDelayFrames(fromMs) + framesOf(JUMP_RUN_SECONDS);
+    DelayWithMemory rig;
+    atUnity(rig.delay);
+    rig.delay.setDelayMs(fromMs);
+    const Signal output = throughDelayWithAChange(rig.delay, toneLongEnoughFor(frames), change,
+                                                  [&](TapeDelay& d) { d.setDelayMs(toMs); });
+    TEST_ASSERT_TRUE_MESSAGE(fx::test::peak(output) > 0.0f, "no repeat");
+    assertNoClickAt(output, asDouble(VOICE_HZ) * asDouble(fromMs) / asDouble(toMs));
+}
+
+// ---- T9b criterion 9: TIME jumps make no click.
+
+// The repeats of a steady 220 Hz tone through the jump, the glide and a settled stretch.
+Signal toneThroughAJumpOfTime(float fromMs, float toMs) {
+    const size_t frames = jumpFrameAfter(fromMs) + exactAgainAfterJump(toMs);
+    return toneThroughATimeJump(VOICE_HZ, fromMs, toMs, frames);
+}
+
+// fMax: the tone times the largest pitch ratio the tape can apply (the delay ratio, or 1 when the time gets longer).
+double clickBoundHz(float fromMs, float toMs) {
+    return asDouble(VOICE_HZ) * std::max(1.0, asDouble(fromMs) / asDouble(toMs));
+}
+
+void testTimeJumpingToTheLongestMakesNoClick() {
+    const float fromMs = fx::delay::TIME_AT_KNOB_MIN_MS;
+    const float toMs = fx::delay::TIME_AT_KNOB_MAX_MS;
+    assertNoClickAt(toneThroughAJumpOfTime(fromMs, toMs), clickBoundHz(fromMs, toMs));
+}
+
+void testTimeJumpingToTheShortestMakesNoClick() {
+    const float fromMs = fx::delay::TIME_AT_KNOB_MAX_MS;
+    const float toMs = fx::delay::TIME_AT_KNOB_MIN_MS;
+    assertNoClickAt(toneThroughAJumpOfTime(fromMs, toMs), clickBoundHz(fromMs, toMs));
+}
+
+// A delay ratio of 1.2, so fMax stays low (528 Hz at most) and the detector bites: a step of the delay fails here.
+constexpr float SMALL_JUMP_FROM_MS = 200.0f;
+constexpr float SMALL_JUMP_TO_MS = 240.0f;
+
+void testASmallTimeJumpMakesNoClickEitherWay() {
+    assertNoClickAt(toneThroughAJumpOfTime(SMALL_JUMP_FROM_MS, SMALL_JUMP_TO_MS),
+                    clickBoundHz(SMALL_JUMP_FROM_MS, SMALL_JUMP_TO_MS));
+    assertNoClickAt(toneThroughAJumpOfTime(SMALL_JUMP_TO_MS, SMALL_JUMP_FROM_MS),
+                    clickBoundHz(SMALL_JUMP_TO_MS, SMALL_JUMP_FROM_MS));
+}
+
+// ---- T9b criterion 10: once settled after a glide, the repeat is the integer read of T9a, sample for sample.
+
+void assertSettledRepeatIsTheVoiceDelayedInWholeFrames(float fromMs, float toMs) {
+    const size_t jump = jumpFrameAfter(fromMs);
+    const size_t settled = jump + exactAgainAfterJump(toMs);
+    const size_t frames = settled + SETTLED_DELAYS_CHECKED * expectedDelayFrames(toMs);
+    DelayWithMemory rig;
+    rig.delay.setSendGain(HALF_SEND);
+    rig.delay.setLevel(UNITY_GAIN);
+    rig.delay.setFeedback(0.0f);
+    rig.delay.setDelayMs(fromMs);
+    const Signal voice = fx::test::whiteNoise(frames, FULL_SCALE, NOISE_SEED);
+    const Signal output = throughDelayWithAChange(rig.delay, voice, jump, [&](TapeDelay& d) { d.setDelayMs(toMs); });
+
+    const Signal expected = delayedBy(sentIntoTheLine(voice, HALF_SEND), expectedDelayFrames(toMs));
+    assertSameSamples(fx::test::slice(expected, settled, frames - settled),
+                      fx::test::slice(output, settled, frames - settled));
+}
+
+void testOnceSettledAfterAGlideTheRepeatIsTheVoiceDelayedInWholeFrames() {
+    assertSettledRepeatIsTheVoiceDelayedInWholeFrames(fx::delay::TIME_AT_KNOB_MAX_MS, fx::delay::TIME_AT_KNOB_MIN_MS);
+    assertSettledRepeatIsTheVoiceDelayedInWholeFrames(fx::delay::TIME_AT_KNOB_MIN_MS, fx::delay::TIME_AT_KNOB_MAX_MS);
+}
+
+// ---- T9b criterion 11: a TIME glide in the middle of a SONG tail still ends in exact zeros, output and memory.
+
+// A glide to the longest time a few passes into the tail of a burst at the shortest. The bound takes every pass at the
+// longest delay; the interpolation is a convex mix of two frames, so a pass never rises above its frames.
+constexpr size_t PASSES_BEFORE_THE_GLIDE = 5;
+
+void testASongTailWithATimeGlideInItEndsInExactZeros() {
+    const float fromMs = fx::delay::TIME_AT_KNOB_MIN_MS;
+    const float toMs = fx::delay::TIME_AT_KNOB_MAX_MS;
+    DelayWithMemory rig;
+    atUnity(rig.delay);
+    rig.delay.setFeedback(SONG_FEEDBACK_MAX);
+    rig.delay.setDelayMs(fromMs);
+    const size_t longest = std::max(expectedDelayFrames(fromMs), expectedDelayFrames(toMs));
+    const size_t burst = framesOf(BURST_SECONDS);
+    const Signal input = burstAt(BURST_HZ, BURST_LEVEL, BURST_START + burst);
+    const size_t change = (input.size() + PASSES_BEFORE_THE_GLIDE * expectedDelayFrames(fromMs)) / BLOCK * BLOCK;
+    const double peakBound = asDouble(BURST_LEVEL) * LOOP_TRANSIENT_ALLOWANCE / (1.0 - asDouble(SONG_FEEDBACK_MAX));
+    const size_t passesFrames = fx::test::framesToFallBelow(peakBound, asDouble(SONG_FEEDBACK_MAX), longest);
+    const size_t outputZeroFrom = change + exactAgainAfterJump(toMs) + fx::test::withTailMargin(passesFrames);
+    const size_t cellsZeroFrom = outputZeroFrom + fx::dsp::DelayLine::framesToHold(rig.memory.size());
+    const size_t quietToStop =
+        rig.memory.size() + longest + fx::test::onePoleFramesToExactZero(fx::delay::DELAY_LOOP_HIGHPASS_HZ, peakBound);
+
+    std::optional<size_t> lastNonZero;
+    size_t frame = 0;
+    for (; frame < cellsZeroFrom; ++frame) {
+        if (frame == change) rig.delay.setDelayMs(toMs);
+        const float output = rig.delay.process(frame < input.size() ? input[frame] : 0.0f);
+        if (output != 0.0f && std::fabs(output) < std::numeric_limits<float>::min())
+            failWith("a denormal %.3g at frame %zu", asDouble(output), frame);
+        if (!(output == 0.0f)) lastNonZero = frame;
+        const size_t quietSince = lastNonZero ? *lastNonZero + 1 : 0;
+        if (frame >= change && frame + 1 - quietSince >= quietToStop) break;
+    }
+    TEST_ASSERT_TRUE_MESSAGE(lastNonZero.has_value(), "no repeats at all");
+    TEST_ASSERT_TRUE_MESSAGE(*lastNonZero > change + expectedDelayFrames(toMs), "the tail ended before the glide");
+    if (*lastNonZero >= outputZeroFrom)
+        failWith("output not exact 0 from frame %zu: non-zero at %zu", outputZeroFrom, *lastNonZero);
+    for (size_t cell = 0; cell < rig.memory.size(); ++cell) {
+        if (!(rig.memory[cell] == 0.0f))
+            failWith("cell %zu is %.3g at frame %zu", cell, asDouble(rig.memory[cell]), frame);
+    }
+}
+
 static_assert(!std::is_copy_constructible_v<TapeDelay>, "two delays must never share one buffer");
 static_assert(!std::is_copy_assignable_v<TapeDelay>, "two delays must never share one buffer");
 }  // namespace
@@ -683,6 +1044,7 @@ void runTapeDelayTests() {
     RUN_TEST(testWithTooLittleMemoryTheDelayIsTheLongestTheMemoryHoldsAndStaysInsideIt);
     RUN_TEST(testWithEnoughMemoryAnImpulseComesOutAfterTheDelayTimeInWholeFrames);
     RUN_TEST(testWithNoMemoryTheDelayGivesSilence);
+    RUN_TEST(testWithNoTapePositionsTheDelayGivesSilence);
     RUN_TEST(testBeforeAnyDelayTimeIsSetTheDelayGivesNoDirectSound);
     RUN_TEST(testATimeOfZeroFramesOrNoTimeAtAllGivesTheShortestDelayNotDirectSound);
     RUN_TEST(testWithFeedbackZeroTheRepeatIsTheSentVoiceDelayedOnce);
@@ -706,4 +1068,14 @@ void runTapeDelayTests() {
     RUN_TEST(testAtTheSongMaximumTheLoopEndsInExactZerosAtTheShortestDelay);
     RUN_TEST(testAtTheSongMaximumTheLoopEndsInExactZerosAtTheLongestDelay);
     RUN_TEST(testANewDelayTakesItsFirstSettingsAtOnce);
+    RUN_TEST(testAfterAJumpToAShorterTimeThePitchOfTheRepeatsFollowsTheTape);
+    RUN_TEST(testAfterAJumpToALongerTimeThePitchOfTheRepeatsFollowsTheTape);
+    RUN_TEST(testANewDelayTakesItsFirstTimeAtOnce);
+    RUN_TEST(testATimeChangeBeforeTheFirstRepeatMovesItWhereTheTapeTakesIt);
+    RUN_TEST(testATimeChangeBeforeTheFirstRepeatMakesNoClick);
+    RUN_TEST(testTimeJumpingToTheLongestMakesNoClick);
+    RUN_TEST(testTimeJumpingToTheShortestMakesNoClick);
+    RUN_TEST(testASmallTimeJumpMakesNoClickEitherWay);
+    RUN_TEST(testOnceSettledAfterAGlideTheRepeatIsTheVoiceDelayedInWholeFrames);
+    RUN_TEST(testASongTailWithATimeGlideInItEndsInExactZeros);
 }

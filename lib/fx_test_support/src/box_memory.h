@@ -1,4 +1,5 @@
 #pragma once
+#include <cstdint>
 #include <vector>
 
 #include "effects/fx_memory.h"
@@ -16,6 +17,7 @@ class BoxMemory {
 
  private:
     std::vector<float> delayBuffer_;
+    std::vector<uint32_t> delayPositions_;
     std::vector<float> reverbBuffer_;
 };
 }  // namespace fx::test

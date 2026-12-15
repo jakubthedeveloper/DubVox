@@ -1,0 +1,12 @@
+# A melodica note in CHAOS with FEEDBACK at the top: the repeats build up and hold under the ceiling. At 6 s the switch
+# goes to SONG and the sound fades out.
+length 16
+target box
+input melodica 330 at 0.2 for 0.4
+input melodica 440 at 3 for 0.4
+set SEND 0.8
+set TIME 0.45
+set LEVEL 0.8
+set MODE CHAOS
+set FEEDBACK 1
+set MODE SONG at 6
