@@ -79,7 +79,7 @@ General: mono, 44.1 kHz, wet only at the output, analog bypass in the codec disa
 - SONG/CHAOS is a switch.
 - A low-pass and a high-pass filter inside the feedback loop shape the repeats. Their frequencies are set in the firmware configuration.
 - LEVEL sets how loud the repeats are, from none to unity gain; it never boosts **(proposal for the maximum)**. SEND and the pedal set what goes into the delay.
-- One repeat sound that works well, instead of several TYPE options: tape character, chosen by ear on 2026-12-15 from rendered candidates. The tape speed wavers slightly (wow about 0.2 %, flutter about 0.05 %, a slow random drift about 0.1 %), so no two repeats are exactly alike. The loop saturates gently with a cubic curve that never raises a repeat above the one before. The loop low-pass is at 4.5 kHz **(to be checked with a real voice: the repeats must not die too fast)**. No tape hiss. No panel control for it. The delay line is read between frames with linear interpolation: a cubic (Hermite) read was rendered beside it on 2026-12-15, the difference was not audible with the tape character, so the cheaper one stays.
+- One repeat sound that works well, instead of several TYPE options: tape character, chosen by ear on 2026-12-15 from rendered candidates. The tape speed wavers slightly (wow about 0.2 %, flutter about 0.05 %, a slow random drift about 0.1 %), so no two repeats are exactly alike. The loop saturates gently with a cubic curve that never raises a repeat above the one before. The loop low-pass is at 4.5 kHz: with a recorded voice the repeats do not die too fast (accepted by ear on 2026-12-16; Jakub confirms it once more on the device, stage 3). No tape hiss. No panel control for it. The delay line is read between frames with linear interpolation: a cubic (Hermite) read was rendered beside it on 2026-12-15, the difference was not audible with the tape character, so the cheaper one stays.
 
 ### Tone
 
@@ -144,7 +144,7 @@ General: mono, 44.1 kHz, wet only at the output, analog bypass in the codec disa
 | 0 | Open the box: measure 9 V and 5 V, remove the pad circuit | Facts written into this specification |
 | 1 | Analog board on a breadboard: gain, boost, DRY switch, summing, VOLUME, protection | The SM58 sounds clean and loud enough at rehearsal volume, with no hum or whine while the ESP32 is on |
 | 2 | Pass-through via the codec in the wet path, plus a CPU load test with a preliminary delay, TONE filter and plate | Noise and level accepted, CPU headroom confirmed |
-| 3 | Delay: send, pedal, tape-like TIME, SONG limit, clipper | TIME works smoothly, the pedal works plugged in and unplugged |
+| 3 | Delay: send, pedal, tape-like TIME, SONG limit, clipper | TIME works smoothly, the pedal works plugged in and unplugged; by ear on the device, the repeats with the 4.5 kHz loop low-pass do not die too fast |
 | 4 | TONE and reverb | Long pads with TONE movement, without uncontrolled ringing |
 | 5 | Panel and enclosure, tuning at a rehearsal | Every extreme setting is safe with the microphone on; settled: SONG feedback, boost, TONE range, TIME glide time |
 
