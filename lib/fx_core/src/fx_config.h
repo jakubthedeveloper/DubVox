@@ -269,8 +269,8 @@ inline constexpr bool MODE_CHAOS_AT_HIGH_CODE = true;
 inline constexpr size_t ADC_CHANNELS = 8;
 static_assert(ADC_CHANNELS == 8, "the ADS7830 has 8 channels");
 inline constexpr std::array<size_t, 6> KNOB_CHANNELS = {0, 1, 2, 3, 4, 5};  // SEND, TIME, FEEDBACK, LEVEL, TONE, SPACE
-inline constexpr size_t PEDAL_CHANNEL = 6;
-inline constexpr size_t MODE_CHANNEL = 7;
+inline constexpr size_t PEDAL_CHANNEL = 7;
+inline constexpr size_t MODE_CHANNEL = 6;
 static_assert([] {
     std::array<bool, ADC_CHANNELS> used{};
     for (size_t channel : KNOB_CHANNELS) {
