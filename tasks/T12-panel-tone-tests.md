@@ -84,3 +84,6 @@ none (tests only; the sound guide page for TONE comes with T13).
 
 ## Log
 
+- **Round 0 (before dispatch of reviewers).** Implementer BLOCKED on criterion 1: the repeats also pass the SEND high-pass (80 Hz, cuts 50 Hz by 5.5 dB), so absolute flatness from 50 Hz was wrong. Orchestrator reworded criterion 1 (flat within 0.5 dB from 1 kHz, plus TONE 0 vs 0.02 within 1 dB at every probe). Deviation accepted: criterion 9 as six tests (repeats and reverb, each of up, down, alternating).
+- **Round 1** (commit c293eb5). Implementer DONE. `tools/check.sh --native`: 548 cases, 6 skipped (the six click tests, `FX_PENDING_UNTIL("T13")`: the placeholder has no knob smoothing), 542 passed. Spec reviewer APPROVE (M1, M2 minor). Code reviewer APPROVE (M1 to M6 minor: failure message of the jump check, duplicated constants, long lines, missing reason comments, a hard-coded 80 Hz, the jump time at the settle time). Brief file committed with the work on purpose.
+- **Round 2.** Implementer fixed all minor findings (M1 to M6). `tools/check.sh --native`: 548 cases, 6 skipped, 542 passed; `pio test -e pending -f test_panel`: exactly the six click tests red. Not re-reviewed: only minor findings, no change in behaviour.

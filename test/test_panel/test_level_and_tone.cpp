@@ -25,19 +25,16 @@ using namespace tone_measuring;
 namespace {
 constexpr float LOW_HZ = 100.0f;
 constexpr float HIGH_HZ = 5000.0f;
-constexpr float VOICE_HZ = 220.0f;
 constexpr float HALF_TONE = 0.5f;
 // Expected with the placeholder at 100 Hz: about -4.8 dB at TONE 0.5 and -26 dB at TONE 1.
 constexpr float HALF_TONE_MIN_CUT_DB = 3.0f;
 constexpr float FULL_TONE_MIN_CUT_DB = 15.0f;
 // Expected with the placeholder at 5 kHz: about -0.7 dB.
-constexpr float HIGHS_MAX_CHANGE_DB = 1.5f;
 
 constexpr float LEVEL_BEFORE_JUMP = 0.2f;
 constexpr float LEVEL_AFTER_JUMP = 0.9f;
 constexpr float JUMP_AT_SECONDS = 1.0f;
 constexpr float JUMP_RUN_SECONDS = 2.0f;
-constexpr float VOICE_LEVEL = 0.5f;
 // The jump has to act at all, or "no click" says nothing: the level must at least double.
 constexpr double LEVEL_MIN_RATIO_ACROSS_THE_JUMP = 2.0;
 

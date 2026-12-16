@@ -26,6 +26,11 @@ inline constexpr float REPEATS_RUN_SECONDS = 2.0f;
 // The plate is steady after this long (its longest decay is under 2 s).
 inline constexpr float REVERB_SETTLE_SECONDS = 3.0f;
 inline constexpr float MEASURED_SECONDS = 0.5f;
+inline constexpr float VOICE_HZ = 220.0f;
+// A loud voice, still under the soft clip knee (0.6) at the box's output.
+inline constexpr float VOICE_LEVEL = 0.5f;
+// Far above the corner (2 kHz at most) TONE has to leave the voice alone; the placeholder is about 0.7 dB at 5 kHz.
+inline constexpr float HIGHS_MAX_CHANGE_DB = 1.5f;
 inline constexpr float DB_PER_AMPLITUDE_DECADE = 20.0f;
 
 inline size_t framesOf(float seconds) { return fx::test::framesFor(seconds); }
