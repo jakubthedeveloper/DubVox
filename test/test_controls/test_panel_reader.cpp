@@ -40,7 +40,9 @@ void assertWellFormed(const PanelState& state) {
 
 void testPanelReaderTakesEachKnobFromItsOwnChannel() {
     Codes codes{};
-    for (size_t channel = 0; channel < ADC_CHANNELS; ++channel) codes[channel] = static_cast<uint8_t>(20 + 30 * channel);
+    for (size_t channel = 0; channel < ADC_CHANNELS; ++channel) {
+        codes[channel] = static_cast<uint8_t>(20 + 30 * channel);
+    }
     codes[MODE_CHANNEL] = SWITCH_HIGH_CODE;
     PanelState state = PanelReader().next(codes);
     std::array<float, 6> knobs = knobsOf(state);

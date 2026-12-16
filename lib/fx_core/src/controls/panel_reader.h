@@ -18,7 +18,7 @@ class PanelReader {
     fx::panel::PanelState next(const std::array<uint8_t, ADC_CHANNELS>& codes);
 
  private:
-    std::array<KnobConditioner, 6> knobs_;
+    std::array<KnobConditioner, KNOB_CHANNELS.size()> knobs_;
     SwitchDecoder modeSwitch_;
 };
 }  // namespace fx::controls

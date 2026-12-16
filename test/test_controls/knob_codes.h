@@ -15,12 +15,13 @@ using fx::controls::KNOB_SMOOTHING_MS;
 
 constexpr int TOP_CODE = 255;
 constexpr size_t SCANS_PER_SECOND = static_cast<size_t>(1000.0f / CONTROL_SCAN_MS);
-constexpr size_t SCANS_IN_SMOOTHING_TIME = static_cast<size_t>((KNOB_SMOOTHING_MS + CONTROL_SCAN_MS - 1.0f) / CONTROL_SCAN_MS);
+const size_t SCANS_IN_SMOOTHING_TIME = static_cast<size_t>(std::ceil(KNOB_SMOOTHING_MS / CONTROL_SCAN_MS));
 
 // The position the conditioner settles at for a code held for ever: a dead zone of KNOB_HYSTERESIS_LSB codes at each
 // end of the knob.
 inline float settledPosition(int code) {
-    float position = static_cast<float>(code - KNOB_HYSTERESIS_LSB) / static_cast<float>(TOP_CODE - 2 * KNOB_HYSTERESIS_LSB);
+    float position = static_cast<float>(code - KNOB_HYSTERESIS_LSB) /
+                     static_cast<float>(TOP_CODE - 2 * KNOB_HYSTERESIS_LSB);
     return std::min(1.0f, std::max(0.0f, position));
 }
 

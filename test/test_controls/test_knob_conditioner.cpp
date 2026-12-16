@@ -3,7 +3,6 @@
 #include <cmath>
 #include <cstdio>
 #include <initializer_list>
-#include <vector>
 
 #include "controls/knob_conditioner.h"
 #include "fx_config.h"
@@ -55,7 +54,7 @@ void assertNoWobble(double position, uint32_t seed) {
         if (scan > SCANS_PER_SECOND) {
             char message[96];
             std::snprintf(message, sizeof message, "position %.4f scan %zu moved", position, scan);
-            TEST_ASSERT_EQUAL_FLOAT_MESSAGE(settled, output, message);
+            TEST_ASSERT_TRUE_MESSAGE(settled == output, message);
         }
     }
 }
@@ -155,9 +154,9 @@ void testKnobFastTurnArrivesWithinTheSmoothingTime() {
 
 void testKnobEndsReadExactlyZeroAndOne() {
     KnobConditioner knob;
-    TEST_ASSERT_EQUAL_FLOAT(0.0f, finalOutputAfterHolding(knob, 0, 10 * SCANS_PER_SECOND));
-    TEST_ASSERT_EQUAL_FLOAT(1.0f, finalOutputAfterHolding(knob, 255, 10 * SCANS_PER_SECOND));
-    TEST_ASSERT_EQUAL_FLOAT(0.0f, finalOutputAfterHolding(knob, 0, 10 * SCANS_PER_SECOND));
+    TEST_ASSERT_TRUE_MESSAGE(0.0f == finalOutputAfterHolding(knob, 0, 10 * SCANS_PER_SECOND), "code 0 is not 0");
+    TEST_ASSERT_TRUE_MESSAGE(1.0f == finalOutputAfterHolding(knob, 255, 10 * SCANS_PER_SECOND), "code 255 is not 1");
+    TEST_ASSERT_TRUE_MESSAGE(0.0f == finalOutputAfterHolding(knob, 0, 10 * SCANS_PER_SECOND), "back to 0 is not 0");
 }
 
 void testKnobOutputIsFiniteAndInRangeForAnyCodes() {

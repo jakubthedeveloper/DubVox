@@ -265,7 +265,9 @@ static_assert(SWITCH_LOW_BELOW_CODE >= 16 && SWITCH_LOW_BELOW_CODE < SWITCH_HIGH
 inline constexpr bool MODE_CHAOS_AT_HIGH_CODE = true;
 
 // The ADS7830 channels (a proposal for the pedal and the switch; the knobs are CH0 to CH5).
+// The ADS7830 has 8 single-ended channels.
 inline constexpr size_t ADC_CHANNELS = 8;
+static_assert(ADC_CHANNELS == 8, "the ADS7830 has 8 channels");
 inline constexpr std::array<size_t, 6> KNOB_CHANNELS = {0, 1, 2, 3, 4, 5};  // SEND, TIME, FEEDBACK, LEVEL, TONE, SPACE
 inline constexpr size_t PEDAL_CHANNEL = 6;
 inline constexpr size_t MODE_CHANNEL = 7;
