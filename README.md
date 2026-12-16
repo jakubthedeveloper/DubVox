@@ -1,5 +1,5 @@
 # VocalFxBox
 
-A tabletop effects box for voice and melodica (delay, tone, reverb and boost, with an analog dry path), built on the ESP32 Audio Kit.
+A tabletop effects box for voice and melodica (delay, tone and reverb, with an analog dry path), built on the ESP32 Audio Kit.
 
 The project is still in development and is not ready to use yet.

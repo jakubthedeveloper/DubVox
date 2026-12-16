@@ -55,7 +55,7 @@ float WetChain::processSample(float voice) {
 
 ### 3.1 Level 1 - panel
 
-- `PanelState`: knob positions as 0..1 (SEND, TIME, FEEDBACK, LEVEL, TONE, SPACE), `pedal` 0..1 (1.0 when unplugged), `mode` SONG or CHAOS. Nothing else: VOLUME, DRY and BOOST are analog and do not exist here.
+- `PanelState`: knob positions as 0..1 (SEND, TIME, FEEDBACK, LEVEL, TONE, SPACE), `pedal` 0..1 (1.0 when unplugged), `mode` SONG or CHAOS. Nothing else: VOLUME, DRY and GAIN are analog and do not exist here.
 - `PanelVoicing`: turns a `PanelState` into `FxParameters` in physical units (send gain, delay ms, feedback gain, delay level, tone Hz, reverb level and decay). Pure functions. This is where the panel decisions live: the pedal formula, the TIME curve and its direction, the SONG limit, one SPACE knob driving two reverb parameters.
 - `VocalFxBox`: the facade. `setPanel()`, `process()`, `clipIndicator()`. Its tests express the panel principles from section 2 of the spec.
 

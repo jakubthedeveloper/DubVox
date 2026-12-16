@@ -1,10 +1,10 @@
 # ESP32 Vocal FX - specification
 
-Draft 0.6, 2026-12-14. Points marked **(proposal)** are not confirmed by Jakub yet. Numbers are a starting point for tuning by ear.
+Draft 0.7, 2026-12-16. Points marked **(proposal)** are not confirmed by Jakub yet. Numbers are a starting point for tuning by ear.
 
 ## 1. Goal
 
-A tabletop effects box for voice and melodica, for rehearsals and live playing: delay, a one-knob tone control and reverb, boost, and a fully analog dry path. One microphone (Shure SM58) for both voice and melodica. An expression pedal is a must-have.
+A tabletop effects box for voice and melodica, for rehearsals and live playing: delay, a one-knob tone control and reverb, and a fully analog dry path. One microphone (Shure SM58) for both voice and melodica. An expression pedal is a must-have.
 
 ## 2. Panel principle
 
@@ -27,7 +27,7 @@ The panel is a creative tool, like on the Sirenotron: you can experiment without
 ## 4. Signal path
 
 ```
-Analog:   SM58 -> reversed DI -> GAIN/BOOST -+-> DRY switch ----------> SUM -> VOLUME -> DI -> mixer
+Analog:   SM58 -> reversed DI -> GAIN ------+-> DRY switch ----------> SUM -> VOLUME -> DI -> mixer
                                              |                           ^
                                              +-> codec ADC   codec DAC --+
 
@@ -51,8 +51,8 @@ send = PEDAL_MIN + pedal * (SEND - PEDAL_MIN)        (pedal = 1.0 when unplugged
 
 The analog path as built, with part values, calculations and measurements: [docs/analog/README.md](docs/analog/README.md).
 
-- Input gain stage with high input impedance, 470 k or more (proposal). Base gain set once with an internal trimmer.
-- BOOST switch. Boost amount set once with an internal trimmer, range about 0 to +12 dB. The boost is before the split, so it affects both dry and effects.
+- Input gain stage with high input impedance, 470 k or more (proposal).
+- GAIN knob on the panel, range about +1 to +12 dB. It replaces the earlier base-gain trimmer and the BOOST switch. The gain is before the split, so it affects both dry and effects.
 - The DRY switch mutes only the dry signal at the summing stage. The effects still get the voice.
 - Dry and wet summing stage. Dry never goes through the codec.
 - The main volume (VOLUME) sits after the summing stage and controls dry and wet together. The existing VOL potentiometer stays in its place on the panel.
@@ -111,7 +111,7 @@ General: mono, 44.1 kHz, wet only at the output, analog bypass in the codec disa
 | SPACE | knob | yes | reverb level and length |
 | VOLUME | knob | no (analog) | output level, dry and wet together |
 | DRY | switch | no (analog) | dry on/off |
-| BOOST | switch | no (analog) | boost on/off |
+| GAIN | knob | no (analog) | input level, before the dry and effects split |
 | SONG/CHAOS | switch | yes | delay mode |
 
 - PEDAL_MIN parameter in the firmware configuration, 0 by default.
@@ -123,7 +123,7 @@ General: mono, 44.1 kHz, wet only at the output, analog bypass in the codec disa
 
 - The current ADS7830 is enough: 6 knobs (SEND, TIME, FEEDBACK, LEVEL, TONE, SPACE), the pedal and SONG/CHAOS make 8 channels. VOLUME does not go to the ADS7830.
 - Top row of the panel: SEND, TIME, FEEDBACK, LEVEL (the delay section), then TONE and VOLUME.
-- Bottom row: LED, SPACE (on an existing potentiometer), SONG/CHAOS (in a spot that is empty today), DRY, BOOST, red button.
+- Bottom row: LED, SPACE (on an existing potentiometer), SONG/CHAOS (in a spot that is empty today), DRY, GAIN (under VOLUME), red button.
 - The ADS7830 has 8 bits: smoothing and hysteresis must not cause audible steps or wobble, especially on TIME.
 - ADS7830 channels, as the knobs are wired. CH6 and CH7 are for the pedal and SONG/CHAOS, not connected yet and not assigned.
 
@@ -142,11 +142,11 @@ General: mono, 44.1 kHz, wet only at the output, analog bypass in the codec disa
 | Stage | Scope | Done when |
 |---|---|---|
 | 0 | Open the box: measure 9 V and 5 V, remove the pad circuit | Facts written into this specification |
-| 1 | Analog board on a breadboard: gain, boost, DRY switch, summing, VOLUME, protection | The SM58 sounds clean and loud enough at rehearsal volume, with no hum or whine while the ESP32 is on |
+| 1 | Analog board on a breadboard: gain, DRY switch, summing, VOLUME, protection | The SM58 sounds clean and loud enough at rehearsal volume, with no hum or whine while the ESP32 is on |
 | 2 | Pass-through via the codec in the wet path, plus a CPU load test with a preliminary delay, TONE filter and plate | Noise and level accepted, CPU headroom confirmed |
 | 3 | Delay: send, pedal, tape-like TIME, SONG limit, clipper | TIME works smoothly, the pedal works plugged in and unplugged; by ear on the device, the repeats with the 4.5 kHz loop low-pass do not die too fast |
 | 4 | TONE and reverb | Long pads with TONE movement, without uncontrolled ringing |
-| 5 | Panel and enclosure, tuning at a rehearsal | Every extreme setting is safe with the microphone on; settled: SONG feedback, boost, TONE range, TIME glide time |
+| 5 | Panel and enclosure, tuning at a rehearsal | Every extreme setting is safe with the microphone on; settled: SONG feedback, GAIN range, TONE range, TIME glide time |
 
 ## 11. Main risks
 

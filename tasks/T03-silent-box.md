@@ -39,7 +39,7 @@ So the voice reaches the output only through the delay (scaled by SEND) or throu
 | pedal | expression pedal | 0..1; with no pedal plugged in it reads 1.0 (fully open) |
 | SONG/CHAOS | switch | the delay mode |
 
-VOLUME, DRY and BOOST are analog and do not exist in the firmware. The values are always inside 0..1 (the conditioning of the 8-bit control readings guarantees it in a later task, and the scenario parser refuses anything else); the box does not have to clamp them.
+VOLUME, DRY and GAIN are analog and do not exist in the firmware. The values are always inside 0..1 (the conditioning of the 8-bit control readings guarantees it in a later task, and the scenario parser refuses anything else); the box does not have to clamp them.
 
 **Panel principle (spec section 2):** every setting of the knobs and switches is safe: no uncontrolled feedback inside the box and no pops in the speakers. T3 only states the parts of this that an empty box can already keep: no NaN or Inf, and silence where the routing says silence.
 

@@ -10,7 +10,7 @@ Every number is marked as **calculated** or **measured**. A calculated number ha
 |---|---|---|
 | Old pad input circuit (RudeBox), with its Schottky clamps | Removed | - |
 | Test input: direct connection through a reversed DI box | Chosen, not built | [Test input](#test-input-direct-through-a-reversed-di) |
-| Gain stage, BOOST, dry path, DRY switch, summing, VOLUME, output buffer (SPEC section 5) | Designed, not built | [Analog board](#analog-board-one-tl074) |
+| Gain stage with a GAIN knob, dry path, DRY switch, summing, VOLUME, output buffer (SPEC section 5) | Assembled; measurements pending | [Analog board](#analog-board-one-tl074) |
 
 ## Test input: direct through a reversed DI
 
@@ -118,15 +118,13 @@ VREF (U1D), about 4.8 V
               ├── 10k ── 3k3 ── GND
               └── 47u ── GND
 
-GAIN / BOOST (U1A, non-inverting)
+GAIN (U1A, non-inverting)
   input jack ── 1k ──┬── 100n film ──┬── pin 3
                      │               └── 470k ── VREF
                      └── 100p ── GND
   pin 1 ──┬── 10k ∥ 220p ── pin 2
           └──► PRE (to the dry path and the codec)
-  pin 2 ── 3k3 ── 50k trimmer (base gain) ── +47u− ── GND
-  pin 2 ── +47u− ──┬── 680R ── 20k trimmer (boost) ── BOOST switch ── GND
-                   └── 1M ── GND          (keeps the capacitor charged: no click)
+  pin 2 ── 3k3 ── 100k GAIN pot (variable resistor) ── +47u− ── GND
 
 CODEC SEND
   PRE ── +1u− ── 12k ──┬──► LINE IN, right channel (INR, jack side of C13)
@@ -154,8 +152,7 @@ Both SUM and the output stage invert, so the dry path keeps its polarity. Both a
 | Point | Value |
 |---|---|
 | Input impedance | 470 kΩ |
-| Base gain | about +1.5 to +12 dB (50 kΩ trimmer) |
-| BOOST at maximum base gain | about +1 to +13 dB (20 kΩ trimmer); wider at lower base gain |
+| Gain | about +0.8 to +12 dB, **calculated** (GAIN pot 100 kΩ, 1 + 10 k / (3.3 k + pot)); the maximum is at the pot turned to 0 Ω |
 | SUM and output stage | unity, for dry and wet |
 | VREF with V+ about 8.5 V | about 4.8 V |
 | Op amp output before clipping (non-H, assumed 1.5 V from each rail) | about 2.1 V peak, +6 dBu |
@@ -166,6 +163,12 @@ Both SUM and the output stage invert, so the dry path keeps its polarity. Both a
 The codec may swing about ±1.95 V (see [Protection](#protection)). The send divider keeps it below that with resistors alone, also for a TL074H swinging close to the rails, so no clamp diodes are needed. It holds only if the divider is in place and the bias assumption is right: measure the bias before connecting.
 
 The expected level from the SM58 through the reversed DI is about −6 dBu for close singing (see [Levels](#levels-calculated)), 4 dB below the non-H input limit. Very loud singing would pass it.
+
+### Change: GAIN knob instead of BOOST (2026-12-16)
+
+Decision made while assembling the board. The BOOST switch, its 20 kΩ trimmer, the 680 Ω resistor and the 1 MΩ capacitor-charging resistor are gone. The 50 kΩ base-gain trimmer became a 100 kΩ potentiometer on the panel, below VOLUME (the former spare position). The gain range is about the same at the top (+12 dB) and goes slightly lower at the bottom (+0.8 dB instead of +1.5 dB). The 1 MΩ resistor is not needed: the 47 µF capacitor now always has a DC path to ground through the pot.
+
+Not decided or not recorded yet: the pot taper (the gain changes fastest at the low-resistance end, so a reverse-log taper may feel more even than a linear one), and whether the wiper is tied to one end of the pot so a dirty wiper cannot open the circuit. Marked as untested until measured.
 
 ### Not verified
 
@@ -178,8 +181,8 @@ The expected level from the SM58 through the reversed DI is about −6 dBu for c
 - [ ] Before inserting the chip: V+ and polarity at pins 4 and 11.
 - [ ] V+, VREF and pins 1, 7, 8 (all three outputs at VREF) without signal.
 - [ ] DC voltage at the codec send node is 0 V; peak voltage there with PRE clipping is below 1.95 V.
-- [ ] Gain at minimum and maximum of both trimmers, at 1 kHz.
-- [ ] No clicks from the DRY and BOOST switches.
+- [ ] Gain at minimum and maximum of the GAIN pot, at 1 kHz.
+- [ ] No click from the DRY switch, and none or only a faint scratch when turning GAIN.
 - [ ] No hum or whine with the ESP32 running (stage 1 "done when").
 
 ## Sources
