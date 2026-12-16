@@ -25,6 +25,8 @@ Tests mirror the levels: `test/test_panel/`, `test/test_effects/`, `test/test_ds
 
 `lib/fx_test_support/` and `test/test_support/` hold the test tools and their own tests.
 
+One exception: `PanelReader` and `PanelInbox` (controls, level 3) may include `panel/panel_state.h`, the plain data type that crosses the hardware seam (FX_CORE_PLAN.md section 4.5), and nothing else from higher levels. `PanelState` stays a plain struct with no behaviour and no includes of its own.
+
 - Orchestration stays separate from calculation: a function that coordinates steps calls well-named functions and contains no arithmetic, conversion or hardware access.
 - Names come from the domain (send, repeats, glide, tone), so the code needs few comments. A comment explains why, never what.
 - A concept lives in the module that owns it, not in whichever caller needed it first.

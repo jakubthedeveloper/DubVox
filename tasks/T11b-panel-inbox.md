@@ -51,7 +51,7 @@ class PanelInbox {
 }
 ```
 
-Level rule: `controls` is level 3; `PanelInbox` may include `panel/panel_state.h` under the exception recorded in T11a (the plain data type that crosses the hardware seam), and the standard library; nothing else from `panel/`, `effects` or `dsp`.
+Level rule: `controls` is level 3; `PanelInbox` may include `panel/panel_state.h` under the exception in CODING_STANDARDS.md ("Levels of abstraction") (the plain data type that crosses the hardware seam), and the standard library; nothing else from `panel/`, `effects` or `dsp`.
 
 ## Files
 

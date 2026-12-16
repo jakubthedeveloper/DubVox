@@ -58,12 +58,12 @@ class PanelReader { public: fx::panel::PanelState next(const std::array<uint8_t,
 }
 ```
 
-Level rule: `controls` is level 3 and knows nothing of the levels above, with one exception (pending Jakub's approval, see Log): `PanelReader` (and `PanelInbox`, T11b) may include `panel/panel_state.h`, the plain data type that crosses the hardware seam (plan 4.5). Nothing else from `panel/`, nothing from `effects/` or `dsp/`. `KnobConditioner` and `SwitchDecoder` include only `fx_config.h` and the standard library.
+Level rule: `controls` is level 3 and knows nothing of the levels above, with one exception (approved by Jakub on 2026-12-16, in CODING_STANDARDS.md): `PanelReader` (and `PanelInbox`, T11b) may include `panel/panel_state.h`, the plain data type that crosses the hardware seam (plan 4.5). Nothing else from `panel/`, nothing from `effects/` or `dsp/`. `KnobConditioner` and `SwitchDecoder` include only `fx_config.h` and the standard library.
 
 ## Files
 
 - **Read:** `lib/fx_core/src/panel/panel_state.h`, `lib/fx_core/src/fx_config.h`, `lib/fx_core/src/controls/README.md`, `test/test_controls/test_main.cpp`, `lib/fx_test_support/src/generators.h` (seeded noise), `CODING_STANDARDS.md`.
-- **Create or change:** `CODING_STANDARDS.md` (the level exception line above, worded as in the Log, if Jakub approved it), `lib/fx_core/src/controls/{knob_conditioner,switch_decoder,panel_reader}.{h,cpp}`, `lib/fx_core/src/controls/README.md`, `lib/fx_core/src/fx_config.h` (a new `fx::controls` namespace), `test/test_controls/` (new test files and `test_main.cpp`), `FX_CORE_PLAN.md` (the T11a "Built" line only).
+- **Create or change:** `lib/fx_core/src/controls/{knob_conditioner,switch_decoder,panel_reader}.{h,cpp}`, `lib/fx_core/src/controls/README.md`, `lib/fx_core/src/fx_config.h` (a new `fx::controls` namespace), `test/test_controls/` (new test files and `test_main.cpp`), `FX_CORE_PLAN.md` (the T11a "Built" line only).
 
 ## Configuration
 
@@ -110,4 +110,4 @@ none (nothing a musician hears directly before the device reads its panel; the a
 
 ## Log
 
-**Pre-check by `fx-architect` (2026-12-16):** applied: the level exception for `PanelState` (pending Jakub: "`PanelReader` and `PanelInbox` (controls, level 3) may include `panel/panel_state.h`, the plain data type that crosses the hardware seam (plan 4.5), and nothing else from higher levels"), `SwitchDecoder` returns a switch position, dead-zone ends instead of a snap, `KNOB_SMOOTHING_MS` 160 from a modelled worst case, the noise model, criteria 1 to 4 and 9 reworded, the stair limit as a test constant, the bus numbers, stage 3 notes. The architect added three verified lines to docs/platform/FACTS.md.
+**Pre-check by `fx-architect` (2026-12-16):** applied: the level exception for `PanelState` (approved by Jakub on 2026-12-16 and written into CODING_STANDARDS.md, "Levels of abstraction"), `SwitchDecoder` returns a switch position, dead-zone ends instead of a snap, `KNOB_SMOOTHING_MS` 160 from a modelled worst case, the noise model, criteria 1 to 4 and 9 reworded, the stair limit as a test constant, the bus numbers, stage 3 notes. The architect added three verified lines to docs/platform/FACTS.md.
