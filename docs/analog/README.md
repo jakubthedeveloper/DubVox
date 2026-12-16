@@ -188,8 +188,8 @@ Qualitative checks on the assembled board, with no instruments, so none of the c
 
 ### To check on the board
 
-- [ ] Before inserting the chip: V+ and polarity at pins 4 and 11.
-- [ ] V+, VREF and pins 1, 7, 8 (all three outputs at VREF) without signal.
+- [x] Before inserting the chip: V+ and polarity at pins 4 and 11. Checked 2026-12-16, values not recorded.
+- [x] V+, VREF and pins 1, 7, 8 (all three outputs at VREF) without signal. Checked 2026-12-16, values not recorded.
 - [ ] DC voltage at the codec send node is 0 V; peak voltage there with PRE clipping is below 1.95 V.
 - [ ] Gain at minimum and maximum of the GAIN pot, at 1 kHz (works by hand; the numbers are not measured).
 - [ ] No click from the DRY switch, and none or only a faint scratch when turning GAIN.
