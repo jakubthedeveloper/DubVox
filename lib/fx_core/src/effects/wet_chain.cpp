@@ -1,24 +1,26 @@
 #include "effects/wet_chain.h"
 
 namespace fx::effects {
-WetChain::WetChain(FxMemory memory)
-    : delay_(memory.delayBuffer, memory.delayBufferFrames), plate_(memory.reverbBuffer, memory.reverbBufferFrames) {}
+WetChain::WetChain(FxMemory memory, const TapeCharacter& character)
+    : delay_(memory.delayBuffer, memory.delayPositions, memory.delayBufferFrames, character),
+      plate_(memory.reverbBuffer, memory.reverbBufferFrames) {}
 
+// Routing only: each setting goes to the effect that owns it, and every audible one is smoothed there.
 void WetChain::apply(const FxParameters& parameters) {
-    sendGain_ = parameters.sendGain;
+    delay_.setSendGain(parameters.sendGain);
     delay_.setDelayMs(parameters.delayMs);
-    repeatFilter_.set(parameters.filterHz, parameters.focus);
-    voiceFilter_.set(parameters.filterHz, parameters.focus);
+    delay_.setFeedback(parameters.feedback);
+    delay_.setLevel(parameters.delayLevel);
+    repeatTone_.set(parameters.toneHz, parameters.toneAmount);
+    voiceTone_.set(parameters.toneHz, parameters.toneAmount);
     plate_.set(parameters.reverbLevel, parameters.reverbDecaySeconds);
 }
 
-float WetChain::send(float voice) const { return sendGain_ * voice; }
-
-// SEND changes only what goes into the delay; the filter sits after it, outside its loop.
-float WetChain::repeatsOf(float voice) { return repeatFilter_.process(delay_.process(send(voice))); }
+// SEND and LEVEL live in the delay; TONE sits after it, outside its loop.
+float WetChain::repeatsOf(float voice) { return repeatTone_.process(delay_.process(voice)); }
 
 // The reverb always gets the voice, also with SEND at 0.
-float WetChain::reverbOf(float repeats, float voice) { return plate_.process(repeats + voiceFilter_.process(voice)); }
+float WetChain::reverbOf(float repeats, float voice) { return plate_.process(repeats + voiceTone_.process(voice)); }
 
 // The voice reaches the wet signal only through the delay or the reverb: the dry voice is in the analog path
 // already, and a digital copy would comb filter with it.

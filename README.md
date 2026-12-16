@@ -1,5 +1,13 @@
 # VocalFxBox
 
-A tabletop effects box for voice and melodica (delay, filter, reverb and boost, with an analog dry path), built on the ESP32 Audio Kit.
+A tabletop effects box for voice and melodica (delay, tone and reverb, with an analog dry path), built on the ESP32 Audio Kit.
 
 The project is still in development and is not ready to use yet.
+
+## Building and testing
+
+The project uses [PlatformIO](https://platformio.org/). `make` lists the shortcuts:
+
+- `make build`: the device firmware; `make pot-check`, `make upload-pot-check`, `make monitor`: the potentiometer check.
+- `make test`: the native tests; `make check`: every test and build, with a short summary; `make bench`: the host performance check.
+- `make renders`: every example scenario in `tools/render/examples/` to `renders/<name>.wav` and `.svg` (overwriting earlier ones); `make render SCENARIO=<name> [TARGET=<target>]` for one.

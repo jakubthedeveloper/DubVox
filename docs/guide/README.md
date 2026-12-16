@@ -6,7 +6,7 @@ The pages are written by the `fx-guide-writer` agent after each feature is finis
 
 ## Pages
 
-None yet. The first page comes with the first feature you can hear: the delay.
+- [Delay](delay.md): SEND, TIME, FEEDBACK, LEVEL and the pedal; SONG and CHAOS.
 
 ## Format
 
@@ -38,7 +38,7 @@ A scenario is a text file, one statement per line. `#` starts a comment. Times a
 - `input <kind> <arguments> [at <s>] [for <s>] [level <v>]`: one sound, several are summed. Kinds: `vowel <Hz>`, `melodica <Hz>`, `pluck <Hz>`, `sine <Hz>`, `burst <Hz>`, `sweep <from Hz> <to Hz>`, `noise`, `impulse`, `wav <path>` (44100 Hz, path relative to the scenario file).
 - `set <CONTROL> <value> [at <s>]`: a control jumps to a value.
 - `move <CONTROL> to <value> at <s> over <s>`: a knob or the pedal moves in a straight line. Two changes of one control may not overlap, and a `set` and a `move` of the same control starting at the same time collide too.
-- Controls: `SEND`, `TIME`, `FEEDBACK`, `FILTER`, `FOCUS`, `SPACE`, `PEDAL` (0 to 1) and `MODE` (`SONG` or `CHAOS`, set only).
+- Controls: `SEND`, `TIME`, `FEEDBACK`, `LEVEL`, `TONE`, `SPACE`, `PEDAL` (0 to 1) and `MODE` (`SONG` or `CHAOS`, set only).
 
 ```
 # A sung "ah" at 220 Hz, TIME turned up while the repeats play.

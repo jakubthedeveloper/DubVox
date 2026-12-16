@@ -3,7 +3,8 @@
 #include "panel/panel_voicing.h"
 
 namespace fx::panel {
-VocalFxBox::VocalFxBox(fx::effects::FxMemory memory) : chain_(memory) {}
+VocalFxBox::VocalFxBox(fx::effects::FxMemory memory, const fx::effects::TapeCharacter& character)
+    : chain_(memory, character) {}
 
 void VocalFxBox::setPanel(const PanelState& panel) { panel_ = panel; }
 

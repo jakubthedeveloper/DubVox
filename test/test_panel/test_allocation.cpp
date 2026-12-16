@@ -2,12 +2,17 @@
 
 #include <algorithm>
 #include <array>
+#include <cmath>
 #include <cstddef>
 #include <cstdint>
 #include <cstdlib>
 #include <new>
 
 #include "box_memory.h"
+#include "dsp/cubic_saturation.h"
+#include "dsp/svf.h"
+#include "dsp/tape_wobble.h"
+#include "effects/tape_character.h"
 #include "fx_config.h"
 #include "generators.h"
 #include "panel/vocal_fx_box.h"
@@ -52,6 +57,8 @@ void testSetPanelAndProcessAllocateNoMemory() {
     std::array<float, frames> wet{};
     fx::panel::PanelState panel;
     panel.send = 1.0f;
+    panel.level = 1.0f;
+    panel.tone = 1.0f;
     panel.space = 1.0f;
 
     const size_t before = allocationCount;
@@ -60,9 +67,51 @@ void testSetPanelAndProcessAllocateNoMemory() {
 
     TEST_ASSERT_EQUAL_size_t(before, allocationCount);
 }
+
+// T9c criterion 15: the tape character's parts, built and run, allocate nothing.
+void testTheTapeCharacterPartsAllocateNoMemory() {
+    const fx::dsp::TapeWobble::Settings settings = fx::effects::TapeCharacter::configured().wobble();
+    const fx::test::Signal noise = fx::test::whiteNoise(fx::audio::BLOCK_FRAMES, NOISE_LEVEL, NOISE_SEED);
+
+    const size_t before = allocationCount;
+    fx::dsp::TapeWobble wobble(settings, fx::delay::TAPE_WOBBLE_SEED);
+    const fx::dsp::CubicSaturation curve(fx::delay::DELAY_LOOP_CLIP_CEILING);
+    float sum = 0.0f;
+    for (int block = 0; block < BLOCKS_PROCESSED; ++block) {
+        for (float sample : noise) {
+            sum += wobble.next() + curve.process(sample);
+        }
+    }
+
+    TEST_ASSERT_EQUAL_size_t(before, allocationCount);
+    TEST_ASSERT_TRUE(std::isfinite(sum));
+}
+
+// T10 criterion 21: the Svf, built and run, allocates nothing.
+constexpr float SVF_CORNER_HZ = 1000.0f;
+
+void testTheSvfAllocatesNoMemory() {
+    const fx::test::Signal noise = fx::test::whiteNoise(fx::audio::BLOCK_FRAMES, NOISE_LEVEL, NOISE_SEED);
+
+    const size_t before = allocationCount;
+    fx::dsp::Svf svf;
+    float sum = 0.0f;
+    for (int block = 0; block < BLOCKS_PROCESSED; ++block) {
+        svf.setCornerHz(SVF_CORNER_HZ);
+        for (float sample : noise) {
+            svf.process(sample);
+            sum += svf.lowpass() + svf.highpass();
+        }
+    }
+
+    TEST_ASSERT_EQUAL_size_t(before, allocationCount);
+    TEST_ASSERT_TRUE(std::isfinite(sum));
+}
 }  // namespace
 
 void runAllocationTests() {
     RUN_TEST(testTheAllocationCounterSeesAnAllocation);
     RUN_TEST(testSetPanelAndProcessAllocateNoMemory);
+    RUN_TEST(testTheTapeCharacterPartsAllocateNoMemory);
+    RUN_TEST(testTheSvfAllocatesNoMemory);
 }

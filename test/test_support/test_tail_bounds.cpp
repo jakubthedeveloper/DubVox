@@ -47,6 +47,16 @@ void testThePlateBoundIsTheSlowestCombThenTheAllpassesInSeries() {
     TEST_ASSERT_EQUAL_size_t(505027, fx::test::plateFramesToExactZero(PLATE_DECAY_S, FULL_SCALE));
 }
 
+// A tape at full speed spans the delay itself, plus the frame for the rounding of the offset and the positions.
+void testAnUnwobblingTapeSpansTheDelayPlusTheRoundingFrame() {
+    TEST_ASSERT_EQUAL_size_t(101, fx::test::wobblingDelayFrames(100, 0.0));
+}
+
+// A quarter slower: 100 / 0.75 = 133.3 frames, rounded up to 134, plus the rounding frame.
+void testATapeAQuarterSlowerSpansAThirdMoreFramesRoundedUpPlusTheRoundingFrame() {
+    TEST_ASSERT_EQUAL_size_t(135, fx::test::wobblingDelayFrames(100, 0.25));
+}
+
 void testTheMarginIsHalfAsLongAgainRoundedUp() {
     TEST_ASSERT_EQUAL_size_t(1500, fx::test::withTailMargin(1000));
     TEST_ASSERT_EQUAL_size_t(1502, fx::test::withTailMargin(1001));
@@ -61,5 +71,7 @@ void runTailBoundsTests() {
     RUN_TEST(testTheCombBoundIsWholePassesFromItsLinePeakPlusOneRound);
     RUN_TEST(testTheAllpassBoundIsWholePassesFromItsLinePeakPlusOneRound);
     RUN_TEST(testThePlateBoundIsTheSlowestCombThenTheAllpassesInSeries);
+    RUN_TEST(testAnUnwobblingTapeSpansTheDelayPlusTheRoundingFrame);
+    RUN_TEST(testATapeAQuarterSlowerSpansAThirdMoreFramesRoundedUpPlusTheRoundingFrame);
     RUN_TEST(testTheMarginIsHalfAsLongAgainRoundedUp);
 }

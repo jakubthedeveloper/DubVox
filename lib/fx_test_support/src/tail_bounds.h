@@ -37,6 +37,11 @@ size_t allpassFramesToExactZero(size_t delayFrames, double gain, double inputPea
 // input peak (delayed - g x). Exact zeros in every buffer cell and at the output after this.
 size_t plateFramesToExactZero(double decaySeconds, double inputPeak);
 
+// The frames between the heads of a tape delay of `delayFrames` when wow and flutter slow the tape by up to
+// `wobbleDepthSum` (a share of the speed): at a speed v (1 - s) the tape between the heads spans D / (1 - s) frames,
+// rounded up, plus a frame for the rounding of the wobble's offset and the integer tape positions.
+size_t wobblingDelayFrames(size_t delayFrames, double wobbleDepthSum);
+
 // `frames` times TAIL_TIME_MARGIN, rounded up.
 size_t withTailMargin(size_t frames);
 }  // namespace fx::test

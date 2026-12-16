@@ -1,0 +1,16 @@
+# A short melodica phrase in CHAOS with FEEDBACK at the top: the delay builds up and self-oscillates, held under the
+# ceiling by the loop clip. At 6 s the switch goes back to SONG and the oscillation fades out on its own. At 10 s it is
+# CHAOS again with a new note, and at 13.5 s FEEDBACK is turned down, which stops the oscillation without a click.
+length 17
+target box
+input melodica 330 at 0.2 for 0.4
+input melodica 440 at 3 for 0.4
+set SEND 0.8
+set TIME 0.45
+set LEVEL 0.8
+set MODE CHAOS
+set FEEDBACK 1
+set MODE SONG at 6
+set MODE CHAOS at 10
+input melodica 392 at 10.1 for 0.4
+move FEEDBACK to 0.2 at 13.5 over 0.3

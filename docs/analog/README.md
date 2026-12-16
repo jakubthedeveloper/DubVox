@@ -10,7 +10,7 @@ Every number is marked as **calculated** or **measured**. A calculated number ha
 |---|---|---|
 | Old pad input circuit (RudeBox), with its Schottky clamps | Removed | - |
 | Test input: direct connection through a reversed DI box | Chosen, not built | [Test input](#test-input-direct-through-a-reversed-di) |
-| Gain stage, BOOST, dry path, DRY switch, summing, VOLUME, output buffer (SPEC section 5) | Not started | - |
+| Gain stage with a GAIN knob, dry path, DRY switch, summing, VOLUME, output buffer (SPEC section 5) | Assembled; measurements pending | [Analog board](#analog-board-one-tl074) |
 
 ## Test input: direct through a reversed DI
 
@@ -85,6 +85,105 @@ When the input is connected, record the results here with the date, replacing th
 - [ ] Send level at which the input reads −3 dBFS and 0 dBFS in the firmware.
 - [ ] Noise and hum at the output with the send muted, with the DI ground lift on and off.
 - [ ] Value of C13 and the low cut it gives with 20 kΩ.
+
+## Analog board: one TL074
+
+The whole analog path of SPEC section 5 on one board with one quad op amp. Designed 2026-12-14, not built. All values and levels here are **calculated**.
+
+### Which TL074
+
+| Part | Package | Input range at 9 V | Note |
+|---|---|---|---|
+| TL074CN (and other non-H) | DIP-14 | from 4 V above the negative rail | Fits perfboard. The reason VREF sits above mid-supply. |
+| TL074H | SOIC-14 and smaller, no DIP listed | from 1.5 V above the negative rail | More headroom; needs a SOIC to DIP adapter. |
+
+Figures from the TI TL07xx datasheet, SLOS080W p11 and p13 (not in docs/platform). The pinout is the same for DIP-14 and SOIC-14. The values below work with both.
+
+### Circuit
+
+![Schematic of the analog board](analog-board.svg)
+
+The same circuit drawn around U1 as a DIP-14 package, top view, with every part wired to the pin it connects to, for building on perfboard: [analog-board-dip14.svg](analog-board-dip14.svg). Pinout from the TI TL07xx datasheet, the same for DIP-14 and SOIC-14.
+
+The same circuit as text:
+
+```text
+POWER
+  +9 V ──► 1N5817 ──► 22R ──┬──► V+ (pin 4)        V− (pin 11) ──► GND
+                            ├── 220u ── GND
+                            └── 100n ── GND (close to the chip)
+
+VREF (U1D), about 4.8 V
+  V+ ── 10k ──┬── pin 12                           pin 14 ── pin 13 ──► VREF
+              ├── 10k ── 3k3 ── GND
+              └── 47u ── GND
+
+GAIN (U1A, non-inverting)
+  input jack ── 1k ──┬── 100n film ──┬── pin 3
+                     │               └── 470k ── VREF
+                     └── 100p ── GND
+  pin 1 ──┬── 10k ∥ 220p ── pin 2
+          └──► PRE (to the dry path and the codec)
+  pin 2 ── 3k3 ── 100k GAIN pot (variable resistor) ── +47u− ── GND
+
+CODEC SEND
+  PRE ── +1u− ── 12k ──┬──► LINE IN, right channel (INR, jack side of C13)
+                       └── 15k ── AGND
+
+SUM (U1B, inverting)
+  PRE ── 22k ── DRY switch ──────────┬── pin 6
+  codec output ── −1u+ ── 22k ───────┘
+  pin 7 ── 22k ∥ 220p ── pin 6                     pin 5 ── VREF
+
+VOLUME AND OUTPUT (U1C, inverting)
+  pin 7 ── +10u− ── VOLUME pot top;  pot bottom ── GND
+  pot wiper ── −1u+ ── 100k ── pin 9
+  pin 8 ── 100k ∥ 22p ── pin 9                     pin 10 ── VREF
+  pin 8 ── +10u− ── 100R ──┬──► output jack (to the output DI)
+                           └── 100k ── GND
+```
+
+`+` and `−` mark the polarity of electrolytic capacitors, written on the side they face. The 1 µF capacitors may be film instead.
+
+Both SUM and the output stage invert, so the dry path keeps its polarity. Both also hold their inputs still at VREF, so only U1A is limited by the input range of the TL074.
+
+### Levels
+
+| Point | Value |
+|---|---|
+| Input impedance | 470 kΩ |
+| Gain | about +0.8 to +12 dB, **calculated** (GAIN pot 100 kΩ, 1 + 10 k / (3.3 k + pot)); the maximum is at the pot turned to 0 Ω |
+| SUM and output stage | unity, for dry and wet |
+| VREF with V+ about 8.5 V | about 4.8 V |
+| Op amp output before clipping (non-H, assumed 1.5 V from each rail) | about 2.1 V peak, +6 dBu |
+| Highest input peak inside the non-H input range | about 0.8 V, −2 dBu |
+| Codec send | −7.5 dB (with the 20 kΩ codec input) |
+| CLIP LED (−3 dBFS) | at about 2.4 V peak at PRE, at or just above the onset of clipping |
+
+The codec may swing about ±1.95 V (see [Protection](#protection)). The send divider keeps it below that with resistors alone, also for a TL074H swinging close to the rails, so no clamp diodes are needed. It holds only if the divider is in place and the bias assumption is right: measure the bias before connecting.
+
+The expected level from the SM58 through the reversed DI is about −6 dBu for close singing (see [Levels](#levels-calculated)), 4 dB below the non-H input limit. Very loud singing would pass it.
+
+### Change: GAIN knob instead of BOOST (2026-12-16)
+
+Decision made while assembling the board. The BOOST switch, its 20 kΩ trimmer, the 680 Ω resistor and the 1 MΩ capacitor-charging resistor are gone. The 50 kΩ base-gain trimmer became a 100 kΩ potentiometer on the panel, below VOLUME (the former spare position). The gain range is about the same at the top (+12 dB) and goes slightly lower at the bottom (+0.8 dB instead of +1.5 dB). The 1 MΩ resistor is not needed: the 47 µF capacitor now always has a DC path to ground through the pot.
+
+Not decided or not recorded yet: the pot taper (the gain changes fastest at the low-resistance end, so a reverse-log taper may feel more even than a linear one), and whether the wiper is tied to one end of the pot so a dirty wiper cannot open the circuit. Marked as untested until measured.
+
+### Not verified
+
+- Which connector carries the codec output the firmware uses. The schematic shows HPOUTL reaching the earphone jack J2 through R21 (esp32-audio-kit-v2.2-schematic p2); RudeBox powers the left DAC output.
+- The value of the existing VOLUME pot. 10 kΩ to 50 kΩ works here.
+- Behaviour at switch-on: the output may thump while VREF rises. Bring the mixer channel up after the box.
+
+### To check on the board
+
+- [ ] Before inserting the chip: V+ and polarity at pins 4 and 11.
+- [ ] V+, VREF and pins 1, 7, 8 (all three outputs at VREF) without signal.
+- [ ] DC voltage at the codec send node is 0 V; peak voltage there with PRE clipping is below 1.95 V.
+- [ ] Gain at minimum and maximum of the GAIN pot, at 1 kHz.
+- [ ] No click from the DRY switch, and none or only a faint scratch when turning GAIN.
+- [ ] No hum or whine with the ESP32 running (stage 1 "done when").
 
 ## Sources
 

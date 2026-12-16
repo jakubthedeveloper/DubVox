@@ -1,0 +1,12 @@
+# A steady sung "ah" with SEND at 0.8 and the delay repeating. The pedal goes from up to down between 4 s and 6 s: the
+# send falls to PEDAL_MIN (0), so no new voice enters the delay and the repeats die out. Then the pedal comes back up.
+length 12
+target box
+input vowel 220 at 0.2 for 10
+set SEND 0.8
+set TIME 0.3
+set LEVEL 1
+set FEEDBACK 0.5
+set PEDAL 1
+move PEDAL to 0 at 4 over 2
+move PEDAL to 1 at 9 over 1

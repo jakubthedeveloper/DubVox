@@ -17,7 +17,7 @@ inline constexpr unsigned NOISE_INPUT_SEED = 1;
 // The target a scenario without a `target` statement uses.
 inline constexpr const char* DEFAULT_TARGET_NAME = BYPASS_TARGET_NAME;
 
-enum class Control { Send, Time, Feedback, Filter, Focus, Space, Pedal, Mode };
+enum class Control { Send, Time, Feedback, Level, Tone, Space, Pedal, Mode };
 
 enum class InputKind { Vowel, Melodica, Pluck, Sine, Burst, Sweep, Noise, Impulse, Wav };
 

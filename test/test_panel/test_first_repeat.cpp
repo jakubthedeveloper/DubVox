@@ -6,6 +6,8 @@
 #include <cstdio>
 
 #include "audio_signal.h"
+#include "dsp/flush_to_zero.h"
+#include "dsp/one_pole_highpass.h"
 #include "fx_config.h"
 #include "generators.h"
 #include "panel/panel_state.h"
@@ -21,6 +23,9 @@ namespace {
 // The loudest level the output soft clip passes unchanged, so the repeat can be compared sample for sample.
 // It follows the knee when the knee is tuned.
 constexpr float TEST_LEVEL_BELOW_KNEE = fx::output::OUTPUT_SOFT_CLIP_KNEE;
+// The send high-pass can raise a sample peak of noise: its impulse response sums in magnitude to 2 (1 - G) < 2. Noise
+// at the knee over this stays below the knee after it.
+constexpr float SEND_HIGHPASS_PEAK_GAIN_BOUND = 2.0f;
 constexpr float FULL_SCALE = 1.0f;
 constexpr size_t IMPULSE_FRAME = 1000;
 // Render after the repeat, so a second or a late repeat would show up.
@@ -31,11 +36,11 @@ constexpr float QUARTER_TIME = 0.25f;
 constexpr float NOISE_SECONDS = 1.0f;
 constexpr uint32_t NOISE_SEED = 17;
 
-// The straight-line TIME mapping, computed independently of the core, in double.
+// The exponential TIME mapping, computed independently of the core, in double: 117.017 ms at TIME 0.25.
 double delayMsAt(float time) {
     const double atMin = static_cast<double>(TIME_AT_KNOB_MIN_MS);
     const double atMax = static_cast<double>(TIME_AT_KNOB_MAX_MS);
-    return atMin + static_cast<double>(time) * (atMax - atMin);
+    return atMin * std::pow(atMax / atMin, static_cast<double>(time));
 }
 
 size_t delayFramesAt(float time) {
@@ -47,12 +52,31 @@ PanelState panelWith(float send, float time) {
     panel.send = send;
     panel.time = time;
     panel.feedback = 0.0f;
+    panel.level = 1.0f;
     panel.space = 0.0f;
     return panel;
 }
 
+// What the delay line holds of the voice: the send gain, then the send high-pass (which takes about
+// 2 pi SEND_HIGHPASS_HZ / fs of an impulse's first sample and leaves a small negative tail), flushed as the line does.
+// FEEDBACK 0 and LEVEL 1, so the repeat is exactly this, delayed.
+Signal sentIntoTheDelay(const Signal& voice, float send) {
+    fx::dsp::OnePoleHighpass sendHighpass;
+    sendHighpass.setCornerHz(fx::delay::SEND_HIGHPASS_HZ);
+    Signal sent;
+    sent.reserve(voice.size());
+    for (float sample : voice) sent.push_back(fx::dsp::flushToZero(sendHighpass.process(send * sample)));
+    return sent;
+}
+
+Signal delayedBy(const Signal& signal, size_t frames) {
+    Signal delayed(signal.size(), 0.0f);
+    for (size_t n = frames; n < signal.size(); ++n) delayed[n] = signal[n - frames];
+    return delayed;
+}
+
 Signal throughNewBox(const Signal& input, const PanelState& panel) {
-    fx::test::BoxTarget box;
+    fx::test::BoxTarget box{fx::effects::TapeCharacter::none()};
     return fx::test::processInBlocks(box, input, panel);
 }
 
@@ -73,8 +97,11 @@ void assertOneRepeatOfAnImpulse(float send, float time) {
     const size_t frames = repeatFrame + fx::test::framesFor(AFTER_REPEAT_SECONDS);
     const Signal voice = fx::test::impulse(frames, IMPULSE_FRAME, TEST_LEVEL_BELOW_KNEE);
 
-    assertSameSamples(fx::test::impulse(frames, repeatFrame, send * TEST_LEVEL_BELOW_KNEE),
-                      throughNewBox(voice, panelWith(send, time)));
+    const Signal wet = throughNewBox(voice, panelWith(send, time));
+    // Nothing before the repeat, and the repeat on its frame: the arrival stays exact.
+    for (size_t n = 0; n < repeatFrame; ++n) TEST_ASSERT_TRUE_MESSAGE(wet[n] == 0.0f, "something before the repeat");
+    TEST_ASSERT_TRUE_MESSAGE(wet[repeatFrame] != 0.0f, "no repeat on its frame");
+    assertSameSamples(delayedBy(sentIntoTheDelay(voice, send), delayFramesAt(time)), wet);
 }
 
 Signal noiseAt(float level) { return fx::test::whiteNoise(fx::test::framesFor(NOISE_SECONDS), level, NOISE_SEED); }
@@ -87,7 +114,7 @@ void testWithTimeAtOneTheVoiceComesBackOnceAfterTheLongestTime() {
     assertOneRepeatOfAnImpulse(FULL_SEND, 1.0f);
 }
 
-void testWithTimeAtAQuarterTheVoiceComesBackOnTheStraightLineBetweenTheEnds() {
+void testWithTimeAtAQuarterTheVoiceComesBackOnTheExponentialCurveBetweenTheEnds() {
     assertOneRepeatOfAnImpulse(FULL_SEND, QUARTER_TIME);
 }
 
@@ -103,19 +130,16 @@ void testNothingOfTheVoiceComesOutBeforeTheRepeat() {
 }
 
 void testTheRepeatIsTheVoiceDelayedSampleForSample() {
-    const Signal voice = noiseAt(TEST_LEVEL_BELOW_KNEE);
-    const size_t delayFrames = delayFramesAt(0.0f);
-    Signal delayed(voice.size(), 0.0f);
-    for (size_t n = delayFrames; n < voice.size(); ++n) delayed[n] = voice[n - delayFrames];
-
-    assertSameSamples(delayed, throughNewBox(voice, panelWith(FULL_SEND, 0.0f)));
+    const Signal voice = noiseAt(TEST_LEVEL_BELOW_KNEE / SEND_HIGHPASS_PEAK_GAIN_BOUND);
+    assertSameSamples(delayedBy(sentIntoTheDelay(voice, FULL_SEND), delayFramesAt(0.0f)),
+                      throughNewBox(voice, panelWith(FULL_SEND, 0.0f)));
 }
 }  // namespace
 
 void runFirstRepeatTests() {
     RUN_TEST(testWithTimeAtZeroTheVoiceComesBackOnceAfterTheShortestTime);
     RUN_TEST(testWithTimeAtOneTheVoiceComesBackOnceAfterTheLongestTime);
-    RUN_TEST(testWithTimeAtAQuarterTheVoiceComesBackOnTheStraightLineBetweenTheEnds);
+    RUN_TEST(testWithTimeAtAQuarterTheVoiceComesBackOnTheExponentialCurveBetweenTheEnds);
     RUN_TEST(testTheRepeatFollowsSend);
     RUN_TEST(testNothingOfTheVoiceComesOutBeforeTheRepeat);
     RUN_TEST(testTheRepeatIsTheVoiceDelayedSampleForSample);

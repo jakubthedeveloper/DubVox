@@ -1,5 +1,7 @@
 // The listening render: plays a scenario through a target and writes a WAV and an SVG.
-//   render <scenario file> [--wav <path>] [--svg <path>]
+//   render <scenario file> [--target <name>] [--wav <path>] [--svg <path>]
+// --target plays the scenario through that target instead of the one its `target` line names, so one scenario can be
+// heard through more than one target (tools/render-candidates.sh: box and box-plain).
 #include <cmath>
 #include <cstdlib>
 #include <filesystem>
@@ -21,7 +23,7 @@ using fx::test::ScenarioError;
 namespace fs = std::filesystem;
 
 constexpr const char* DEFAULT_OUTPUT_FOLDER = "renders";
-constexpr const char* USAGE = "usage: render <scenario file> [--wav <path>] [--svg <path>]";
+constexpr const char* USAGE = fx::test::RENDER_USAGE;
 constexpr float DB_PER_AMPLITUDE_DECADE = 20.0f;
 // "-12.345" is enough digits for a peak level.
 constexpr size_t PEAK_TEXT_CHARS = 7;
@@ -30,6 +32,7 @@ struct Arguments {
     std::string scenarioPath;
     std::optional<std::string> wavPath;
     std::optional<std::string> svgPath;
+    std::optional<std::string> targetName;
 };
 
 struct Failure {
@@ -43,6 +46,9 @@ Arguments parseArguments(int argc, char** argv) {
         if (word == "--wav" || word == "--svg") {
             if (i + 1 >= argc) throw Failure{word + " needs a path"};
             (word == "--wav" ? arguments.wavPath : arguments.svgPath) = argv[++i];
+        } else if (word == "--target") {
+            if (i + 1 >= argc) throw Failure{word + " needs a name\n" + USAGE};
+            arguments.targetName = argv[++i];
         } else if (arguments.scenarioPath.empty()) {
             arguments.scenarioPath = word;
         } else {
@@ -92,13 +98,15 @@ int run(int argc, char** argv) {
     const Scenario scenario = loadScenario(arguments.scenarioPath);
     const auto input = fx::test::buildInput(scenario);
     if (!input) throw Failure{arguments.scenarioPath + ": a wav input cannot be read or is not at 44100 Hz"};
-    const auto target = fx::test::makeTarget(fx::test::targetName(scenario));
-    if (!target) throw Failure{arguments.scenarioPath + ": unknown target \"" + fx::test::targetName(scenario) + "\""};
+    const auto chosen = fx::test::renderTargetName(arguments.targetName, fx::test::targetName(scenario));
+    if (const auto* error = std::get_if<fx::test::TargetError>(&chosen)) throw Failure{error->message};
+    const std::string& targetName = std::get<std::string>(chosen);
+    const auto target = fx::test::makeTarget(targetName);
     const fx::test::RenderResult result = fx::test::render(*input, scenario, *target);
 
     const std::string wavPath = arguments.wavPath.value_or(defaultPath(arguments.scenarioPath, ".wav"));
     const std::string svgPath = arguments.svgPath.value_or(defaultPath(arguments.scenarioPath, ".svg"));
-    const std::string title = fs::path(arguments.scenarioPath).filename().string() + " - " + fx::test::targetName(scenario);
+    const std::string title = fs::path(arguments.scenarioPath).filename().string() + " - " + targetName;
     makeFolderOf(wavPath);
     makeFolderOf(svgPath);
     // The picture first, the sound last: when the WAV cannot be written, the picture is removed.

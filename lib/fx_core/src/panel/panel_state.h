@@ -7,13 +7,13 @@ enum class DelayMode { Song, Chaos };
 inline constexpr float PEDAL_UNPLUGGED = 1.0f;
 
 // The eight panel controls at one moment, as the processor sees them. The knobs and the pedal
-// are positions 0..1. VOLUME, DRY and BOOST are analog and are not here.
+// are positions 0..1. VOLUME, DRY and GAIN are analog and are not here.
 struct PanelState {
     float send = 0.0f;
     float time = 0.0f;
     float feedback = 0.0f;
-    float filter = 0.0f;
-    float focus = 0.0f;
+    float level = 0.0f;
+    float tone = 0.0f;
     float space = 0.0f;
     float pedal = PEDAL_UNPLUGGED;
     DelayMode mode = DelayMode::Song;

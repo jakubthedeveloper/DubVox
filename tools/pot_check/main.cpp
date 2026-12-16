@@ -19,8 +19,8 @@ constexpr uint8_t CHANNEL_COUNT = 8;
 constexpr int SAMPLES_PER_READ = 8;
 constexpr int FULL_SCALE = 255;
 // SPEC.md section 8.
-constexpr const char* NAMES[CHANNEL_COUNT] = {"SEND",  "TIME",  "FEEDBACK", "FILTER",
-                                              "FOCUS", "SPACE", "-",        "-"};
+constexpr const char* NAMES[CHANNEL_COUNT] = {"SEND", "TIME",  "FEEDBACK", "LEVEL",
+                                              "TONE", "SPACE", "-",        "-"};
 // A smaller change is taken as noise.
 constexpr int MOVE_THRESHOLD = 4;
 // Bit n set skips CHn. A channel with no knob on it floats and reports movement on its own.

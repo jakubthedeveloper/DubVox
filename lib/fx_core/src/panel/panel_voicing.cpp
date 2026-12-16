@@ -6,20 +6,32 @@
 
 namespace fx::panel {
 namespace {
-// Placeholder until the pedal formula; with the pedal unplugged that formula gives the same value.
-float sendGainFor(float send) { return send; }
-
-// Placeholder straight line until the exponential curve.
+// Equal ratio per turn of the knob, so a musical ratio of times is the same turn anywhere on it.
 float delayMsFor(float time) {
-    return onStraightLine(time, fx::delay::TIME_AT_KNOB_MIN_MS, fx::delay::TIME_AT_KNOB_MAX_MS);
+    return onExponentialCurve(time, fx::delay::TIME_AT_KNOB_MIN_MS, fx::delay::TIME_AT_KNOB_MAX_MS);
 }
 
-// Equal ratio per turn: an octave is the same turn of the knob anywhere on it.
-float filterHzFor(float filter) {
-    return onExponentialCurve(filter, fx::filter::FILTER_AT_KNOB_MIN_HZ, fx::filter::FILTER_AT_KNOB_MAX_HZ);
+// An audio taper: most of the useful range is not in the bottom quarter of the knob. Exact at both ends.
+float delayLevelFor(float level) {
+    return fx::delay::DELAY_LEVEL_MAX * std::pow(level, fx::delay::LEVEL_CURVE_EXPONENT);
 }
 
-float focusFor(float focus) { return focus; }
+// Below FEEDBACK_SHARED_KNOB_RANGE both modes are the same line; above it each goes on to its own limit.
+float feedbackFor(float feedbackKnob, DelayMode mode) {
+    const float range = fx::delay::FEEDBACK_SHARED_KNOB_RANGE;
+    if (feedbackKnob <= range) return onStraightLine(feedbackKnob / range, 0.0f, fx::delay::FEEDBACK_AT_SHARED_TOP);
+    const float limit = mode == DelayMode::Song ? fx::delay::SONG_FEEDBACK_MAX : fx::delay::CHAOS_FEEDBACK_MAX;
+    return onStraightLine((feedbackKnob - range) / (1.0f - range), fx::delay::FEEDBACK_AT_SHARED_TOP, limit);
+}
+
+// Placeholder (T8 voices it, T13 replaces the filter): equal ratio per turn, so an octave is the same turn of the
+// knob anywhere on it.
+float toneHzFor(float tone) {
+    return onExponentialCurve(tone, fx::tone::TONE_AT_KNOB_MIN_HZ, fx::tone::TONE_AT_KNOB_MAX_HZ);
+}
+
+// Placeholder straight line (T8, T13).
+float toneAmountFor(float tone) { return tone; }
 
 // SPACE raises the level and the length of the reverb together (spec section 6); placeholder voicing.
 float reverbLevelFor(float space) { return space; }
@@ -40,12 +52,16 @@ float onExponentialCurve(float knob, float atKnobMin, float atKnobMax) {
     return atKnobMin * std::pow(atKnobMax / atKnobMin, knob);
 }
 
+float sendFor(float send, float pedal, float pedalMin) { return onStraightLine(pedal, pedalMin, send); }
+
 fx::effects::FxParameters parametersFor(const PanelState& panel) {
     fx::effects::FxParameters parameters;
-    parameters.sendGain = sendGainFor(panel.send);
+    parameters.sendGain = sendFor(panel.send, panel.pedal, fx::delay::PEDAL_MIN);
     parameters.delayMs = delayMsFor(panel.time);
-    parameters.filterHz = filterHzFor(panel.filter);
-    parameters.focus = focusFor(panel.focus);
+    parameters.feedback = feedbackFor(panel.feedback, panel.mode);
+    parameters.delayLevel = delayLevelFor(panel.level);
+    parameters.toneHz = toneHzFor(panel.tone);
+    parameters.toneAmount = toneAmountFor(panel.tone);
     parameters.reverbLevel = reverbLevelFor(panel.space);
     parameters.reverbDecaySeconds = reverbDecaySecondsFor(panel.space);
     return parameters;

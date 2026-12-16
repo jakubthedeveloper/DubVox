@@ -1,10 +1,10 @@
 # ESP32 Vocal FX - specification
 
-Draft 0.5, 2026-12-13. Points marked **(proposal)** are not confirmed by Jakub yet. Numbers are a starting point for tuning by ear.
+Draft 0.7, 2026-12-16. Points marked **(proposal)** are not confirmed by Jakub yet. Numbers are a starting point for tuning by ear.
 
 ## 1. Goal
 
-A tabletop effects box for voice and melodica, for rehearsals and live playing: delay, filter and reverb, boost, and a fully analog dry path. One microphone (Shure SM58) for both voice and melodica. An expression pedal is a must-have.
+A tabletop effects box for voice and melodica, for rehearsals and live playing: delay, a one-knob tone control and reverb, and a fully analog dry path. One microphone (Shure SM58) for both voice and melodica. An expression pedal is a must-have.
 
 ## 2. Panel principle
 
@@ -27,32 +27,32 @@ The panel is a creative tool, like on the Sirenotron: you can experiment without
 ## 4. Signal path
 
 ```
-Analog:   SM58 -> reversed DI -> GAIN/BOOST -+-> DRY switch ----------> SUM -> VOLUME -> DI -> mixer
+Analog:   SM58 -> reversed DI -> GAIN ------+-> DRY switch ----------> SUM -> VOLUME -> DI -> mixer
                                              |                           ^
                                              +-> codec ADC   codec DAC --+
 
 Digital (wet only):
 
-voice -> SEND -> DELAY -> FILTER -+--------------------> (+) -> soft clip -> DAC
-                                  |                       ^
-                                  +-> (+) -> REVERB ------+
-                                       ^
-voice -> FILTER -----------------------+
+voice -> SEND -> DELAY -> LEVEL -> TONE -+--------------------> (+) -> soft clip -> DAC
+                                         |                       ^
+                                         +-> (+) -> REVERB ------+
+                                              ^
+voice -> TONE --------------------------------+
 
 send = PEDAL_MIN + pedal * (SEND - PEDAL_MIN)        (pedal = 1.0 when unplugged)
 ```
 
 - The pedal changes only the delay input. The reverb always gets the voice.
-- The filter sits between the delay and the reverb, outside the feedback loop. It acts on the repeats you hear and on what goes into the reverb.
-- The reverb block has its own dry and wet: dry is the filtered delay repeats, wet is the reverb alone.
-- The voice goes into the reverb through a filter with the same settings. It does not go to the reverb dry, because it is already in the analog path (a digital copy would cause comb filtering).
+- LEVEL and TONE sit between the delay and the reverb, outside the feedback loop. They act on the repeats you hear and on what goes into the reverb, and do not change how many repeats there are **(proposal for LEVEL's place)**.
+- The reverb block has its own dry and wet: dry is the delay repeats after LEVEL and TONE, wet is the reverb alone.
+- The voice goes into the reverb through a TONE filter with the same setting. It does not go to the reverb dry, because it is already in the analog path (a digital copy would cause comb filtering). LEVEL does not touch the voice.
 
 ## 5. Analog section (new board)
 
 The analog path as built, with part values, calculations and measurements: [docs/analog/README.md](docs/analog/README.md).
 
-- Input gain stage with high input impedance, 470 k or more (proposal). Base gain set once with an internal trimmer.
-- BOOST switch. Boost amount set once with an internal trimmer, range about 0 to +12 dB. The boost is before the split, so it affects both dry and effects.
+- Input gain stage with high input impedance, 470 k or more (proposal).
+- GAIN knob on the panel, range about +1 to +12 dB. It replaces the earlier base-gain trimmer and the BOOST switch. The gain is before the split, so it affects both dry and effects.
 - The DRY switch mutes only the dry signal at the summing stage. The effects still get the voice.
 - Dry and wet summing stage. Dry never goes through the codec.
 - The main volume (VOLUME) sits after the summing stage and controls dry and wet together. The existing VOL potentiometer stays in its place on the panel.
@@ -78,13 +78,14 @@ General: mono, 44.1 kHz, wet only at the output, analog bypass in the codec disa
   - CHAOS: feedback may go above the SONG limit, so the delay can self-oscillate like the current delay. Switching back to SONG brings the feedback down on its own and the tails fade out.
 - SONG/CHAOS is a switch.
 - A low-pass and a high-pass filter inside the feedback loop shape the repeats. Their frequencies are set in the firmware configuration.
-- Repeat level fixed in the configuration. You play with the send.
-- One repeat sound that works well, instead of several TYPE options. To be discussed.
+- LEVEL sets how loud the repeats are, from none to unity gain; it never boosts **(proposal for the maximum)**. SEND and the pedal set what goes into the delay.
+- One repeat sound that works well, instead of several TYPE options: tape character, chosen by ear on 2026-12-15 from rendered candidates. The tape speed wavers slightly (wow about 0.2 %, flutter about 0.05 %, a slow random drift about 0.1 %), so no two repeats are exactly alike. The loop saturates gently with a cubic curve that never raises a repeat above the one before. The loop low-pass is at 4.5 kHz: with a recorded voice the repeats do not die too fast (accepted by ear on 2026-12-16; Jakub confirms it once more on the device, stage 3). No tape hiss. No panel control for it. The delay line is read between frames with linear interpolation: a cubic (Hermite) read was rendered beside it on 2026-12-15, the difference was not audible with the tape character, so the cheaper one stays.
 
-### Filter
+### Tone
 
-- FILTER sets the frequency.
-- FOCUS: at minimum the filter is flat, further up the band narrows and gets a light boost. This is not meant to be resonance. Maximum about +4 dB to start with.
+- TONE is a high-pass filter on one knob: flat at minimum, turning up cuts more of the low end.
+- The corner goes up to about 2 kHz to start with, set in the firmware configuration **(proposal)**. The slope is chosen by ear.
+- It only cuts: no resonance, no boost.
 - Smoothing while turning.
 
 ### Reverb
@@ -95,7 +96,7 @@ General: mono, 44.1 kHz, wet only at the output, analog bypass in the codec disa
 ### Protection
 
 - A soft clipper in the delay loop and on the wet output, with the output ceiling at 0.9 of full scale. It does not protect the dry path.
-- Boost happens only in the filter, outside the feedback loop. Filters inside the loop only cut.
+- No filter boosts: TONE and the filters inside the loop only cut.
 - The delay send has its low end slightly cut.
 
 ## 7. Controls
@@ -105,12 +106,12 @@ General: mono, 44.1 kHz, wet only at the output, analog bypass in the codec disa
 | SEND | knob | yes | how much voice goes into the delay, the pedal works from PEDAL_MIN up to this value |
 | TIME | knob | yes | delay time |
 | FEEDBACK | knob | yes | delay feedback |
+| LEVEL | knob | yes | level of the delay repeats |
+| TONE | knob | yes | high-pass on the repeats and on the reverb input |
 | SPACE | knob | yes | reverb level and length |
-| FILTER | knob | yes | filter frequency |
-| FOCUS | knob | yes | narrowing and light boost |
 | VOLUME | knob | no (analog) | output level, dry and wet together |
 | DRY | switch | no (analog) | dry on/off |
-| BOOST | switch | no (analog) | boost on/off |
+| GAIN | knob | no (analog) | input level, before the dry and effects split |
 | SONG/CHAOS | switch | yes | delay mode |
 
 - PEDAL_MIN parameter in the firmware configuration, 0 by default.
@@ -120,15 +121,15 @@ General: mono, 44.1 kHz, wet only at the output, analog bypass in the codec disa
 
 ## 8. Control electronics
 
-- The current ADS7830 is enough: 6 knobs (SEND, TIME, FEEDBACK, FILTER, FOCUS, SPACE), the pedal and SONG/CHAOS make 8 channels. VOLUME does not go to the ADS7830.
-- Top row of the panel: SEND, TIME, FEEDBACK, FILTER, FOCUS, VOLUME.
-- Bottom row: LED, SPACE (on an existing potentiometer), SONG/CHAOS (in a spot that is empty today), DRY, BOOST, red button.
+- The current ADS7830 is enough: 6 knobs (SEND, TIME, FEEDBACK, LEVEL, TONE, SPACE), the pedal and SONG/CHAOS make 8 channels. VOLUME does not go to the ADS7830.
+- Top row of the panel: SEND, TIME, FEEDBACK, LEVEL (the delay section), then TONE and VOLUME.
+- Bottom row: LED, SPACE (on an existing potentiometer), SONG/CHAOS (in a spot that is empty today), DRY, GAIN (under VOLUME), red button.
 - The ADS7830 has 8 bits: smoothing and hysteresis must not cause audible steps or wobble, especially on TIME.
 - ADS7830 channels, as the knobs are wired. CH6 and CH7 are for the pedal and SONG/CHAOS, not connected yet and not assigned.
 
 | Channel | CH0 | CH1 | CH2 | CH3 | CH4 | CH5 |
 |---|---|---|---|---|---|---|
-| Knob | SEND | TIME | FEEDBACK | FILTER | FOCUS | SPACE |
+| Knob | SEND | TIME | FEEDBACK | LEVEL | TONE | SPACE |
 
 ## 9. Firmware
 
@@ -141,21 +142,21 @@ General: mono, 44.1 kHz, wet only at the output, analog bypass in the codec disa
 | Stage | Scope | Done when |
 |---|---|---|
 | 0 | Open the box: measure 9 V and 5 V, remove the pad circuit | Facts written into this specification |
-| 1 | Analog board on a breadboard: gain, boost, DRY switch, summing, VOLUME, protection | The SM58 sounds clean and loud enough at rehearsal volume, with no hum or whine while the ESP32 is on |
-| 2 | Pass-through via the codec in the wet path, plus a CPU load test with a preliminary delay, filter and plate | Noise and level accepted, CPU headroom confirmed |
-| 3 | Delay: send, pedal, tape-like TIME, SONG limit, clipper | TIME works smoothly, the pedal works plugged in and unplugged |
-| 4 | Filter and reverb | Long pads with filter movement, without uncontrolled ringing |
-| 5 | Panel and enclosure, tuning at a rehearsal | Every extreme setting is safe with the microphone on; settled: SONG feedback, boost, FOCUS, TIME glide time |
+| 1 | Analog board on a breadboard: gain, DRY switch, summing, VOLUME, protection | The SM58 sounds clean and loud enough at rehearsal volume, with no hum or whine while the ESP32 is on |
+| 2 | Pass-through via the codec in the wet path, plus a CPU load test with a preliminary delay, TONE filter and plate | Noise and level accepted, CPU headroom confirmed |
+| 3 | Delay: send, pedal, tape-like TIME, SONG limit, clipper | TIME works smoothly, the pedal works plugged in and unplugged; by ear on the device, the repeats with the 4.5 kHz loop low-pass do not die too fast |
+| 4 | TONE and reverb | Long pads with TONE movement, without uncontrolled ringing |
+| 5 | Panel and enclosure, tuning at a rehearsal | Every extreme setting is safe with the microphone on; settled: SONG feedback, GAIN range, TONE range, TIME glide time |
 
 ## 11. Main risks
 
 1. Noise from the converter and the ESP32 next to the microphone stage.
-2. ESP32 CPU power for delay, filter and plate at the same time.
+2. ESP32 CPU power for delay, TONE filter and plate at the same time.
 
 ## 12. Open questions
 
-- The sound of the delay repeats beyond the loop filters, the delay interpolation (linear or cubic) and the plate algorithm: chosen by ear from rendered candidates.
-- Filter modulation, to be considered.
+- The plate algorithm: chosen by ear from rendered candidates. (The repeat sound and the delay interpolation were chosen this way: see Delay, tape character.)
+- TONE modulation, to be considered.
 - Model and wiring of the expression pedal (the one from the EHX Blurst).
 
 ## Nice-to-have
