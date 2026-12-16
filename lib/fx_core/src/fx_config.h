@@ -237,3 +237,46 @@ static_assert(PLATE_SHORTEST_DECAY_S > 0.0f && PLATE_SHORTEST_DECAY_S <= PLATE_D
 static_assert(PLATE_LONGEST_DECAY_S >= PLATE_DECAY_AT_SPACE_MAX_S && PLATE_LONGEST_DECAY_S <= 20.0f,
               "PLATE_LONGEST_DECAY_S must be between PLATE_DECAY_AT_SPACE_MAX_S and 20");
 }  // namespace fx::plate
+
+namespace fx::controls {
+// How often the control core reads the panel. One ADS7830 read is about 100 us at 400 kHz, so 8 single reads take
+// about 0.8 ms of bus time; stage 3 reads each channel once or twice per scan, not 8 times (6.4 ms).
+inline constexpr float CONTROL_SCAN_MS = 10.0f;
+static_assert(CONTROL_SCAN_MS >= 1.0f && CONTROL_SCAN_MS <= 50.0f, "CONTROL_SCAN_MS must be between 1 and 50");
+
+// A fast turn of a knob arrives within this (to within 1 %). 160 ms from a model of a noisy 10 s turn: the worst
+// output step is 1.40 codes per scan at 80 ms, 1.07 at 120, 0.87 at 160 and 0.74 at 200. To be checked by ear in
+// stage 3, where fewer noisy reads may let it come down.
+inline constexpr float KNOB_SMOOTHING_MS = 160.0f;
+static_assert(KNOB_SMOOTHING_MS >= 2.0f * CONTROL_SCAN_MS && KNOB_SMOOTHING_MS <= 400.0f,
+              "KNOB_SMOOTHING_MS must be between 2 scans and 400");
+
+// The follower's dead band in codes, also the dead zone at each end of the knob, so the ends read exactly 0 and 1.
+inline constexpr int KNOB_HYSTERESIS_LSB = 1;
+static_assert(KNOB_HYSTERESIS_LSB >= 1 && KNOB_HYSTERESIS_LSB <= 4, "KNOB_HYSTERESIS_LSB must be between 1 and 4");
+
+// The SONG/CHAOS switch is read as a voltage: one position near 0 V, the other near full scale.
+inline constexpr int SWITCH_HIGH_ABOVE_CODE = 170;
+inline constexpr int SWITCH_LOW_BELOW_CODE = 85;
+static_assert(SWITCH_LOW_BELOW_CODE >= 16 && SWITCH_LOW_BELOW_CODE < SWITCH_HIGH_ABOVE_CODE &&
+                  SWITCH_HIGH_ABOVE_CODE <= 239,
+              "the switch thresholds must be between 16 and 239, the low one below the high one");
+// Which polarity of the switch is CHAOS (a proposal until the switch is wired).
+inline constexpr bool MODE_CHAOS_AT_HIGH_CODE = true;
+
+// The ADS7830 channels (a proposal for the pedal and the switch; the knobs are CH0 to CH5).
+inline constexpr size_t ADC_CHANNELS = 8;
+inline constexpr std::array<size_t, 6> KNOB_CHANNELS = {0, 1, 2, 3, 4, 5};  // SEND, TIME, FEEDBACK, LEVEL, TONE, SPACE
+inline constexpr size_t PEDAL_CHANNEL = 6;
+inline constexpr size_t MODE_CHANNEL = 7;
+static_assert([] {
+    std::array<bool, ADC_CHANNELS> used{};
+    for (size_t channel : KNOB_CHANNELS) {
+        if (channel >= ADC_CHANNELS || used[channel]) return false;
+        used[channel] = true;
+    }
+    if (PEDAL_CHANNEL >= ADC_CHANNELS || used[PEDAL_CHANNEL]) return false;
+    used[PEDAL_CHANNEL] = true;
+    return MODE_CHANNEL < ADC_CHANNELS && !used[MODE_CHANNEL];
+}(), "the knob, pedal and switch channels must be distinct and below ADC_CHANNELS");
+}  // namespace fx::controls

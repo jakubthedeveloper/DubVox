@@ -2,6 +2,10 @@
 
 #include "fx_config.h"
 
+void runKnobConditionerTests();
+void runSwitchDecoderTests();
+void runPanelReaderTests();
+
 void setUp() {}
 void tearDown() {}
 
@@ -12,5 +16,8 @@ void testControlsSuiteSeesCoreConfig() {
 int main() {
     UNITY_BEGIN();
     RUN_TEST(testControlsSuiteSeesCoreConfig);
+    runKnobConditionerTests();
+    runSwitchDecoderTests();
+    runPanelReaderTests();
     return UNITY_END();
 }

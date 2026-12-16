@@ -175,6 +175,8 @@ plan text is in [tasks/DONE.md](tasks/DONE.md), and what each one did is in its 
 - the SONG/CHAOS channel switches with hysteresis and never chatters;
 - `PanelInbox`: with a writer thread and a reader thread on the host, the reader never sees a half-written `PanelState`, and never blocks.
 
+T11a built: `KnobConditioner` (hysteresis follower with H dead-zone ends, then a one-pole smoother of `KNOB_SMOOTHING_MS`), `SwitchDecoder` (Schmitt trigger, returns a `SwitchPosition`), `PanelReader` (six knobs, mode via `delayModeOf`, pedal `PEDAL_UNPLUGGED`) and the `fx::controls` configuration; the settled position of a knob depends on the side it came from (the follower stops H codes short of the new code).
+
 Delay done when: all T7 tests pass. This is the core part of stage 3; the device part (pedal and knobs on the real box) comes on top of it.
 
 ### Tone (spec stage 4, part 1)
