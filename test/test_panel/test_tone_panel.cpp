@@ -1,0 +1,261 @@
+// What the musician expects of the TONE knob, as tests on the whole box. TONE is a high-pass that is flat at the
+// minimum, cuts more of the low end when turned up, never boosts, and makes no click while turning. It acts on the
+// repeats (after LEVEL) and on the voice on its way into the reverb. The corner itself is not measured here.
+// A test marked FX_PENDING_UNTIL names the task that makes it pass; see tasks/README.md.
+#include <unity.h>
+
+#include <cmath>
+#include <cstddef>
+#include <cstdio>
+#include <functional>
+
+#include "analyzers.h"
+#include "audio_signal.h"
+#include "click_detector.h"
+#include "fx_config.h"
+#include "generators.h"
+#include "panel/panel_state.h"
+#include "pending.h"
+#include "render_target.h"
+#include "targets.h"
+#include "tone_measuring.h"
+
+using namespace tone_measuring;
+
+namespace {
+using LevelAt = float (*)(float hz, float tone);
+
+constexpr float PROBE_HZ[] = {50.0f, 100.0f, 220.0f, 500.0f, 1000.0f, 2000.0f, 5000.0f, 10000.0f};
+constexpr float LOW_PROBE_HZ[] = {100.0f, 220.0f};
+constexpr float HIGH_PROBE_HZ = 10000.0f;
+constexpr float VOICE_HZ = 220.0f;
+constexpr float VOICE_LEVEL = 0.5f;
+
+// A delay of unity gain should not colour the voice; half a dB is well under what an ear notices on a steady tone.
+constexpr float FLAT_TOLERANCE_DB = 0.5f;
+// The repeats also pass the send's high-pass (80 Hz), which is not TONE; from here up it no longer cuts audibly.
+constexpr float FLAT_FROM_HZ = 1000.0f;
+// The reverb's own response cannot be removed, so "nothing is cut at 0" is shown as no step between 0 and a hair above.
+constexpr float TINY_TONE = 0.02f;
+constexpr float TINY_TONE_MAX_CHANGE_DB = 1.0f;
+// Each step of the knob must be audible as a step: 0.3 dB is a clear margin over the measurement error.
+constexpr float MONOTONIC_STEP_MIN_DB = 0.3f;
+constexpr float TONE_STEPS[] = {0.0f, 0.25f, 0.5f, 0.75f, 1.0f};
+// Far above the corner (2 kHz at most) the filter has to leave the voice alone.
+constexpr float HIGHS_MAX_CHANGE_DB = 1.5f;
+constexpr float TONES_THAT_MUST_NOT_BOOST[] = {0.0f, 0.1f, 0.25f, 0.5f, 0.75f, 0.9f, 1.0f};
+// An RMS over a finite time has this much error on a steady sine.
+constexpr float NO_BOOST_TOLERANCE_DB = 0.1f;
+// The plate is linear, so the ratio to TONE 0 isolates the filter; its own spread of level in a steady sine is wider.
+constexpr float NO_BOOST_REVERB_TOLERANCE_DB = 0.5f;
+constexpr float TONES_FOR_SAME_KNOB[] = {0.25f, 0.5f, 1.0f};
+// Same design, same setting; the allowance covers the reverb's spread of level in a steady sine.
+constexpr float SAME_KNOB_MAX_DIFFERENCE_DB = 2.0f;
+
+// The jump has to act at all, or "no click" says nothing.
+constexpr float JUMP_MIN_DB = 3.0f;
+constexpr float JUMP_AT_SECONDS = 3.0f;
+// Long enough after the jump for the reverb to settle at the new level.
+constexpr float JUMP_RUN_SECONDS = 5.5f;
+constexpr float ALTERNATING_FROM_SECONDS = 3.0f;
+constexpr float ALTERNATING_SECONDS = 1.0f;
+constexpr float ALTERNATING_RUN_SECONDS = 4.5f;
+// An alternating knob averages out to a mid setting; its output still has to differ from a knob held at 0 by this
+// share of the held level.
+constexpr float ALTERNATING_MIN_DIFFERENCE_SHARE = 0.1f;
+
+void failWith(const char* what, float hz, float value) {
+    char message[128];
+    std::snprintf(message, sizeof message, "%s at %.0f Hz: %.2f dB", what, static_cast<double>(hz),
+                  static_cast<double>(value));
+    TEST_FAIL_MESSAGE(message);
+}
+
+void assertWithin(const char* what, float hz, float valueDb, float limitDb) {
+    if (std::fabs(valueDb) > limitDb) failWith(what, hz, valueDb);
+}
+
+void assertAtMost(const char* what, float hz, float valueDb, float limitDb) {
+    if (valueDb > limitDb) failWith(what, hz, valueDb);
+}
+
+float changeDb(LevelAt levelAt, float hz, float tone) { return dbOf(levelAt(hz, tone) / levelAt(hz, KNOB_MIN)); }
+
+float repeatGainDb(float hz, float tone) {
+    return dbOf(repeatLevelAt(hz, tone) / lastRms(steadySine(REPEATS_RUN_SECONDS, hz, SINE_LEVEL)));
+}
+
+void assertEachStepCutsMore(const char* what, LevelAt levelAt) {
+    for (const float hz : LOW_PROBE_HZ) {
+        float before = levelAt(hz, TONE_STEPS[0]);
+        for (size_t step = 1; step < sizeof TONE_STEPS / sizeof TONE_STEPS[0]; ++step) {
+            const float now = levelAt(hz, TONE_STEPS[step]);
+            const float stepDb = dbOf(now / before);
+            if (stepDb > -MONOTONIC_STEP_MIN_DB) failWith(what, hz, stepDb);
+            before = now;
+        }
+    }
+}
+
+void assertHighsStay(const char* what, LevelAt levelAt) {
+    assertWithin(what, HIGH_PROBE_HZ, changeDb(levelAt, HIGH_PROBE_HZ, KNOB_MAX), HIGHS_MAX_CHANGE_DB);
+}
+
+void assertAllFinite(const Signal& output) {
+    for (const float sample : output) TEST_ASSERT_TRUE_MESSAGE(std::isfinite(sample), "NaN or Inf in the output");
+}
+
+// TONE follows `toneAt(startFrame)`, which is only called once per block, as the panel arrives.
+Signal playWithToneOver(const PanelState& base, float seconds, const std::function<float(size_t)>& toneAt) {
+    fx::test::BoxTarget box{fx::effects::TapeCharacter::none()};
+    return fx::test::processInBlocks(
+        box, steadySine(seconds, VOICE_HZ, VOICE_LEVEL), [&](size_t start) {
+            PanelState panel = base;
+            panel.tone = toneAt(start);
+            return panel;
+        });
+}
+
+size_t nextBlockBoundary(float seconds) {
+    const size_t block = fx::audio::BLOCK_FRAMES;
+    return (framesOf(seconds) + block - 1) / block * block;
+}
+
+void assertNoClick(const Signal& output, const char* what) {
+    assertAllFinite(output);
+    const fx::test::ClickReport report = fx::test::detectClicks(output, VOICE_HZ * fx::test::CLICK_FMAX_PER_TONE);
+    char message[96];
+    std::snprintf(message, sizeof message, "click at %s, frame %zu", what, report.firstFrame);
+    TEST_ASSERT_FALSE_MESSAGE(report.found, message);
+}
+
+void assertJumpActed(const Signal& output, size_t jumpFrame) {
+    const size_t window = framesOf(MEASURED_SECONDS);
+    const float before = fx::test::rms(fx::test::slice(output, jumpFrame - window, window));
+    TEST_ASSERT_TRUE_MESSAGE(before > 0.0f && lastRms(output) > 0.0f, "silence around the jump");
+    assertAtMost("jump did not change the level enough", VOICE_HZ, JUMP_MIN_DB - std::fabs(dbOf(lastRms(output) / before)),
+                 0.0f);
+}
+
+void assertToneJumpIsClickFree(const PanelState& base, float from, float to, const char* what) {
+    const size_t jumpFrame = nextBlockBoundary(JUMP_AT_SECONDS);
+    const Signal output = playWithToneOver(base, JUMP_RUN_SECONDS, [&](size_t start) { return start < jumpFrame ? from : to; });
+    assertJumpActed(output, jumpFrame);
+    assertNoClick(output, what);
+}
+
+bool isOddBlock(size_t startFrame) { return (startFrame / fx::audio::BLOCK_FRAMES) % 2 == 1; }
+
+void assertAlternatingToneIsClickFree(const PanelState& base, const char* what) {
+    const size_t from = nextBlockBoundary(ALTERNATING_FROM_SECONDS);
+    const size_t until = from + framesOf(ALTERNATING_SECONDS);
+    const Signal alternating = playWithToneOver(base, ALTERNATING_RUN_SECONDS, [&](size_t start) {
+        const bool alternate = start >= from && start < until;
+        return alternate && isOddBlock(start) ? KNOB_MAX : KNOB_MIN;
+    });
+    const Signal held = playWithToneOver(base, ALTERNATING_RUN_SECONDS, [](size_t) { return KNOB_MIN; });
+    const size_t window = framesOf(ALTERNATING_SECONDS);
+    Signal difference(window);
+    for (size_t i = 0; i < window; ++i) difference[i] = alternating[from + i] - held[from + i];
+    TEST_ASSERT_TRUE_MESSAGE(fx::test::rms(difference) > ALTERNATING_MIN_DIFFERENCE_SHARE * fx::test::rms(held),
+                             "alternating TONE changed nothing");
+    assertNoClick(alternating, what);
+}
+
+void testToneAtMinimumLeavesTheRepeatsFlat() {
+    for (const float hz : PROBE_HZ) {
+        if (hz < FLAT_FROM_HZ) continue;
+        assertWithin("repeats at TONE 0", hz, repeatGainDb(hz, KNOB_MIN), FLAT_TOLERANCE_DB);
+    }
+}
+
+void testToneAtMinimumCutsNothingFromTheRepeats() {
+    for (const float hz : PROBE_HZ)
+        assertWithin("repeats, TONE 0 to 0.02", hz, dbOf(repeatLevelAt(hz, TINY_TONE) / repeatLevelAt(hz, KNOB_MIN)),
+                     TINY_TONE_MAX_CHANGE_DB);
+}
+
+void testToneAtMinimumLeavesTheVoiceIntoTheReverbFlat() {
+    for (const float hz : PROBE_HZ)
+        assertWithin("reverb input, TONE 0 to 0.02", hz, dbOf(reverbLevelAt(hz, TINY_TONE) / reverbLevelAt(hz, KNOB_MIN)),
+                     TINY_TONE_MAX_CHANGE_DB);
+}
+
+void testEachStepOfToneCutsMoreLowEndFromTheRepeats() { assertEachStepCutsMore("repeats step", repeatLevelAt); }
+
+void testEachStepOfToneCutsMoreLowEndFromTheVoiceIntoTheReverb() {
+    assertEachStepCutsMore("reverb step", reverbLevelAt);
+}
+
+void testToneKeepsTheHighsOfTheRepeats() { assertHighsStay("repeats highs", repeatLevelAt); }
+
+void testToneKeepsTheHighsOfTheReverb() { assertHighsStay("reverb highs", reverbLevelAt); }
+
+void testNoToneSettingBoostsTheRepeats() {
+    for (const float tone : TONES_THAT_MUST_NOT_BOOST)
+        for (const float hz : PROBE_HZ) assertAtMost("repeats boosted", hz, repeatGainDb(hz, tone), NO_BOOST_TOLERANCE_DB);
+}
+
+void testNoToneSettingBoostsTheVoiceIntoTheReverb() {
+    for (const float hz : PROBE_HZ)
+        for (const float tone : TONES_THAT_MUST_NOT_BOOST)
+            assertAtMost("reverb boosted", hz, changeDb(reverbLevelAt, hz, tone), NO_BOOST_REVERB_TOLERANCE_DB);
+}
+
+void testBothFiltersFollowTheSameKnob() {
+    for (const float hz : LOW_PROBE_HZ)
+        for (const float tone : TONES_FOR_SAME_KNOB) {
+            const float difference = changeDb(repeatLevelAt, hz, tone) - changeDb(reverbLevelAt, hz, tone);
+            assertWithin("repeats and reverb differ", hz, difference, SAME_KNOB_MAX_DIFFERENCE_DB);
+        }
+}
+
+void testTurningToneUpAtOnceMakesNoClickInRepeats() {
+    FX_PENDING_UNTIL("T13");
+    assertToneJumpIsClickFree(repeatsOnly(KNOB_MIN), KNOB_MIN, KNOB_MAX, "repeats, TONE 0 to 1");
+}
+
+void testTurningToneDownAtOnceMakesNoClickInRepeats() {
+    FX_PENDING_UNTIL("T13");
+    assertToneJumpIsClickFree(repeatsOnly(KNOB_MIN), KNOB_MAX, KNOB_MIN, "repeats, TONE 1 to 0");
+}
+
+void testToneAlternatingEveryBlockMakesNoClickInRepeats() {
+    FX_PENDING_UNTIL("T13");
+    assertAlternatingToneIsClickFree(repeatsOnly(KNOB_MIN), "repeats, TONE alternating");
+}
+
+void testTurningToneUpAtOnceMakesNoClickInReverb() {
+    FX_PENDING_UNTIL("T13");
+    assertToneJumpIsClickFree(reverbOnly(KNOB_MIN), KNOB_MIN, KNOB_MAX, "reverb, TONE 0 to 1");
+}
+
+void testTurningToneDownAtOnceMakesNoClickInReverb() {
+    FX_PENDING_UNTIL("T13");
+    assertToneJumpIsClickFree(reverbOnly(KNOB_MIN), KNOB_MAX, KNOB_MIN, "reverb, TONE 1 to 0");
+}
+
+void testToneAlternatingEveryBlockMakesNoClickInReverb() {
+    FX_PENDING_UNTIL("T13");
+    assertAlternatingToneIsClickFree(reverbOnly(KNOB_MIN), "reverb, TONE alternating");
+}
+}  // namespace
+
+void runTonePanelTests() {
+    RUN_TEST(testToneAtMinimumLeavesTheRepeatsFlat);
+    RUN_TEST(testToneAtMinimumCutsNothingFromTheRepeats);
+    RUN_TEST(testToneAtMinimumLeavesTheVoiceIntoTheReverbFlat);
+    RUN_TEST(testEachStepOfToneCutsMoreLowEndFromTheRepeats);
+    RUN_TEST(testEachStepOfToneCutsMoreLowEndFromTheVoiceIntoTheReverb);
+    RUN_TEST(testToneKeepsTheHighsOfTheRepeats);
+    RUN_TEST(testToneKeepsTheHighsOfTheReverb);
+    RUN_TEST(testNoToneSettingBoostsTheRepeats);
+    RUN_TEST(testNoToneSettingBoostsTheVoiceIntoTheReverb);
+    RUN_TEST(testBothFiltersFollowTheSameKnob);
+    RUN_TEST(testTurningToneUpAtOnceMakesNoClickInRepeats);
+    RUN_TEST(testTurningToneDownAtOnceMakesNoClickInRepeats);
+    RUN_TEST(testToneAlternatingEveryBlockMakesNoClickInRepeats);
+    RUN_TEST(testTurningToneUpAtOnceMakesNoClickInReverb);
+    RUN_TEST(testTurningToneDownAtOnceMakesNoClickInReverb);
+    RUN_TEST(testToneAlternatingEveryBlockMakesNoClickInReverb);
+}

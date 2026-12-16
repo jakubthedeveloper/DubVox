@@ -11,6 +11,7 @@ void runWholeWetPathTests();
 void runSilentTailsTests();
 void runDelayPanelTests();
 void runLevelAndToneTests();
+void runTonePanelTests();
 
 void setUp() {}
 void tearDown() {}
@@ -31,5 +32,6 @@ int main() {
     runSilentTailsTests();
     runDelayPanelTests();
     runLevelAndToneTests();
+    runTonePanelTests();
     return UNITY_END();
 }
