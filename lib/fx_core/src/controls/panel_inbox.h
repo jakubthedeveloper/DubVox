@@ -8,7 +8,7 @@
 namespace fx::controls {
 // The handoff between the two CPU cores, wait-free on both sides: nobody locks, loops or allocates waiting for the
 // other. On the ESP32 the exchanges go through ESP-IDF's libatomic (the build keeps -mdisable-hardware-atomics), which
-// is wait-free only for an object in internal RAM: the inbox must never be in PSRAM.
+// is wait-free only for an object in internal RAM: in PSRAM it would take a lock and could lose a clip, so the inbox must never be in PSRAM.
 // Roles, not threads: exactly one context calls the control-core functions and exactly one the audio-core ones.
 class PanelInbox {
  public:
