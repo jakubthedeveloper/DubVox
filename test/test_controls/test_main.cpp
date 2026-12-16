@@ -5,6 +5,8 @@
 void runKnobConditionerTests();
 void runSwitchDecoderTests();
 void runPanelReaderTests();
+void runPanelInboxTests();
+void runPanelInboxThreadTests();
 
 void setUp() {}
 void tearDown() {}
@@ -19,5 +21,7 @@ int main() {
     runKnobConditionerTests();
     runSwitchDecoderTests();
     runPanelReaderTests();
+    runPanelInboxTests();
+    runPanelInboxThreadTests();
     return UNITY_END();
 }

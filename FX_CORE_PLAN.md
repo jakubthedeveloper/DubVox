@@ -177,6 +177,8 @@ plan text is in [tasks/DONE.md](tasks/DONE.md), and what each one did is in its 
 
 T11a built: `KnobConditioner` (hysteresis follower with H dead-zone ends, then a one-pole smoother of `KNOB_SMOOTHING_MS`), `SwitchDecoder` (Schmitt trigger, returns a `SwitchPosition`), `PanelReader` (six knobs, mode via `delayModeOf`, pedal `PEDAL_UNPLUGGED`) and the `fx::controls` configuration; the settled position of a knob depends on the side it came from (the follower stops H codes short of the new code).
 
+T11b built: `PanelInbox` (level 3), a triple buffer of three `PanelState` slots and one `std::atomic<uint32_t>` index word with a fresh flag, both exchanges `acq_rel`, plus a separate `std::atomic<uint32_t>` clip flag; no lock, no loop and no allocation on either side (on the device the exchanges go through ESP-IDF's libatomic, wait-free only with the inbox in internal RAM). Proven on the host with a writer thread and a reader thread (never torn, never older, ends on the last panel, no clip lost).
+
 Delay done when: all T7 tests pass. This is the core part of stage 3; the device part (pedal and knobs on the real box) comes on top of it.
 
 ### Tone (spec stage 4, part 1)
