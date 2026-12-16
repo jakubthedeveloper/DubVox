@@ -24,13 +24,12 @@ float feedbackFor(float feedbackKnob, DelayMode mode) {
     return onStraightLine((feedbackKnob - range) / (1.0f - range), fx::delay::FEEDBACK_AT_SHARED_TOP, limit);
 }
 
-// Placeholder (T8 voices it, T13 replaces the filter): equal ratio per turn, so an octave is the same turn of the
-// knob anywhere on it.
+// Equal ratio per turn, so an octave is the same turn of the knob anywhere on it.
 float toneHzFor(float tone) {
     return onExponentialCurve(tone, fx::tone::TONE_AT_KNOB_MIN_HZ, fx::tone::TONE_AT_KNOB_MAX_HZ);
 }
 
-// Placeholder straight line (T8, T13).
+// A straight line: the blend of the input and the high-pass (T13 kept it; to be checked by ear).
 float toneAmountFor(float tone) { return tone; }
 
 // SPACE raises the level and the length of the reverb together (spec section 6); placeholder voicing.

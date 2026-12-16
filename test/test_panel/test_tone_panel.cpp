@@ -1,7 +1,6 @@
 // What the musician expects of the TONE knob, as tests on the whole box. TONE is a high-pass that is flat at the
 // minimum, cuts more of the low end when turned up, never boosts, and makes no click while turning. It acts on the
 // repeats (after LEVEL) and on the voice on its way into the reverb. The corner itself is not measured here.
-// A test marked FX_PENDING_UNTIL names the task that makes it pass; see tasks/README.md.
 #include <unity.h>
 
 #include <cmath>
@@ -15,7 +14,6 @@
 #include "fx_config.h"
 #include "generators.h"
 #include "panel/panel_state.h"
-#include "pending.h"
 #include "render_target.h"
 #include "targets.h"
 #include "tone_measuring.h"
@@ -214,32 +212,26 @@ void testBothFiltersFollowTheSameKnob() {
 }
 
 void testTurningToneUpAtOnceMakesNoClickInRepeats() {
-    FX_PENDING_UNTIL("T13");
     assertToneJumpIsClickFree(repeatsOnly(KNOB_MIN), KNOB_MIN, KNOB_MAX, "repeats, TONE 0 to 1");
 }
 
 void testTurningToneDownAtOnceMakesNoClickInRepeats() {
-    FX_PENDING_UNTIL("T13");
     assertToneJumpIsClickFree(repeatsOnly(KNOB_MIN), KNOB_MAX, KNOB_MIN, "repeats, TONE 1 to 0");
 }
 
 void testToneAlternatingEveryBlockMakesNoClickInRepeats() {
-    FX_PENDING_UNTIL("T13");
     assertAlternatingToneIsClickFree(repeatsOnly(KNOB_MIN), "repeats, TONE alternating");
 }
 
 void testTurningToneUpAtOnceMakesNoClickInReverb() {
-    FX_PENDING_UNTIL("T13");
     assertToneJumpIsClickFree(reverbOnly(KNOB_MIN), KNOB_MIN, KNOB_MAX, "reverb, TONE 0 to 1");
 }
 
 void testTurningToneDownAtOnceMakesNoClickInReverb() {
-    FX_PENDING_UNTIL("T13");
     assertToneJumpIsClickFree(reverbOnly(KNOB_MIN), KNOB_MAX, KNOB_MIN, "reverb, TONE 1 to 0");
 }
 
 void testToneAlternatingEveryBlockMakesNoClickInReverb() {
-    FX_PENDING_UNTIL("T13");
     assertAlternatingToneIsClickFree(reverbOnly(KNOB_MIN), "reverb, TONE alternating");
 }
 }  // namespace

@@ -167,7 +167,7 @@ static_assert(LOOP_SATURATION == LoopSaturation::Cubic,
 
 namespace fx::tone {
 // The corner of the TONE high-pass at each end of the knob, on an exponential curve (equal ratio per turn) between
-// them. At TONE 0 the filter is exactly flat whatever the minimum is; it only keeps the low-pass inside at a real
+// them. At TONE 0 the filter is exactly flat whatever the minimum is; it only keeps the high-pass inside at a real
 // corner, so the filter leaves and returns to flat cleanly.
 inline constexpr float TONE_AT_KNOB_MIN_HZ = 40.0f;
 static_assert(TONE_AT_KNOB_MIN_HZ >= 20.0f && TONE_AT_KNOB_MIN_HZ <= 500.0f,
@@ -179,6 +179,16 @@ static_assert(TONE_AT_KNOB_MIN_HZ < TONE_AT_KNOB_MAX_HZ, "TONE_AT_KNOB_MIN_HZ mu
 static_assert(TONE_AT_KNOB_MAX_HZ <
                   fx::audio::HIGHEST_CORNER_PER_SAMPLE_RATE * static_cast<float>(fx::audio::SAMPLE_RATE_HZ),
               "TONE_AT_KNOB_MAX_HZ must be below 0.45 of the sample rate");
+// How long a TONE change takes to arrive, its corner and its amount alike, to within 1 %: quick enough to follow the
+// hand, slow enough that a jump of the knob is a glide.
+inline constexpr float TONE_SMOOTHING_MS = 50.0f;
+static_assert(TONE_SMOOTHING_MS >= 5.0f && TONE_SMOOTHING_MS <= 500.0f, "TONE_SMOOTHING_MS must be between 5 and 500");
+// The frames between two updates of the TONE filter's coefficients (each needs a tan, too dear for every sample);
+// the smoothed corner is held between them. A divisor of the block, so every block starts with an update.
+inline constexpr int TONE_COEFFICIENT_FRAMES = 16;
+static_assert(TONE_COEFFICIENT_FRAMES >= 1 && TONE_COEFFICIENT_FRAMES <= 64 &&
+                  fx::audio::BLOCK_FRAMES % TONE_COEFFICIENT_FRAMES == 0,
+              "TONE_COEFFICIENT_FRAMES must be between 1 and 64 and a divisor of BLOCK_FRAMES");
 }  // namespace fx::tone
 
 namespace fx::output {
