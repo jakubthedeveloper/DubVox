@@ -1,12 +1,12 @@
-// TONE as a filter (T13): a two-pole Butterworth high-pass blended with its input by the amount. Flat at amount 0,
+// TONE as a filter: a two-pole Butterworth high-pass blended with its input by the amount. Flat at amount 0,
 // never a boost, the corner and the amount smoothed over TONE_SMOOTHING_MS, the coefficients updated every
 // TONE_COEFFICIENT_FRAMES frames, never per sample.
 #include <unity.h>
 
 #include <cmath>
-#include <complex>
 #include <cstddef>
 #include <cstdint>
+#include <cstring>
 #include <functional>
 #include <initializer_list>
 #include <limits>
@@ -19,14 +19,13 @@
 #include "effects/tone_filter.h"
 #include "fx_config.h"
 #include "generators.h"
-#include "panel/panel_state.h"
-#include "panel/panel_voicing.h"
 #include "tail_bounds.h"
 
 using fx::effects::ToneFilter;
 using fx::test::Signal;
 using fx::tone::TONE_AT_KNOB_MAX_HZ;
 using fx::tone::TONE_AT_KNOB_MIN_HZ;
+using fx::tone::TONE_PEAK_GAIN_BOUND;
 using fx::tone::TONE_SMOOTHING_MS;
 
 namespace {
@@ -61,6 +60,8 @@ constexpr float AMOUNTS_THAT_MUST_NOT_BOOST[] = {0.1f, 0.25f, 0.5f, 0.75f, 1.0f}
 constexpr float TAIL_AMOUNTS[] = {0.7f, 1.0f};
 constexpr float STAYS_SILENT_SECONDS = 0.5f;
 constexpr float RANDOM_MOVES_SECONDS = 10.0f;
+// Ten moves of the reference run: enough glides to see every coefficient interval at work, quick to compare.
+constexpr float REFERENCE_RUN_SECONDS = 1.0f;
 constexpr float DC_LEVEL = 0.5f;
 constexpr float DC_SECONDS = 2.0f;
 // What is left of a held DC input after the bound, of full scale (-120 dB): rounding in the settled states.
@@ -71,6 +72,14 @@ constexpr float RUN_AFTER_A_STEP_SECONDS = 0.5f;
 // moves (a one-pole starts fastest; two in a row start far slower). The high-pass of a settled DC is a rounding error
 // of 0, not exactly 0, so the share is allowed to be this much larger.
 constexpr float FIRST_STEP_ALLOWANCE = 1.01f;
+// TONE_SMOOTHING_MS is the time to within 1 % of a step; a fifth of it earlier the glide is not there yet.
+constexpr float WITHIN_ONE_PERCENT = 0.01f;
+constexpr float NOT_YET_SHARE_OF_THE_TIME = 0.8f;
+// A filter that ran before its first setting has its states on the DC already: what is left is rounding.
+constexpr float SETTLED_DC_LEFT = 1e-3f;
+// A run of negative zeros inside the noise, as a silent stretch can give.
+constexpr float NEGATIVE_ZEROS_FROM_SECONDS = 0.25f;
+constexpr size_t NEGATIVE_ZERO_FRAMES = 256;
 // A glide with no kink at its start moves first by a small share of its steepest move (two one-poles in a row: about
 // e times one stage's share, under 0.01); a one-pole's first move is its steepest (share 1).
 constexpr float FIRST_MOVE_MAX_SHARE = 0.1f;
@@ -79,10 +88,10 @@ constexpr float REFERENCE_TOLERANCE = 1e-6f;
 // Updating the coefficients every sample, instead of every TONE_COEFFICIENT_FRAMES, must show far above the tolerance.
 constexpr float PER_SAMPLE_UPDATE_MIN_DIFFERENCE = 1e-4f;
 constexpr float REFERENCE_MOVE_EVERY_SECONDS = 0.1f;
-// The panel voicing's corner at TONE 1 is the configured maximum to within this share.
-constexpr float CORNER_AT_TONE_MAX_TOLERANCE = 0.1f;
-constexpr float TONE_STEP = 0.1f;
-constexpr int TONE_STEPS = 10;
+// The measured corner at the highest setting is the configured maximum to within this share.
+constexpr float CORNER_AT_MAX_TOLERANCE = 0.1f;
+// The corners measured: a geometric grid from the lowest to the highest, in this many steps.
+constexpr int CORNER_GRID_STEPS = 10;
 // The -3 dB point is found by bisection in octaves between these ends, to well under a percent.
 constexpr float CORNER_SEARCH_LOWEST_HZ = 10.0f;
 constexpr float CORNER_SEARCH_HIGHEST_HZ = 10000.0f;
@@ -94,13 +103,8 @@ constexpr float BELOW_RANGE_AMOUNT = -1.0f;
 constexpr float NAN_VALUE = std::numeric_limits<float>::quiet_NaN();
 constexpr float INFINITE = std::numeric_limits<float>::infinity();
 constexpr double MS_PER_SECOND = 1000.0;
-constexpr double PI = 3.14159265358979323846;
-// ln(100): a one-pole smoother is within 1 % of its target after TONE_SMOOTHING_MS, ln(100) time constants.
+// ln(100): a glide within 1 % of its target after TONE_SMOOTHING_MS.
 constexpr double LN_OF_ONE_HUNDRED = 4.605170185988091;
-// The two Svf states together hold at most about 2.05 times the input peak (the summed magnitudes of their impulse
-// responses at the lowest corner: 0.95 and 1.09), and with zero input their sum can sit above the pole radius's fall
-// by up to about 2.6 (the two-pole's eigenvectors are not orthogonal). 8 covers both; it costs a few hundred frames.
-constexpr double SVF_STATE_BOUND_PER_INPUT_PEAK = 8.0;
 
 struct ToneSetting {
     float hz;
@@ -139,11 +143,20 @@ float gainDb(float toneHz, float amount, float frequencyHz, float seconds = SINE
 
 Signal fullScaleNoise(float seconds) { return fx::test::whiteNoise(framesFor(seconds), FULL_SCALE, NOISE_SEED); }
 
-// The frames from `from` up to `until` (or the end) where two signals of the same length are not equal.
+bool sameBits(float a, float b) {
+    uint32_t aBits = 0;
+    uint32_t bBits = 0;
+    std::memcpy(&aBits, &a, sizeof aBits);
+    std::memcpy(&bBits, &b, sizeof bBits);
+    return aBits == bBits;
+}
+
+// The frames from `from` up to `until` (or the end) where two signals of the same length differ, bit for bit (so -0
+// and +0 differ).
 size_t framesThatDiffer(const Signal& a, const Signal& b, size_t from, size_t until = SIZE_MAX) {
     size_t differences = 0;
     for (size_t n = from; n < a.size() && n < until; ++n) {
-        if (a[n] != b[n]) ++differences;
+        if (!sameBits(a[n], b[n])) ++differences;
     }
     return differences;
 }
@@ -154,8 +167,12 @@ float largestDifference(const Signal& a, const Signal& b) {
     return largest;
 }
 
-// One random setting per block across the whole range: the corner on the knob's exponential curve, the amount on a
-// straight line. Uniform noise in -1..1 is the source of the random numbers, so every run is the same.
+// The corner a share `unit` (0..1) of the way from the lowest to the highest in octaves.
+float cornerAt(float unit) {
+    return TONE_AT_KNOB_MIN_HZ * std::pow(TONE_AT_KNOB_MAX_HZ / TONE_AT_KNOB_MIN_HZ, unit);
+}
+
+// One random setting per block across the whole range: the corner evenly in octaves, the amount on a straight line. Uniform noise in -1..1 is the source of the random numbers, so every run is the same.
 class RandomSettings {
  public:
     RandomSettings(size_t frames, uint32_t seed)
@@ -164,8 +181,7 @@ class RandomSettings {
 
     ToneSetting at(size_t startFrame) const {
         const size_t block = startFrame / fx::audio::BLOCK_FRAMES;
-        return {fx::panel::onExponentialCurve(unit(corners_[block]), TONE_AT_KNOB_MIN_HZ, TONE_AT_KNOB_MAX_HZ),
-                unit(amounts_[block])};
+        return {cornerAt(unit(corners_[block])), unit(amounts_[block])};
     }
 
  private:
@@ -187,70 +203,27 @@ size_t amountFramesToExactZero() {
     return fx::test::withTailMargin(static_cast<size_t>(std::ceil(frames))) + 1;
 }
 
-// The TPT SVF's poles are the bilinear images of the Butterworth poles e^(+-j 3 pi / 4) at the prewarped corner:
-// z = (1 + g s) / (1 - g s), g = tan(pi fc / fs) (Zavalishin, The Art of VA Filter Design, ch. 3). With zero input its
-// states fall by |z| per sample.
-double svfPoleRadius(float cornerHz) {
-    const double g = std::tan(PI * static_cast<double>(cornerHz) / fx::test::SAMPLE_RATE_HZ_DOUBLE);
-    const std::complex<double> gs = g * std::polar(1.0, 3.0 * PI / 4.0);
-    return std::abs((1.0 + gs) / (1.0 - gs));
-}
-
-// From the end of the input, at a corner at or above `cornerHz`: the Svf states fall from their bound below
-// EXACT_ZERO_BELOW, are flushed as a pair, and the next output (0 input less 0 states, blended) is exactly 0.
-size_t svfFramesToExactZero(float cornerHz, double inputPeak) {
-    return fx::test::framesToFallBelow(SVF_STATE_BOUND_PER_INPUT_PEAK * inputPeak, svfPoleRadius(cornerHz), 1) + 1;
-}
-
-// The tail bound of TONE: the corner gets to within 1 % of the lowest within TONE_SMOOTHING_MS, and from there the
-// filter falls at least as fast as at the lowest corner; with the tail margin.
+// The tail bound of TONE, with the tail margin.
 size_t toneFramesToExactZero(double inputPeak) {
-    return fx::test::withTailMargin(framesFor(TONE_SMOOTHING_MS / static_cast<float>(MS_PER_SECOND)) +
-                                    svfFramesToExactZero(TONE_AT_KNOB_MIN_HZ, inputPeak));
+    return fx::test::withTailMargin(fx::test::toneFramesToExactZero(inputPeak));
 }
 
 // The frames a held DC input takes to fall below DC_LEFT_AFTER_THE_BOUND at the output: the states start at most
 // their bound times the DC away from their settled values and fall by the pole radius of the lowest corner.
 size_t dcFramesToRemove(double dcLevel) {
-    const double fall = std::log(DC_LEFT_AFTER_THE_BOUND / (SVF_STATE_BOUND_PER_INPUT_PEAK * dcLevel));
-    const double fallPerFrame = std::log(svfPoleRadius(TONE_AT_KNOB_MIN_HZ));
+    const double fall = std::log(DC_LEFT_AFTER_THE_BOUND / (fx::test::SVF_STATE_BOUND_PER_INPUT_PEAK * dcLevel));
+    const double fallPerFrame = std::log(fx::test::svfPoleRadius(TONE_AT_KNOB_MIN_HZ));
     return fx::test::withTailMargin(static_cast<size_t>(std::ceil(fall / fallPerFrame)));
 }
 
-// Two equal one-poles in a row are within 1 % of a step after the root of (1 + x) e^-x = 0.01 time constants.
-constexpr double GLIDE_TIME_CONSTANTS_TO_ONE_PERCENT = 6.638352067993812;
-
-// One setting's glide over TONE_SMOOTHING_MS as the filter documents it: two Smoothers in a row, each taking its share
-// of the smoothing time, the second one following the first every sample.
-class ReferenceGlide {
- public:
-    ReferenceGlide() {
-        const float stageMs =
-            static_cast<float>(LN_OF_ONE_HUNDRED / GLIDE_TIME_CONSTANTS_TO_ONE_PERCENT) * TONE_SMOOTHING_MS;
-        first_.setTimeMs(stageMs);
-        second_.setTimeMs(stageMs);
-    }
-
-    void setTarget(float target) {
-        first_.setTarget(target);
-        second_.setTarget(first_.value());
-    }
-
-    float next() {
-        second_.setTarget(first_.next());
-        return second_.next();
-    }
-
- private:
-    fx::dsp::Smoother first_;
-    fx::dsp::Smoother second_;
-};
-
-// The filter built from its level 3 parts: both settings glide per sample, the Svf corner is set from the gliding
-// corner every `coefficientFrames` frames and held between, and the output is the input blended with the high-pass.
+// The filter built from its level 3 parts: the amount glides every sample; the corner glide steps, and the Svf takes
+// its value, every `coefficientFrames` frames; the output is the input blended with the high-pass.
 class ReferenceTone {
  public:
-    explicit ReferenceTone(size_t coefficientFrames) : coefficientFrames_(coefficientFrames) {}
+    explicit ReferenceTone(int coefficientFrames) : coefficientFrames_(static_cast<size_t>(coefficientFrames)) {
+        corner_.setTimeMs(TONE_SMOOTHING_MS, coefficientFrames);
+        amount_.setTimeMs(TONE_SMOOTHING_MS);
+    }
 
     void set(const ToneSetting& setting) {
         corner_.setTarget(setting.hz);
@@ -258,21 +231,20 @@ class ReferenceTone {
     }
 
     float process(float input) {
-        const float cornerHz = corner_.next();
-        if (frame_++ % coefficientFrames_ == 0) svf_.setCornerHz(cornerHz);
+        if (frame_++ % coefficientFrames_ == 0) svf_.setCornerHz(corner_.next());
         svf_.process(input);
         return input + amount_.next() * (svf_.highpass() - input);
     }
 
  private:
     fx::dsp::Svf svf_;
-    ReferenceGlide corner_;
-    ReferenceGlide amount_;
+    fx::dsp::TwoStageSmoother corner_;
+    fx::dsp::TwoStageSmoother amount_;
     size_t coefficientFrames_;
     size_t frame_ = 0;
 };
 
-Signal throughReference(size_t coefficientFrames, const Signal& input,
+Signal throughReference(int coefficientFrames, const Signal& input,
                         const std::function<ToneSetting(size_t)>& settingAt) {
     ReferenceTone tone(coefficientFrames);
     Signal output;
@@ -296,12 +268,6 @@ float measuredCornerHz(float toneHz) {
     return std::sqrt(lowHz * highHz);
 }
 
-float panelCornerHz(float tone) {
-    fx::panel::PanelState panel;
-    panel.tone = tone;
-    return fx::panel::parametersFor(panel).toneHz;
-}
-
 std::vector<float> probesAround(float cornerHz) {
     std::vector<float> probes = {LOWEST_PROBE_HZ, HIGHEST_PROBE_HZ};
     for (float hz : {cornerHz / OCTAVE, cornerHz / HALF_OCTAVE, cornerHz, cornerHz * HALF_OCTAVE, cornerHz * OCTAVE}) {
@@ -317,6 +283,48 @@ void testAtAmountZeroTheToneReturnsItsInputExactly() {
     for (float toneHz : SAMPLED_CORNERS_HZ) {
         TEST_ASSERT_EQUAL_size_t(0, framesThatDiffer(throughTone(toneHz, FLAT, noise), noise, 0));
     }
+}
+
+// At amount 0 the output is the input itself: a negative zero stays a negative zero, whatever the high-pass holds.
+void testAtAmountZeroANegativeZeroStaysANegativeZero() {
+    Signal input = fullScaleNoise(NOISE_SECONDS);
+    const size_t zerosFrom = framesFor(NEGATIVE_ZEROS_FROM_SECONDS);
+    for (size_t n = zerosFrom; n < zerosFrom + NEGATIVE_ZERO_FRAMES; ++n) input[n] = -0.0f;
+    for (float toneHz : SAMPLED_CORNERS_HZ) {
+        const Signal output = throughTone(toneHz, FLAT, input);
+        TEST_ASSERT_EQUAL_size_t(0, framesThatDiffer(output, input, 0));
+        for (size_t n = zerosFrom; n < zerosFrom + NEGATIVE_ZERO_FRAMES; ++n) {
+            TEST_ASSERT_TRUE_MESSAGE(std::signbit(output[n]), "a negative zero lost its sign");
+        }
+    }
+}
+
+// Before its first setting a filter is flat, and its high-pass runs at the lowest corner (never at 0 Hz, where its
+// states would freeze), so when TONE first turns up on a held DC the high-pass has removed it already.
+void testBeforeItsFirstSettingTheToneIsFlatAndAtTheLowestCorner() {
+    const size_t setAt = blockBoundaryAt(NOISE_SECONDS);
+    const Signal dc(setAt + fx::audio::BLOCK_FRAMES, DC_LEVEL);
+    ToneFilter tone;
+    Signal output;
+    for (size_t n = 0; n < setAt; ++n) output.push_back(tone.process(dc[n]));
+    tone.set(TONE_AT_KNOB_MIN_HZ, FULL_AMOUNT);
+    for (size_t n = setAt; n < dc.size(); ++n) output.push_back(tone.process(dc[n]));
+    TEST_ASSERT_EQUAL_size_t(0, framesThatDiffer(output, dc, 0, setAt));
+    TEST_ASSERT_TRUE_MESSAGE(std::fabs(output[setAt]) <= SETTLED_DC_LEFT, "the high-pass was not running");
+}
+
+// A new box starts at its first panel: the first setting is heard at once, not glided to.
+void testANewFilterTakesItsFirstSettingAtOnce() {
+    const Signal noise = fx::test::whiteNoise(fx::audio::BLOCK_FRAMES, FULL_SCALE, NOISE_SEED);
+    const Signal output = throughTone(TONE_AT_KNOB_MAX_HZ, FULL_AMOUNT, noise);
+    fx::dsp::Svf highpass;
+    highpass.setCornerHz(TONE_AT_KNOB_MAX_HZ);
+    Signal expected;
+    for (float sample : noise) {
+        highpass.process(sample);
+        expected.push_back(highpass.highpass());
+    }
+    TEST_ASSERT_TRUE_MESSAGE(largestDifference(output, expected) <= REFERENCE_TOLERANCE, "not the high-pass at once");
 }
 
 void testAtAmountZeroTheToneIsExactAgainAfterRunningAtAnyOtherSetting() {
@@ -355,16 +363,17 @@ void testAtAmountOneTheToneIsATwoPoleHighpassAtTheCorner() {
     }
 }
 
-// ---- Criterion 4: the corner rises with TONE through the panel voicing.
+// ---- Criterion 4: the corner rises with the setting and is at it.
 
-void testTheCornerRisesWithToneThroughThePanelVoicing() {
+void testTheCornerRisesWithTheSettingToTheHighest() {
     float previousHz = 0.0f;
-    for (int step = 1; step <= TONE_STEPS; ++step) {
-        const float cornerHz = measuredCornerHz(panelCornerHz(TONE_STEP * static_cast<float>(step)));
-        TEST_ASSERT_TRUE_MESSAGE(cornerHz > previousHz, "the corner did not rise with TONE");
+    for (int step = 0; step <= CORNER_GRID_STEPS; ++step) {
+        const float settingHz = cornerAt(static_cast<float>(step) / static_cast<float>(CORNER_GRID_STEPS));
+        const float cornerHz = measuredCornerHz(settingHz);
+        TEST_ASSERT_TRUE_MESSAGE(cornerHz > previousHz, "the corner did not rise with the setting");
         previousHz = cornerHz;
     }
-    TEST_ASSERT_FLOAT_WITHIN(CORNER_AT_TONE_MAX_TOLERANCE * TONE_AT_KNOB_MAX_HZ, TONE_AT_KNOB_MAX_HZ, previousHz);
+    TEST_ASSERT_FLOAT_WITHIN(CORNER_AT_MAX_TOLERANCE * TONE_AT_KNOB_MAX_HZ, TONE_AT_KNOB_MAX_HZ, previousHz);
 }
 
 // ---- Criterion 5: a step glides from the old output.
@@ -383,6 +392,14 @@ void assertAStepGlidesFromTheOldOutput(const ToneSetting& before, const ToneSett
     TEST_ASSERT_TRUE_MESSAGE(
         std::fabs(output[stepAt] - oldOutput) <= FIRST_STEP_ALLOWANCE * firstShare * std::fabs(newOutput - oldOutput),
         "the first sample after the step is not one smoothing step from the old output");
+    const size_t arrivedAt = stepAt + framesFor(TONE_SMOOTHING_MS / static_cast<float>(MS_PER_SECOND));
+    const size_t notYetAt =
+        stepAt + framesFor(NOT_YET_SHARE_OF_THE_TIME * TONE_SMOOTHING_MS / static_cast<float>(MS_PER_SECOND));
+    const float withinOnePercent = FIRST_STEP_ALLOWANCE * WITHIN_ONE_PERCENT * std::fabs(newOutput - oldOutput);
+    TEST_ASSERT_TRUE_MESSAGE(std::fabs(output[arrivedAt] - newOutput) <= withinOnePercent,
+                             "not within 1 % of the new output after the smoothing time");
+    TEST_ASSERT_TRUE_MESSAGE(std::fabs(output[notYetAt] - newOutput) > withinOnePercent,
+                             "within 1 % of the new output well before the smoothing time");
 }
 
 void testTurningToneUpAtOnceGlidesFromTheOldOutput() {
@@ -421,13 +438,12 @@ void testTurningToneDownAtOnceStartsWithoutAKink() {
 
 // The corner and the amount jump every REFERENCE_MOVE_EVERY_SECONDS, so the corner is always gliding somewhere.
 void testTheCoefficientsFollowTheSmoothedCornerOnlyEveryCoefficientInterval() {
-    const Signal noise = fullScaleNoise(RANDOM_MOVES_SECONDS / DECADE);
+    const Signal noise = fullScaleNoise(REFERENCE_RUN_SECONDS);
     const RandomSettings settings(noise.size(), SETTINGS_SEED);
     const size_t moveEvery = blockBoundaryAt(REFERENCE_MOVE_EVERY_SECONDS);
     const auto settingAt = [&](size_t start) { return settings.at(start / moveEvery * moveEvery); };
     const Signal output = throughToneOver(noise, settingAt);
-    const Signal onTheInterval =
-        throughReference(static_cast<size_t>(fx::tone::TONE_COEFFICIENT_FRAMES), noise, settingAt);
+    const Signal onTheInterval = throughReference(fx::tone::TONE_COEFFICIENT_FRAMES, noise, settingAt);
     const Signal everySample = throughReference(1, noise, settingAt);
     TEST_ASSERT_TRUE_MESSAGE(largestDifference(onTheInterval, everySample) > PER_SAMPLE_UPDATE_MIN_DIFFERENCE,
                              "the update interval is not observable");
@@ -442,7 +458,7 @@ void testRandomMovesKeepTheOutputFiniteBoundedAndNormal() {
     const RandomSettings settings(noise.size(), SETTINGS_SEED);
     const Signal output = throughToneOver(noise, [&](size_t start) { return settings.at(start); });
     TEST_ASSERT_FALSE_MESSAGE(fx::test::containsNanOrInf(output), "NaN or Inf in the output");
-    TEST_ASSERT_TRUE_MESSAGE(fx::test::peak(output) <= fx::effects::TONE_PEAK_GAIN_BOUND * FULL_SCALE,
+    TEST_ASSERT_TRUE_MESSAGE(fx::test::peak(output) <= TONE_PEAK_GAIN_BOUND * FULL_SCALE,
                              "a sample above the peak bound");
     TEST_ASSERT_FALSE_MESSAGE(fx::test::containsSubnormal(output), "a denormal in the output");
 }
@@ -456,7 +472,7 @@ void testTheWorstEdgeStaysUnderThePeakBound() {
     for (size_t n = 0; n < frames; ++n) worstInput[n] = response[frames - 1 - n] < 0.0f ? -FULL_SCALE : FULL_SCALE;
     const Signal output = throughTone(TONE_AT_KNOB_MIN_HZ, FULL_AMOUNT, worstInput);
     TEST_ASSERT_TRUE_MESSAGE(std::fabs(output.back()) > FULL_SCALE, "the worst edge did not overshoot");
-    TEST_ASSERT_TRUE_MESSAGE(fx::test::peak(output) <= fx::effects::TONE_PEAK_GAIN_BOUND * FULL_SCALE,
+    TEST_ASSERT_TRUE_MESSAGE(fx::test::peak(output) <= TONE_PEAK_GAIN_BOUND * FULL_SCALE,
                              "a sample above the peak bound");
 }
 
@@ -565,16 +581,19 @@ void testOutOfRangeSettingsWhileRunningKeepTheOutputFinite() {
         return ToneSetting{CORNERS[block % CORNER_COUNT], AMOUNTS[block % AMOUNT_COUNT]};
     });
     TEST_ASSERT_FALSE_MESSAGE(fx::test::containsNanOrInf(output), "NaN or Inf in the output");
-    TEST_ASSERT_TRUE(fx::test::peak(output) <= fx::effects::TONE_PEAK_GAIN_BOUND * FULL_SCALE);
+    TEST_ASSERT_TRUE(fx::test::peak(output) <= TONE_PEAK_GAIN_BOUND * FULL_SCALE);
 }
 }  // namespace
 
 void runToneFilterTests() {
     RUN_TEST(testAtAmountZeroTheToneReturnsItsInputExactly);
+    RUN_TEST(testAtAmountZeroANegativeZeroStaysANegativeZero);
+    RUN_TEST(testBeforeItsFirstSettingTheToneIsFlatAndAtTheLowestCorner);
+    RUN_TEST(testANewFilterTakesItsFirstSettingAtOnce);
     RUN_TEST(testAtAmountZeroTheToneIsExactAgainAfterRunningAtAnyOtherSetting);
     RUN_TEST(testTheToneNeverBoosts);
     RUN_TEST(testAtAmountOneTheToneIsATwoPoleHighpassAtTheCorner);
-    RUN_TEST(testTheCornerRisesWithToneThroughThePanelVoicing);
+    RUN_TEST(testTheCornerRisesWithTheSettingToTheHighest);
     RUN_TEST(testTurningToneUpAtOnceGlidesFromTheOldOutput);
     RUN_TEST(testTurningToneDownAtOnceGlidesFromTheOldOutput);
     RUN_TEST(testTurningToneUpAtOnceStartsWithoutAKink);

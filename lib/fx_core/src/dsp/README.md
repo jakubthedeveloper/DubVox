@@ -10,7 +10,7 @@ Level 3, technical details (audio): DSP building blocks such as the delay line, 
 - `one_pole_lowpass.{h,cpp}`: `OnePoleLowpass`, a one-pole TPT low-pass that stays stable while its corner moves.
 - `quadrature_oscillator.{h,cpp}`: `QuadratureOscillator`, a sine of amplitude 1 from a rotation by a fixed angle, without a transcendental function per sample.
 - `read_point.h`: `ReadPoint`, where a fractional read falls: the older of the two frames around it and the fraction towards the newer one.
-- `smoother.{h,cpp}`: `Smoother`, the one-pole smoothing of a parameter: its first target at once, later ones glided, a target of 0 reached exactly; `onePoleKeepPerFrame`, the one conversion of a time to within 1 % into the share a one-pole keeps per frame.
+- `smoother.{h,cpp}`: `Smoother`, the one-pole smoothing of a parameter: its first target at once, later ones glided, a target of 0 reached exactly; `onePoleKeepPerFrame`, the one conversion of a time to within 1 % into the share a one-pole keeps per frame; `TwoStageSmoother`, two one-poles in a row, so a glide starts without a kink in its slope (its start value until the first target, taken at once; within 1 % in the given time; never past the target; 0 reached exactly), stepped every frame or every N frames.
 - `soft_clip.{h,cpp}`: `SoftClip`, the identity up to a knee, then a tanh bend below a ceiling.
 - `svf.{h,cpp}`: `Svf`, a second-order TPT state variable filter, Butterworth (no resonance peak), with a low-pass and a high-pass output: coefficients once per block, stable and quiet while the corner moves, its two states flushed together so tails end in exact zeros.
 - `tape.h`: `TAPE_BETWEEN_HEADS`, the tape between the write head and the read head, shared by the motor and the read head.

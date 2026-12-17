@@ -189,6 +189,12 @@ inline constexpr int TONE_COEFFICIENT_FRAMES = 16;
 static_assert(TONE_COEFFICIENT_FRAMES >= 1 && TONE_COEFFICIENT_FRAMES <= 64 &&
                   fx::audio::BLOCK_FRAMES % TONE_COEFFICIENT_FRAMES == 0,
               "TONE_COEFFICIENT_FRAMES must be between 1 and 64 and a divisor of BLOCK_FRAMES");
+// Not a tuning value: the most a sample peak can grow through TONE, for the bounds on sample peaks after it. A steady
+// sine never gains, but an edge can: TONE's impulse response, (1 - amount) plus amount times the two-pole Butterworth
+// high-pass's, sums in magnitude to at most 2.43 (the high-pass's at the lowest corner; less at higher corners).
+inline constexpr float TONE_PEAK_GAIN_BOUND = 2.5f;
+static_assert(TONE_PEAK_GAIN_BOUND >= 2.43f && TONE_PEAK_GAIN_BOUND <= 3.0f,
+              "TONE_PEAK_GAIN_BOUND must cover the 2.43 of the two-pole Butterworth high-pass, and at most 3");
 }  // namespace fx::tone
 
 namespace fx::output {

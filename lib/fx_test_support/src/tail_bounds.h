@@ -20,6 +20,26 @@ size_t framesToFallBelow(double peakBound, double gainPerPass, size_t passFrames
 // input). Once the state is flushed the next output is 0: one sample more.
 size_t onePoleFramesToExactZero(float cornerHz, double inputPeak);
 
+// fx::dsp::Svf (the TPT Butterworth): its two states together hold at most about 2.05 times the input peak (the
+// summed magnitudes of their impulse responses at the lowest TONE corner, 0.95 and 1.09), and with zero input their
+// sum can sit above the fall of the pole radius by up to about 2.6 (the two-pole's eigenvectors are not orthogonal).
+// This covers both; it costs a few hundred frames at 40 Hz.
+inline constexpr double SVF_STATE_BOUND_PER_INPUT_PEAK = 8.0;
+
+// The pole radius of Svf at `cornerHz`: the bilinear image z = (1 + g s) / (1 - g s) of the Butterworth poles
+// s = e^(+-j 3 pi / 4), g = tan(pi fc / fs) (Zavalishin, The Art of VA Filter Design, ch. 3). With zero input the
+// states fall by it per sample.
+double svfPoleRadius(float cornerHz);
+
+// Svf at `cornerHz` or above: its states fall from SVF_STATE_BOUND_PER_INPUT_PEAK times the input peak below
+// EXACT_ZERO_BELOW, are flushed as a pair, and the next output is 0: one sample more.
+size_t svfFramesToExactZero(float cornerHz, double inputPeak);
+
+// ToneFilter: its corner, stepped every TONE_COEFFICIENT_FRAMES, is within 1 % of where it goes after
+// TONE_SMOOTHING_MS and one step; from then on it is at least TONE_AT_KNOB_MIN_HZ, whose Svf bound follows. The
+// output blends the input (0) with the high-pass, so it is 0 with it.
+size_t toneFramesToExactZero(double inputPeak);
+
 // DampedComb: its line holds at most peak / (1 - g). With zero input the line takes g times the damping low-pass
 // output, and that low-pass has gain 1 at DC and an all-positive response, so every M + J frames fall by at most
 // g + d^J (1 - g): about g for J around 10 at d = 0.2, so the true time is about 1 % above passes * M (covered by the

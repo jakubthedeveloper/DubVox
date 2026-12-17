@@ -2,6 +2,7 @@
 
 #include <algorithm>
 #include <cmath>
+#include <complex>
 
 #include "audio_signal.h"
 #include "dsp/delay_line.h"
@@ -14,6 +15,9 @@ constexpr double FLOOR = fx::audio::EXACT_ZERO_BELOW;
 constexpr double DECAY_DECADES = -3.0;
 // The frame the tape delay's memory keeps for the rounding of the wobble's offset and the integer positions.
 constexpr size_t WOBBLE_ROUNDING_FRAMES = 1;
+// The second-order Butterworth poles of a high-pass or low-pass at a normalised corner: e^(+-j 3 pi / 4).
+constexpr double BUTTERWORTH_POLE_ANGLE = 3.0 * PI / 4.0;
+constexpr double MS_PER_SECOND = 1000.0;
 
 // One round of a line writes every cell of it once.
 constexpr size_t oneRoundOfTheLine(size_t delayFrames) { return fx::dsp::DelayLine::framesToHold(delayFrames); }
@@ -37,6 +41,23 @@ size_t framesToFallBelow(double peakBound, double gainPerPass, size_t passFrames
 size_t onePoleFramesToExactZero(float cornerHz, double inputPeak) {
     const double g = std::tan(PI * static_cast<double>(cornerHz) / SAMPLE_RATE_HZ_DOUBLE);
     return framesToFallBelow(inputPeak, (1.0 - g) / (1.0 + g), 1) + 1;
+}
+
+double svfPoleRadius(float cornerHz) {
+    const double g = std::tan(PI * static_cast<double>(cornerHz) / SAMPLE_RATE_HZ_DOUBLE);
+    const std::complex<double> gs = g * std::polar(1.0, BUTTERWORTH_POLE_ANGLE);
+    return std::abs((1.0 + gs) / (1.0 - gs));
+}
+
+size_t svfFramesToExactZero(float cornerHz, double inputPeak) {
+    return framesToFallBelow(SVF_STATE_BOUND_PER_INPUT_PEAK * inputPeak, svfPoleRadius(cornerHz), 1) + 1;
+}
+
+size_t toneFramesToExactZero(double inputPeak) {
+    const double smoothingFrames =
+        std::ceil(static_cast<double>(fx::tone::TONE_SMOOTHING_MS) * SAMPLE_RATE_HZ_DOUBLE / MS_PER_SECOND);
+    return static_cast<size_t>(smoothingFrames) + static_cast<size_t>(fx::tone::TONE_COEFFICIENT_FRAMES) +
+           svfFramesToExactZero(fx::tone::TONE_AT_KNOB_MIN_HZ, inputPeak);
 }
 
 size_t combFramesToExactZero(size_t delayFrames, double feedback, double inputPeak) {

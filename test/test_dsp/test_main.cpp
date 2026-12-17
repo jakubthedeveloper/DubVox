@@ -20,6 +20,7 @@ void runQuadratureOscillatorTests();
 void runTapeWobbleTests();
 void runCubicSaturationTests();
 void runSvfTests();
+void runTwoStageSmootherTests();
 
 void setUp() {}
 void tearDown() {}
@@ -49,5 +50,6 @@ int main() {
     runTapeWobbleTests();
     runCubicSaturationTests();
     runSvfTests();
+    runTwoStageSmootherTests();
     return UNITY_END();
 }

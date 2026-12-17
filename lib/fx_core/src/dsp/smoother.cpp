@@ -10,6 +10,9 @@ namespace fx::dsp {
 namespace {
 // ln(100): a one-pole is within 1 % of a step after ln(100) time constants.
 constexpr float LN_OF_ONE_HUNDRED = 4.60517019f;
+// The root of (1 + x) e^-x = 0.01: two equal one-poles in a row (a critically damped second order) are within 1 % of a
+// step after this many time constants.
+constexpr float TWO_STAGES_TIME_CONSTANTS_TO_ONE_PERCENT = 6.63835207f;
 constexpr float SAMPLE_RATE_HZ = static_cast<float>(fx::audio::SAMPLE_RATE_HZ);
 }  // namespace
 
@@ -45,4 +48,38 @@ float Smoother::next() {
 }
 
 float Smoother::value() const { return value_; }
+
+TwoStageSmoother::TwoStageSmoother(float startValue) {
+    first_.reset(startValue);
+    second_.reset(startValue);
+}
+
+// Two equal one-poles in a row are within 1 % of a step after the root of (1 + x) e^-x = 0.01 time constants, x =
+// 6.638, where one is after ln(100): each stage takes ln(100) / x of the time to its own 1 %. Stepped every N frames,
+// each stage keeps keep^N per step, which is the keep per frame of a time N times shorter.
+void TwoStageSmoother::setTimeMs(float msToWithinOnePercent, int framesPerStep) {
+    const float stageMs = msToWithinOnePercent * (LN_OF_ONE_HUNDRED / TWO_STAGES_TIME_CONSTANTS_TO_ONE_PERCENT);
+    const float stageMsPerStep = stageMs / static_cast<float>(framesPerStep);
+    first_.setTimeMs(stageMsPerStep);
+    second_.setTimeMs(stageMsPerStep);
+}
+
+void TwoStageSmoother::setTarget(float target) {
+    if (!isSet_) {
+        first_.reset(target);
+        second_.reset(target);
+        isSet_ = true;
+        return;
+    }
+    first_.setTarget(target);
+}
+
+// Each stage only moves towards its target and never past it, so the glide never overshoots either; a target of 0
+// ends in exact 0 in both stages.
+float TwoStageSmoother::next() {
+    second_.setTarget(first_.next());
+    return second_.next();
+}
+
+float TwoStageSmoother::value() const { return second_.value(); }
 }  // namespace fx::dsp

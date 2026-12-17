@@ -1,8 +1,12 @@
 #include <unity.h>
 
+#include <cmath>
 #include <cstddef>
 
+#include "audio_signal.h"
+#include "dsp/svf.h"
 #include "fx_config.h"
+#include "generators.h"
 #include "tail_bounds.h"
 
 namespace {
@@ -31,6 +35,50 @@ void testTheOnePoleAtASixthOfTheSampleRateTakesTwentyEightSamples() {
 }
 
 // Line peak 0.1 / (1 - 0.9) = 1; ln(1e15) / ln(1 / 0.9) = 327.8, so 328 passes of 100, plus one round of 101.
+constexpr float QUARTER_OF_THE_SAMPLE_RATE_HZ = static_cast<float>(fx::audio::SAMPLE_RATE_HZ) / 4.0f;
+constexpr double ROOT_TWO_LESS_ONE = 0.41421356237309515;
+constexpr double POLE_RADIUS_TOLERANCE = 1e-12;
+constexpr float NOISE_SECONDS = 0.5f;
+constexpr unsigned NOISE_SEED = 5;
+
+// g = tan(pi / 4) = 1, s = e^(j 3 pi / 4): |1 + s|^2 / |1 - s|^2 = (2 - sqrt 2) / (2 + sqrt 2) = (sqrt 2 - 1)^2.
+void testTheSvfPoleRadiusAtAQuarterOfTheSampleRateIsRootTwoLessOne() {
+    const double radius = fx::test::svfPoleRadius(QUARTER_OF_THE_SAMPLE_RATE_HZ);
+    TEST_ASSERT_TRUE(std::fabs(radius - ROOT_TWO_LESS_ONE) <= POLE_RADIUS_TOLERANCE);
+}
+
+// From 8 (the state bound) by sqrt 2 - 1 per sample: ln(1e-15 / 8) / ln(0.414) = 41.5, so 42 samples, plus the one
+// output after the states are flushed.
+void testTheSvfAtAQuarterOfTheSampleRateTakesFortyThreeSamples() {
+    TEST_ASSERT_EQUAL_size_t(43, fx::test::svfFramesToExactZero(QUARTER_OF_THE_SAMPLE_RATE_HZ, FULL_SCALE));
+}
+
+// The bound against the core's own Svf at the lowest TONE corner: after full-scale noise, the high-pass gives exact
+// zeros from the bound on (without the margin).
+void testTheSvfBoundCoversTheTailOfTheSvfAtTheLowestToneCorner() {
+    const fx::test::Signal noise =
+        fx::test::whiteNoise(fx::test::framesFor(NOISE_SECONDS), static_cast<float>(FULL_SCALE), NOISE_SEED);
+    const size_t bound = fx::test::svfFramesToExactZero(fx::tone::TONE_AT_KNOB_MIN_HZ, FULL_SCALE);
+    fx::dsp::Svf svf;
+    svf.setCornerHz(fx::tone::TONE_AT_KNOB_MIN_HZ);
+    for (float sample : noise) svf.process(sample);
+    size_t lastNonZero = 0;
+    for (size_t n = 1; n <= 2 * bound; ++n) {
+        svf.process(0.0f);
+        if (svf.highpass() != 0.0f) lastNonZero = n;
+    }
+    TEST_ASSERT_TRUE(lastNonZero > 0);
+    TEST_ASSERT_TRUE(lastNonZero < bound);
+}
+
+void testTheToneBoundIsTheSmoothingAndAStepThenTheSvfAtTheLowestCorner() {
+    const size_t smoothingFrames = static_cast<size_t>(
+        std::ceil(static_cast<double>(fx::tone::TONE_SMOOTHING_MS) * fx::test::SAMPLE_RATE_HZ_DOUBLE / 1000.0));
+    TEST_ASSERT_EQUAL_size_t(smoothingFrames + static_cast<size_t>(fx::tone::TONE_COEFFICIENT_FRAMES) +
+                                 fx::test::svfFramesToExactZero(fx::tone::TONE_AT_KNOB_MIN_HZ, FULL_SCALE),
+                             fx::test::toneFramesToExactZero(FULL_SCALE));
+}
+
 void testTheCombBoundIsWholePassesFromItsLinePeakPlusOneRound() {
     TEST_ASSERT_EQUAL_size_t(32901, fx::test::combFramesToExactZero(100, 0.9, 0.1));
 }
@@ -68,6 +116,10 @@ void runTailBoundsTests() {
     RUN_TEST(testATenthPerPassFromThreeTakesSixteenPasses);
     RUN_TEST(testAPeakBelowTheFloorTakesNoFrames);
     RUN_TEST(testTheOnePoleAtASixthOfTheSampleRateTakesTwentyEightSamples);
+    RUN_TEST(testTheSvfPoleRadiusAtAQuarterOfTheSampleRateIsRootTwoLessOne);
+    RUN_TEST(testTheSvfAtAQuarterOfTheSampleRateTakesFortyThreeSamples);
+    RUN_TEST(testTheSvfBoundCoversTheTailOfTheSvfAtTheLowestToneCorner);
+    RUN_TEST(testTheToneBoundIsTheSmoothingAndAStepThenTheSvfAtTheLowestCorner);
     RUN_TEST(testTheCombBoundIsWholePassesFromItsLinePeakPlusOneRound);
     RUN_TEST(testTheAllpassBoundIsWholePassesFromItsLinePeakPlusOneRound);
     RUN_TEST(testThePlateBoundIsTheSlowestCombThenTheAllpassesInSeries);

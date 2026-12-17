@@ -29,7 +29,8 @@ float toneHzFor(float tone) {
     return onExponentialCurve(tone, fx::tone::TONE_AT_KNOB_MIN_HZ, fx::tone::TONE_AT_KNOB_MAX_HZ);
 }
 
-// A straight line: the blend of the input and the high-pass (T13 kept it; to be checked by ear).
+// A straight line: the share of the high-pass in TONE's blend grows evenly with the knob, while the corner rises in
+// octaves; at the minimum the box is exactly flat.
 float toneAmountFor(float tone) { return tone; }
 
 // SPACE raises the level and the length of the reverb together (spec section 6); placeholder voicing.
