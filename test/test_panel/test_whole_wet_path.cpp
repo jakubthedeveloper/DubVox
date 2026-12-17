@@ -7,6 +7,7 @@
 #include "analyzers.h"
 #include "audio_signal.h"
 #include "box_memory.h"
+#include "effects/plate_reverb.h"
 #include "fx_config.h"
 #include "generators.h"
 #include "instruments.h"
@@ -15,6 +16,7 @@
 #include "render_target.h"
 #include "targets.h"
 
+using fx::effects::PlateReverb;
 using fx::panel::PanelState;
 using fx::test::Signal;
 
@@ -34,12 +36,6 @@ constexpr float IMPULSE_INPUT_SECONDS = 0.5f;
 Signal throughNewBox(const Signal& input, const PanelState& panel) {
     fx::test::BoxTarget box{fx::effects::TapeCharacter::none()};
     return fx::test::processInBlocks(box, input, panel);
-}
-
-constexpr size_t shortestCombFrames() {
-    size_t shortest = fx::plate::PLATE_COMB_FRAMES[0];
-    for (size_t frames : fx::plate::PLATE_COMB_FRAMES) shortest = std::min(shortest, frames);
-    return shortest;
 }
 
 size_t shortestRepeatFrames() {
@@ -70,7 +66,7 @@ void testTheVoiceNeverComesOutDirectly() {
     const Signal wet =
         throughNewBox(fx::test::impulse(fx::test::framesFor(IMPULSE_INPUT_SECONDS), IMPULSE_FRAME, FULL_SCALE), panel);
 
-    const size_t firstPossible = IMPULSE_FRAME + std::min(shortestCombFrames(), shortestRepeatFrames());
+    const size_t firstPossible = IMPULSE_FRAME + std::min(PlateReverb::shortestPathFrames(), shortestRepeatFrames());
     for (size_t n = 0; n < firstPossible; ++n) TEST_ASSERT_TRUE_MESSAGE(wet[n] == 0.0f, "the voice came out directly");
     TEST_ASSERT_TRUE_MESSAGE(wet[firstPossible] != 0.0f, "nothing after the first reflection or repeat");
 }

@@ -1,0 +1,10 @@
+# A short burst at 220 Hz with repeats (SEND 1, TIME 0.3, LEVEL 1, FEEDBACK 0.4, TONE 0) and SPACE at 0.
+length 6
+target box
+input burst 220 at 0.2 for 0.1
+set SEND 1
+set TIME 0.3
+set LEVEL 1
+set FEEDBACK 0.4
+set TONE 0
+set SPACE 0

@@ -10,7 +10,8 @@ Every number is marked as **calculated** or **measured**. A calculated number ha
 |---|---|---|
 | Old pad input circuit (RudeBox), with its Schottky clamps | Removed | - |
 | Test input: direct connection through a reversed DI box | Chosen, not built | [Test input](#test-input-direct-through-a-reversed-di) |
-| Gain stage with a GAIN knob, dry path, DRY switch, summing, VOLUME, output buffer (SPEC section 5) | Assembled; measurements pending | [Analog board](#analog-board-one-tl074) |
+| Gain stage with a GAIN knob, dry path, DRY switch, summing, VOLUME, output buffer (SPEC section 5) | Assembled; dry path, GAIN and VOLUME checked by ear and by hand (2026-12-16); numbers not measured yet | [Analog board](#analog-board-one-tl074) |
+| CLIP LED | Decided: driven from an ESP32 GPIO by the firmware, not wired yet | [CLIP LED](#clip-led-decided-2026-12-17) |
 
 ## Test input: direct through a reversed DI
 
@@ -88,7 +89,7 @@ When the input is connected, record the results here with the date, replacing th
 
 ## Analog board: one TL074
 
-The whole analog path of SPEC section 5 on one board with one quad op amp. Designed 2026-12-14, not built. All values and levels here are **calculated**.
+The whole analog path of SPEC section 5 on one board with one quad op amp. Designed 2026-12-14, assembled 2026-12-16. All values and levels here are **calculated** unless marked **measured**; the first checks on the hardware are in [Checked on the hardware](#checked-on-the-hardware-2026-12-16).
 
 ### Which TL074
 
@@ -170,6 +171,34 @@ Decision made while assembling the board. The BOOST switch, its 20 kΩ trimmer, 
 
 Not decided or not recorded yet: the pot taper (the gain changes fastest at the low-resistance end, so a reverse-log taper may feel more even than a linear one), and whether the wiper is tied to one end of the pot so a dirty wiper cannot open the circuit. Marked as untested until measured.
 
+### Checked on the hardware (2026-12-16)
+
+Qualitative checks on the assembled board, with no instruments, so none of the calculated numbers above is replaced yet:
+
+- The dry path works.
+- GAIN and VOLUME work, each over its whole range.
+- **GAIN pot: 100 kΩ stays.** Its range of adjustment is good in use, so the value chosen in the previous section is confirmed.
+- No interference from the ESP32 in the audio path was noticed.
+- All panel potentiometers and switches are wired. The SONG/CHAOS switch is on ADS7830 CH6, to GND with a 16 kΩ pull-up to 3.3 V on the input (pedal: CH7). The pedal is an M-Audio EX-P expression pedal; its resistance and wiring are not recorded yet. Not yet wired: the pedal and the CLIP LED.
+
+### CLIP LED (decided 2026-12-17)
+
+The LED is driven by a GPIO of the ESP32, not by an analog comparator. The firmware watches the codec input (`ClipMeter`, FX_CORE_PLAN T17), sets a flag when the peak passes -3 dBFS, and the control core switches the LED on for 150 ms (SPEC section 7). Nothing is added to the analog board.
+
+Why not an analog threshold:
+
+- The digital threshold is exact: it is measured on what the codec sees, after the GAIN stage and the send divider, and it is a constant in the firmware configuration, with no trimmer.
+- The analog threshold would sit at about 2.4 V peak at PRE (see [Levels](#levels)), at or just above the onset of clipping of the TL074, so the margin is small and the trimmer would need setting by measurement.
+- The 150 ms hold is code, not an RC network.
+
+Clipping in the TL074 before the codec is still shown: the clipped peak reaches the codec above -3 dBFS (calculated, not measured).
+
+Not decided yet (all untested until measured):
+
+- Which GPIO. RudeBox uses 0, 18, 23, 25, 26, 27, 32, 33 and 35 on this board (docs/platform/FACTS.md); GPIO 34 to 39 are input-only. Avoid the strapping pins (0, 2, 12, 15) unless the LED does not disturb start-up. Record the choice in FACTS.md.
+- The series resistor: about 1 kΩ for a red LED from 3.3 V gives a few mA (calculated); check the real current and brightness in the box.
+- The LED already in the box (SPEC section 7): its wiring is not recorded yet.
+
 ### Not verified
 
 - Which connector carries the codec output the firmware uses. The schematic shows HPOUTL reaching the earphone jack J2 through R21 (esp32-audio-kit-v2.2-schematic p2); RudeBox powers the left DAC output.
@@ -178,12 +207,13 @@ Not decided or not recorded yet: the pot taper (the gain changes fastest at the 
 
 ### To check on the board
 
-- [ ] Before inserting the chip: V+ and polarity at pins 4 and 11.
-- [ ] V+, VREF and pins 1, 7, 8 (all three outputs at VREF) without signal.
+- [x] Before inserting the chip: V+ and polarity at pins 4 and 11. Checked 2026-12-16, values not recorded.
+- [x] V+, VREF and pins 1, 7, 8 (all three outputs at VREF) without signal. Checked 2026-12-16, values not recorded.
 - [ ] DC voltage at the codec send node is 0 V; peak voltage there with PRE clipping is below 1.95 V.
-- [ ] Gain at minimum and maximum of the GAIN pot, at 1 kHz.
+- [ ] Gain at minimum and maximum of the GAIN pot, at 1 kHz (works by hand; the numbers are not measured).
 - [ ] No click from the DRY switch, and none or only a faint scratch when turning GAIN.
-- [ ] No hum or whine with the ESP32 running (stage 1 "done when").
+- [x] No hum or whine with the ESP32 running (stage 1 "done when"): none noticed, 2026-12-16. Not measured; a noise figure with the send muted is still on the list above.
+- [ ] CLIP LED connected and checked against the −3 dBFS threshold: raise a sine slowly and compare the moment the LED lights with the level in a codec capture; check the 150 ms hold.
 
 ## Sources
 

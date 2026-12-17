@@ -7,7 +7,7 @@ void runFramesTests();
 void runSoftClipTests();
 void runOnePoleLowpassTests();
 void runAllpassTests();
-void runDampedCombTests();
+void runModulatedAllpassTests();
 void runFlushToZeroTests();
 void runSmootherTests();
 void runOnePoleHighpassTests();
@@ -20,6 +20,7 @@ void runQuadratureOscillatorTests();
 void runTapeWobbleTests();
 void runCubicSaturationTests();
 void runSvfTests();
+void runTwoStageSmootherTests();
 
 void setUp() {}
 void tearDown() {}
@@ -36,7 +37,7 @@ int main() {
     runSoftClipTests();
     runOnePoleLowpassTests();
     runAllpassTests();
-    runDampedCombTests();
+    runModulatedAllpassTests();
     runFlushToZeroTests();
     runSmootherTests();
     runOnePoleHighpassTests();
@@ -49,5 +50,6 @@ int main() {
     runTapeWobbleTests();
     runCubicSaturationTests();
     runSvfTests();
+    runTwoStageSmootherTests();
     return UNITY_END();
 }

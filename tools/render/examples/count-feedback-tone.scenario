@@ -1,0 +1,12 @@
+# "One, two, three" with FEEDBACK at its SONG top and TONE at 0.7: every repeat gets thinner, the low end goes first.
+# The voice: docs/guide/samples/ATTRIBUTION.md
+length 20
+target box
+input wav ../../../docs/guide/samples/count-one.wav at 0.2
+input wav ../../../docs/guide/samples/count-two.wav at 1.4
+input wav ../../../docs/guide/samples/count-three.wav at 2.6
+set SEND 0.7
+set TIME 0.6
+set FEEDBACK 1
+set LEVEL 1
+set TONE 0.7

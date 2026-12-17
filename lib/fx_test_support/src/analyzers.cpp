@@ -135,6 +135,18 @@ float amplitudeAt(const Signal& signal, float frequencyHz, double sampleRateHz) 
     return static_cast<float>(2.0 * std::abs(sum) / windowSum);
 }
 
+Signal lowpassed(const Signal& signal, float cornerHz) {
+    const double share = 1.0 - std::exp(-2.0 * PI * static_cast<double>(cornerHz) / SAMPLE_RATE_HZ_DOUBLE);
+    Signal output;
+    output.reserve(signal.size());
+    double state = 0.0;
+    for (float sample : signal) {
+        state += share * (static_cast<double>(sample) - state);
+        output.push_back(static_cast<float>(state));
+    }
+    return output;
+}
+
 float gainDbAt(const Signal& input, const Signal& output, float frequencyHz) {
     const double in = static_cast<double>(amplitudeAt(input, frequencyHz));
     const double out = static_cast<double>(amplitudeAt(output, frequencyHz));

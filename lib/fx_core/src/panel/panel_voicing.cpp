@@ -24,17 +24,23 @@ float feedbackFor(float feedbackKnob, DelayMode mode) {
     return onStraightLine((feedbackKnob - range) / (1.0f - range), fx::delay::FEEDBACK_AT_SHARED_TOP, limit);
 }
 
-// Placeholder (T8 voices it, T13 replaces the filter): equal ratio per turn, so an octave is the same turn of the
-// knob anywhere on it.
+// Equal ratio per turn, so an octave is the same turn of the knob anywhere on it.
 float toneHzFor(float tone) {
     return onExponentialCurve(tone, fx::tone::TONE_AT_KNOB_MIN_HZ, fx::tone::TONE_AT_KNOB_MAX_HZ);
 }
 
-// Placeholder straight line (T8, T13).
+// A straight line: the share of the high-pass in TONE's blend grows evenly with the knob, while the corner rises in
+// octaves; at the minimum the box is exactly flat.
 float toneAmountFor(float tone) { return tone; }
 
-// SPACE raises the level and the length of the reverb together (spec section 6); placeholder voicing.
-float reverbLevelFor(float space) { return space; }
+// SPACE raises the level and the length of the reverb together (spec section 6). The level is an audio taper, so the
+// lower half of the knob is gentle; exact at both ends. A reading outside the knob, or NaN, gives none below and full
+// above, so the plate always gets a level it can take.
+float reverbLevelFor(float space) {
+    if (!(space > 0.0f)) return 0.0f;
+    if (space >= 1.0f) return 1.0f;
+    return std::pow(space, fx::plate::SPACE_LEVEL_CURVE_EXPONENT);
+}
 
 float reverbDecaySecondsFor(float space) {
     return onStraightLine(space, fx::plate::PLATE_DECAY_AT_SPACE_MIN_S, fx::plate::PLATE_DECAY_AT_SPACE_MAX_S);

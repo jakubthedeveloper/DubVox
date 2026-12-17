@@ -29,4 +29,28 @@ class Smoother {
     float value_ = 0.0f;
     bool isSet_ = false;
 };
+
+// A glide of a parameter with no kink at its start: two one-poles in a row, the second following the first, so a
+// step becomes an S-curve (1 - (1 + x) e^-x after x time constants, a critically damped second order) that never
+// overshoots. Against a near-silent output a one-pole's start, its steepest move, is a click; this one starts flat.
+// It holds its start value until the first target, which it takes at once; later ones glide. A target of 0 is reached
+// exactly.
+class TwoStageSmoother {
+ public:
+    explicit TwoStageSmoother(float startValue = 0.0f);
+    // Once, before the audio: the time to reach the target within 1 %, and how many frames each `next` stands for (1 is
+    // every frame, and so is anything below 1. A block that only needs the value every N frames steps it every N
+    // frames, each stage then keeping keep^N per step). Not above 0 (also NaN) takes every target at once.
+    void setTimeMs(float msToWithinOnePercent, int framesPerStep = 1);
+    // Once per block: the first call jumps to the target, later ones glide to it.
+    void setTarget(float target);
+    // One step: the value after `framesPerStep` frames more of the glide.
+    float next();
+    float value() const;
+
+ private:
+    Smoother first_;
+    Smoother second_;
+    bool isSet_ = false;
+};
 }  // namespace fx::dsp

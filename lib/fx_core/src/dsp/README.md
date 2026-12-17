@@ -1,16 +1,16 @@
 Level 3, technical details (audio): DSP building blocks such as the delay line, filters and soft clip.
 - `allpass.{h,cpp}`: `Allpass`, a Schroeder allpass over a delay line.
 - `cubic_saturation.h`: `CubicSaturation`, the tape's saturation of the delay loop beside the knee: x - 4 / (27 c^2) x^3 up to 1.5 c, then the ceiling; odd, 0 at 0, slope at most 1, |f(x)| <= |x| and never above the ceiling, its coefficient computed once when it is built.
-- `damped_comb.{h,cpp}`: `DampedComb`, a feedback comb with a one-pole damping low-pass in its loop.
 - `delay_line.{h,cpp}`: `DelayLine`, a ring buffer of past samples over memory handed in from outside, with a read for feedback paths.
 - `flush_to_zero.h`: `flushToZero`, exactly 0 below `EXACT_ZERO_BELOW`, for every value stored and fed back from one sample to the next, so silent tails end in exact zeros instead of denormals.
 - `frames.h`: `framesForMs`, a time in milliseconds as whole frames.
 - `linear_interpolator.{h,cpp}`: `LinearInterpolator`, the fractional read of a delay line between the two frames around a read point; it states the extra frames it reads (none), the 4-point cubic Hermite was compared in T10 and not kept: with the tape character the difference was not audible, so the cheaper linear read stays.
+- `modulated_allpass.{h,cpp}`: `ModulatedAllpass`, a Schroeder allpass whose delay moves around a centre by up to an excursion, read between frames by linear interpolation (|H| = 1 at a whole-frame delay, stable at any delay, kept between one frame and what its memory holds), with taps into its line for a reverb's output.
 - `one_pole_highpass.{h,cpp}`: `OnePoleHighpass`, the one-pole TPT high-pass (the input minus the low-pass), never above unity gain.
 - `one_pole_lowpass.{h,cpp}`: `OnePoleLowpass`, a one-pole TPT low-pass that stays stable while its corner moves.
 - `quadrature_oscillator.{h,cpp}`: `QuadratureOscillator`, a sine of amplitude 1 from a rotation by a fixed angle, without a transcendental function per sample.
 - `read_point.h`: `ReadPoint`, where a fractional read falls: the older of the two frames around it and the fraction towards the newer one.
-- `smoother.{h,cpp}`: `Smoother`, the one-pole smoothing of a parameter: its first target at once, later ones glided, a target of 0 reached exactly; `onePoleKeepPerFrame`, the one conversion of a time to within 1 % into the share a one-pole keeps per frame.
+- `smoother.{h,cpp}`: `Smoother`, the one-pole smoothing of a parameter: its first target at once, later ones glided, a target of 0 reached exactly; `onePoleKeepPerFrame`, the one conversion of a time to within 1 % into the share a one-pole keeps per frame; `TwoStageSmoother`, two one-poles in a row, so a glide starts without a kink in its slope (its start value until the first target, taken at once; within 1 % in the given time; never past the target; 0 reached exactly), stepped every frame or every N frames.
 - `soft_clip.{h,cpp}`: `SoftClip`, the identity up to a knee, then a tanh bend below a ceiling.
 - `svf.{h,cpp}`: `Svf`, a second-order TPT state variable filter, Butterworth (no resonance peak), with a low-pass and a high-pass output: coefficients once per block, stable and quiet while the corner moves, its two states flushed together so tails end in exact zeros.
 - `tape.h`: `TAPE_BETWEEN_HEADS`, the tape between the write head and the read head, shared by the motor and the read head.

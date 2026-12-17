@@ -1,0 +1,12 @@
+# A steady sung "ah" through the repeats while TONE is swept fast from 0 to 1 and back (0.15 s each way).
+length 6
+target box
+input vowel 220 at 0.2 for 5.6
+set SEND 1
+set TIME 0.3
+set LEVEL 1
+set FEEDBACK 0.5
+set SPACE 0
+set TONE 0
+move TONE to 1 at 2 over 0.15
+move TONE to 0 at 3.5 over 0.15

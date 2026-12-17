@@ -7,6 +7,8 @@ The pages are written by the `fx-guide-writer` agent after each feature is finis
 ## Pages
 
 - [Delay](delay.md): SEND, TIME, FEEDBACK, LEVEL and the pedal; SONG and CHAOS.
+- [TONE](tone.md): the one-knob high-pass on the repeats and on the reverb input.
+- [SPACE (reverb)](reverb.md): the one-knob reverb, its level and length, and how it sits with the delay.
 
 ## Format
 

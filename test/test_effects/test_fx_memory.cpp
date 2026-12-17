@@ -35,17 +35,63 @@ void testTheDelayMemoryHasRoomForTheLongestDelayOnTheSlowestTape() {
     TEST_ASSERT_EQUAL_size_t(fx::dsp::DelayLine::framesToHold(readBack), fx::effects::DELAY_MEMORY_FRAMES);
 }
 
-void testTheReverbMemoryHoldsEveryCombAndAllpassLine() {
-    size_t expected = 0;
-    for (size_t frames : fx::plate::PLATE_COMB_FRAMES) expected += fx::dsp::DelayLine::framesToHold(frames);
-    for (size_t frames : fx::plate::PLATE_ALLPASS_FRAMES) expected += fx::dsp::DelayLine::framesToHold(frames);
+// Every line of the plate holds its delay and the latest frame: the four input diffusers, and in a tank branch the
+// modulated allpass (its centre plus the excursion), the two delays and the allpass. Restated from fx::plate, so this
+// checks the sizes against the same rule written again; the independent check is the hand count in FX_CORE_PLAN.md
+// section 4.4 (17,146 and 16,245 frames).
+size_t diffusersFrames() {
+    size_t frames = 0;
+    for (size_t diffuser : fx::plate::PLATE_INPUT_DIFFUSER_FRAMES) frames += fx::dsp::DelayLine::framesToHold(diffuser);
+    return frames;
+}
 
-    TEST_ASSERT_EQUAL_size_t(expected, fx::effects::REVERB_MEMORY_FRAMES);
+size_t branchFrames(size_t branch) {
+    return fx::dsp::DelayLine::framesToHold(fx::plate::PLATE_MODULATED_ALLPASS_FRAMES[branch] +
+                                            fx::plate::PLATE_MODULATION_EXCURSION_FRAMES) +
+           fx::dsp::DelayLine::framesToHold(fx::plate::PLATE_FIRST_DELAY_FRAMES[branch]) +
+           fx::dsp::DelayLine::framesToHold(fx::plate::PLATE_TANK_ALLPASS_FRAMES[branch]) +
+           fx::dsp::DelayLine::framesToHold(fx::plate::PLATE_SECOND_DELAY_FRAMES[branch]);
+}
+
+constexpr size_t LEFT_BRANCH = 0;
+constexpr size_t RIGHT_BRANCH = 1;
+constexpr size_t FIRST_PIECE = 0;
+constexpr size_t SECOND_PIECE = 1;
+
+void testTheFirstReverbPieceHoldsTheInputDiffusersAndTheLeftTankBranch() {
+    TEST_ASSERT_EQUAL_size_t(diffusersFrames() + branchFrames(LEFT_BRANCH),
+                             fx::effects::REVERB_MEMORY_PIECE_FRAMES[FIRST_PIECE]);
+}
+
+void testTheSecondReverbPieceHoldsTheRightTankBranch() {
+    TEST_ASSERT_EQUAL_size_t(branchFrames(RIGHT_BRANCH), fx::effects::REVERB_MEMORY_PIECE_FRAMES[SECOND_PIECE]);
+}
+
+void testTheReverbMemoryIsBothPiecesTogether() {
+    TEST_ASSERT_EQUAL_size_t(fx::effects::REVERB_MEMORY_PIECE_FRAMES[FIRST_PIECE] +
+                                 fx::effects::REVERB_MEMORY_PIECE_FRAMES[SECOND_PIECE],
+                             fx::effects::REVERB_MEMORY_FRAMES);
+}
+
+// Internal RAM has two blocks of at least 112,064 bytes each, before any task takes its stack (docs/platform/FACTS.md):
+// the DRAM block above _heap_start (112,064 bytes in the smaller of the two firmwares measured) and the D/IRAM block
+// (113,840 bytes). One piece goes in each; the whole reverb (about 130 KiB) fits in neither.
+constexpr size_t LARGE_INTERNAL_BLOCK_BYTES = 112064;
+constexpr size_t LARGE_INTERNAL_BLOCKS = 2;
+
+void testEachReverbPieceFitsInOneOfTheTwoLargeBlocksOfInternalRam() {
+    TEST_ASSERT_TRUE(fx::effects::PlateReverb::MEMORY_PIECES <= LARGE_INTERNAL_BLOCKS);
+    for (size_t frames : fx::effects::REVERB_MEMORY_PIECE_FRAMES) {
+        TEST_ASSERT_LESS_OR_EQUAL_size_t(LARGE_INTERNAL_BLOCK_BYTES, frames * sizeof(float));
+    }
 }
 }  // namespace
 
 void runFxMemoryTests() {
     RUN_TEST(testTheDelayMemoryHoldsTheLongestDelayOfEitherTimeEndPlusOne);
     RUN_TEST(testTheDelayMemoryHasRoomForTheLongestDelayOnTheSlowestTape);
-    RUN_TEST(testTheReverbMemoryHoldsEveryCombAndAllpassLine);
+    RUN_TEST(testTheFirstReverbPieceHoldsTheInputDiffusersAndTheLeftTankBranch);
+    RUN_TEST(testTheSecondReverbPieceHoldsTheRightTankBranch);
+    RUN_TEST(testTheReverbMemoryIsBothPiecesTogether);
+    RUN_TEST(testEachReverbPieceFitsInOneOfTheTwoLargeBlocksOfInternalRam);
 }

@@ -92,6 +92,7 @@ General: mono, 44.1 kHz, wet only at the output, analog bypass in the codec disa
 
 - One plate algorithm, with a long DECAY suitable for pads.
 - SPACE: one knob that raises the level and length of the reverb. The delay repeats stay unchanged.
+- Voicing (chosen by ear, T15b): the level follows a taper (SPACE squared), the decay (T60) a straight line from 0.55 s to 1.9 s, the knob glides over 100 ms, and the reverb has a gentle one-pole high-cut at 6 kHz on its output, so the sibilance of a voice does not turn harsh in it.
 
 ### Protection
 
@@ -125,7 +126,7 @@ General: mono, 44.1 kHz, wet only at the output, analog bypass in the codec disa
 - Top row of the panel: SEND, TIME, FEEDBACK, LEVEL (the delay section), then TONE and VOLUME.
 - Bottom row: LED, SPACE (on an existing potentiometer), SONG/CHAOS (in a spot that is empty today), DRY, GAIN (under VOLUME), red button.
 - The ADS7830 has 8 bits: smoothing and hysteresis must not cause audible steps or wobble, especially on TIME.
-- ADS7830 channels, as the knobs are wired. CH6 and CH7 are for the pedal and SONG/CHAOS, not connected yet and not assigned.
+- ADS7830 channels, as wired: knobs CH0 to CH5, SONG/CHAOS switch on CH6, pedal on CH7.
 
 | Channel | CH0 | CH1 | CH2 | CH3 | CH4 | CH5 |
 |---|---|---|---|---|---|---|
@@ -157,7 +158,7 @@ General: mono, 44.1 kHz, wet only at the output, analog bypass in the codec disa
 
 - The plate algorithm: chosen by ear from rendered candidates. (The repeat sound and the delay interpolation were chosen this way: see Delay, tape character.)
 - TONE modulation, to be considered.
-- Model and wiring of the expression pedal (the one from the EHX Blurst).
+- Wiring of the expression pedal. The model is known: M-Audio EX-P (decided 2026-12-17); its resistance and which contact carries the wiper are not recorded yet.
 
 ## Nice-to-have
 

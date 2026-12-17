@@ -17,8 +17,8 @@ static_assert(BLOCK_FRAMES >= 16 && BLOCK_FRAMES <= 256, "BLOCK_FRAMES must be b
 
 // Not a tuning value: a value stored and fed back from one sample to the next is set to exactly 0 below this, of
 // full scale (about -300 dBFS), so silent tails end in exact zeros instead of denormals. Far above the denormal range
-// (below about 1.2e-38): a value at the floor times the smallest coefficient in the core (about 6e-10, the longest
-// plate comb's feedback at PLATE_SHORTEST_DECAY_S) is still a normal float. 1e-6 is about -120 dBFS.
+// (below about 1.2e-38): a value at the floor times the smallest coefficient in the core (the plate's decay gain,
+// itself flushed at this floor, so at least 1e-15) is still a normal float. 1e-6 is about -120 dBFS.
 inline constexpr float EXACT_ZERO_BELOW = 1e-15f;
 static_assert(EXACT_ZERO_BELOW >= 1e-20f && EXACT_ZERO_BELOW <= 1e-6f,
               "EXACT_ZERO_BELOW must be between 1e-20 and 1e-6");
@@ -167,7 +167,7 @@ static_assert(LOOP_SATURATION == LoopSaturation::Cubic,
 
 namespace fx::tone {
 // The corner of the TONE high-pass at each end of the knob, on an exponential curve (equal ratio per turn) between
-// them. At TONE 0 the filter is exactly flat whatever the minimum is; it only keeps the low-pass inside at a real
+// them. At TONE 0 the filter is exactly flat whatever the minimum is; it only keeps the high-pass inside at a real
 // corner, so the filter leaves and returns to flat cleanly.
 inline constexpr float TONE_AT_KNOB_MIN_HZ = 40.0f;
 static_assert(TONE_AT_KNOB_MIN_HZ >= 20.0f && TONE_AT_KNOB_MIN_HZ <= 500.0f,
@@ -179,6 +179,22 @@ static_assert(TONE_AT_KNOB_MIN_HZ < TONE_AT_KNOB_MAX_HZ, "TONE_AT_KNOB_MIN_HZ mu
 static_assert(TONE_AT_KNOB_MAX_HZ <
                   fx::audio::HIGHEST_CORNER_PER_SAMPLE_RATE * static_cast<float>(fx::audio::SAMPLE_RATE_HZ),
               "TONE_AT_KNOB_MAX_HZ must be below 0.45 of the sample rate");
+// How long a TONE change takes to arrive, its corner and its amount alike, to within 1 %: quick enough to follow the
+// hand, slow enough that a jump of the knob is a glide.
+inline constexpr float TONE_SMOOTHING_MS = 50.0f;
+static_assert(TONE_SMOOTHING_MS >= 5.0f && TONE_SMOOTHING_MS <= 500.0f, "TONE_SMOOTHING_MS must be between 5 and 500");
+// The frames between two updates of the TONE filter's coefficients (each needs a tan, too dear for every sample);
+// the smoothed corner is held between them. A divisor of the block, so every block starts with an update.
+inline constexpr int TONE_COEFFICIENT_FRAMES = 16;
+static_assert(TONE_COEFFICIENT_FRAMES >= 1 && TONE_COEFFICIENT_FRAMES <= 64 &&
+                  fx::audio::BLOCK_FRAMES % TONE_COEFFICIENT_FRAMES == 0,
+              "TONE_COEFFICIENT_FRAMES must be between 1 and 64 and a divisor of BLOCK_FRAMES");
+// Not a tuning value: the most a sample peak can grow through TONE, for the bounds on sample peaks after it. A steady
+// sine never gains, but an edge can: TONE's impulse response, (1 - amount) plus amount times the two-pole Butterworth
+// high-pass's, sums in magnitude to at most 2.43 (the high-pass's at the lowest corner; less at higher corners).
+inline constexpr float TONE_PEAK_GAIN_BOUND = 2.5f;
+static_assert(TONE_PEAK_GAIN_BOUND >= 2.43f && TONE_PEAK_GAIN_BOUND <= 3.0f,
+              "TONE_PEAK_GAIN_BOUND must cover the 2.43 of the two-pole Butterworth high-pass, and at most 3");
 }  // namespace fx::tone
 
 namespace fx::output {
@@ -198,28 +214,7 @@ static_assert(OUTPUT_SOFT_CLIP_KNEE + (OUTPUT_CEILING - OUTPUT_SOFT_CLIP_KNEE) <
 }  // namespace fx::output
 
 namespace fx::plate {
-// The rough plate, a stand-in until the final plate is chosen by ear. The first four comb and first two allpass
-// lengths of Freeverb at 44.1 kHz (Jezar at Dreampoint, public domain).
-inline constexpr std::array<size_t, 4> PLATE_COMB_FRAMES = {1116, 1188, 1277, 1356};
-static_assert([] {
-    for (size_t frames : PLATE_COMB_FRAMES) {
-        if (frames < 100 || frames > 10000) return false;
-    }
-    return true;
-}(), "each of PLATE_COMB_FRAMES must be between 100 and 10000");
-inline constexpr std::array<size_t, 2> PLATE_ALLPASS_FRAMES = {556, 441};
-static_assert([] {
-    for (size_t frames : PLATE_ALLPASS_FRAMES) {
-        if (frames < 50 || frames > 5000) return false;
-    }
-    return true;
-}(), "each of PLATE_ALLPASS_FRAMES must be between 50 and 5000");
-inline constexpr float PLATE_ALLPASS_GAIN = 0.5f;
-static_assert(PLATE_ALLPASS_GAIN >= 0.0f && PLATE_ALLPASS_GAIN <= 0.9f, "PLATE_ALLPASS_GAIN must be between 0 and 0.9");
-// The share of the previous damped value each comb keeps: more damping, darker and shorter highs.
-inline constexpr float PLATE_DAMPING = 0.2f;
-static_assert(PLATE_DAMPING >= 0.0f && PLATE_DAMPING <= 0.9f, "PLATE_DAMPING must be between 0 and 0.9");
-// The decay time (T60) at each end of SPACE, on a straight line between them; comb feedbacks of about 0.7 and 0.9.
+// The decay time (T60) at each end of SPACE, on a straight line between them; tank decay gains of about 0.01 and 0.27.
 inline constexpr float PLATE_DECAY_AT_SPACE_MIN_S = 0.55f;
 static_assert(PLATE_DECAY_AT_SPACE_MIN_S >= 0.1f && PLATE_DECAY_AT_SPACE_MIN_S <= 20.0f,
               "PLATE_DECAY_AT_SPACE_MIN_S must be between 0.1 and 20");
@@ -228,14 +223,180 @@ static_assert(PLATE_DECAY_AT_SPACE_MAX_S >= 0.1f && PLATE_DECAY_AT_SPACE_MAX_S <
               "PLATE_DECAY_AT_SPACE_MAX_S must be between 0.1 and 20");
 static_assert(PLATE_DECAY_AT_SPACE_MAX_S >= PLATE_DECAY_AT_SPACE_MIN_S,
               "PLATE_DECAY_AT_SPACE_MAX_S must not be below PLATE_DECAY_AT_SPACE_MIN_S");
+// The level of the reverb follows SPACE on an audio taper, SPACE ^ this: exactly 0 at 0 and 1 at 1, gentle in the
+// lower half of the knob (2 gives -12 dB at half the knob, as LEVEL). 1 is a straight line. Chosen by ear on 2026-12-17
+// (T15b) against the straight line.
+inline constexpr float SPACE_LEVEL_CURVE_EXPONENT = 2.0f;
+static_assert(SPACE_LEVEL_CURVE_EXPONENT >= 1.0f && SPACE_LEVEL_CURVE_EXPONENT <= 4.0f,
+              "SPACE_LEVEL_CURVE_EXPONENT must be between 1 and 4");
 // Not tuning values: the decay times the plate keeps any setting between (0, negative and NaN give the shortest,
-// infinity the longest), so every comb feedback stays in [0, 1) and the plate stays stable.
+// infinity the longest), so the tank's decay gain stays in [0, 1) and the plate stays stable.
 inline constexpr float PLATE_SHORTEST_DECAY_S = 0.01f;
 inline constexpr float PLATE_LONGEST_DECAY_S = 20.0f;
 static_assert(PLATE_SHORTEST_DECAY_S > 0.0f && PLATE_SHORTEST_DECAY_S <= PLATE_DECAY_AT_SPACE_MIN_S,
               "PLATE_SHORTEST_DECAY_S must be above 0 and not above PLATE_DECAY_AT_SPACE_MIN_S");
 static_assert(PLATE_LONGEST_DECAY_S >= PLATE_DECAY_AT_SPACE_MAX_S && PLATE_LONGEST_DECAY_S <= 20.0f,
               "PLATE_LONGEST_DECAY_S must be between PLATE_DECAY_AT_SPACE_MAX_S and 20");
+// How long a SPACE change takes to arrive, the reverb's level and its decay alike, to within 1 % (two one-poles in a
+// row, so a jump starts without a kink: the reverb can leave exact silence). Slow against a block, so SPACE moving
+// every block barely moves the reverb; at least 50 ms for the click detector's calibration, as SEND.
+inline constexpr float SPACE_SMOOTHING_MS = 100.0f;
+static_assert(SPACE_SMOOTHING_MS >= 50.0f && SPACE_SMOOTHING_MS <= 500.0f,
+              "SPACE_SMOOTHING_MS must be between 50 and 500");
+// The decay gain glides every frame: stepped every 4 frames, it leaves steps in a quiet tail that the click detector
+// flags. The allpass diffusion that follows it, and the scale of that allpass's taps (a division), are updated only
+// every this many frames and held between: they move far less against their own size. Measured on a 220 Hz tail
+// with the decay stepping between the ends of SPACE, the worst click ratio is 0.44 at 4 frames (0.26 at every frame,
+// 0.94 at 8, 2.3 at 16; the detector's limit is 3). A divisor of the block, so every block starts with an update.
+inline constexpr int PLATE_DIFFUSION_UPDATE_FRAMES = 4;
+static_assert(PLATE_DIFFUSION_UPDATE_FRAMES >= 1 && PLATE_DIFFUSION_UPDATE_FRAMES <= 64 &&
+                  fx::audio::BLOCK_FRAMES % PLATE_DIFFUSION_UPDATE_FRAMES == 0,
+              "PLATE_DIFFUSION_UPDATE_FRAMES must be between 1 and 64 and a divisor of BLOCK_FRAMES");
+
+// ---- The plate (T15a): Dattorro's plate (Dattorro, "Effect Design Part 1: Reverberator and Other Filters", JAES
+// 45(9), 1997, figure 1 and table 2). Every length is the paper's at 29761 Hz times 44100 / 29761 (1.4818), rounded.
+// Not in the paper: a one-pole high-pass on the input keeps DC and the lowest rumble out of the tank. The tank passes
+// DC at gain 1 / (1 - g) on each branch (g the decay gain) and the paper's taps do not cancel it: at DC the first
+// delays hold x / (1 - g), the allpasses' nodes g x / ((1 - g) (1 - d)) (d the decay diffusion 2) and the second delays
+// g x / (1 - g), and the taps sum two first-delay taps more than they take away, take away four allpass taps and
+// cancel the second delays. So without it the plate's gain at DC would be PLATE_OUTPUT_GAIN (2 - 4 g / (1 - d)) /
+// (1 - g): 43 times PLATE_OUTPUT_GAIN at the longest decay.
+// An octave below a low voice, so it takes 1 dB off 80 Hz.
+inline constexpr float PLATE_INPUT_HIGHPASS_HZ = 40.0f;
+static_assert(PLATE_INPUT_HIGHPASS_HZ >= 10.0f && PLATE_INPUT_HIGHPASS_HZ <= 200.0f,
+              "PLATE_INPUT_HIGHPASS_HZ must be between 10 and 200");
+// Then a one-pole low-pass, y = b x + (1 - b) y[-1], b the paper's bandwidth (0.9995: a gentle darkening).
+inline constexpr float PLATE_BANDWIDTH = 0.9995f;
+static_assert(PLATE_BANDWIDTH > 0.0f && PLATE_BANDWIDTH <= 1.0f, "PLATE_BANDWIDTH must be above 0 and at most 1");
+// Then four allpass diffusers in series (paper 142, 107, 379, 277), with the paper's input diffusion 1 on the first
+// two and input diffusion 2 on the last two.
+inline constexpr std::array<size_t, 4> PLATE_INPUT_DIFFUSER_FRAMES = {210, 159, 562, 410};
+static_assert([] {
+    for (size_t frames : PLATE_INPUT_DIFFUSER_FRAMES) {
+        if (frames < 50 || frames > 2000) return false;
+    }
+    return true;
+}(), "each of PLATE_INPUT_DIFFUSER_FRAMES must be between 50 and 2000");
+inline constexpr std::array<float, 4> PLATE_INPUT_DIFFUSER_GAINS = {0.75f, 0.75f, 0.625f, 0.625f};
+static_assert([] {
+    for (float gain : PLATE_INPUT_DIFFUSER_GAINS) {
+        if (gain < 0.0f || gain > 0.9f) return false;
+    }
+    return true;
+}(), "each of PLATE_INPUT_DIFFUSER_GAINS must be between 0 and 0.9");
+
+// The tank: two branches that feed each other, index 0 the left one, 1 the right. Each is a modulated allpass
+// (paper 672 and 908), a delay (4453, 4217), the damping, the decay gain, an allpass (1800, 2656) and a delay (3720,
+// 3163). The end of each branch is added to the diffused input of the other.
+inline constexpr size_t PLATE_BRANCHES = 2;
+inline constexpr std::array<size_t, PLATE_BRANCHES> PLATE_MODULATED_ALLPASS_FRAMES = {996, 1345};
+inline constexpr std::array<size_t, PLATE_BRANCHES> PLATE_FIRST_DELAY_FRAMES = {6598, 6249};
+inline constexpr std::array<size_t, PLATE_BRANCHES> PLATE_TANK_ALLPASS_FRAMES = {2667, 3936};
+inline constexpr std::array<size_t, PLATE_BRANCHES> PLATE_SECOND_DELAY_FRAMES = {5512, 4687};
+static_assert([] {
+    for (size_t branch = 0; branch < PLATE_BRANCHES; ++branch) {
+        if (PLATE_MODULATED_ALLPASS_FRAMES[branch] < 100 || PLATE_MODULATED_ALLPASS_FRAMES[branch] > 3000) return false;
+        if (PLATE_FIRST_DELAY_FRAMES[branch] < 1000 || PLATE_FIRST_DELAY_FRAMES[branch] > 12000) return false;
+        if (PLATE_TANK_ALLPASS_FRAMES[branch] < 100 || PLATE_TANK_ALLPASS_FRAMES[branch] > 6000) return false;
+        if (PLATE_SECOND_DELAY_FRAMES[branch] < 1000 || PLATE_SECOND_DELAY_FRAMES[branch] > 12000) return false;
+    }
+    return true;
+}(), "the tank lengths must be 100..3000 (modulated allpasses), 1000..12000 (delays) and 100..6000 (allpasses)");
+// The share of the previous damped value each branch keeps, y = (1 - d) x + d y[-1] (the paper's damping, there
+// 0.0005): more damping, darker and shorter highs. DC passes at gain 1, so the decay gain alone sets the decay of the
+// lows.
+inline constexpr float PLATE_DAMPING = 0.3f;
+static_assert(PLATE_DAMPING >= 0.0f && PLATE_DAMPING <= 0.9f, "PLATE_DAMPING must be between 0 and 0.9");
+// The paper's decay diffusion 1 (the modulated allpasses, with the paper's inverted sign) and decay diffusion 2 (the
+// second allpasses). Decay diffusion 2 follows the decay gain as the paper sets it: the gain plus 0.15, between 0.25
+// and 0.5, so at short decays the allpass does not ring on longer than the tank (0.5 on the right branch's 3936 frames
+// is a T60 of 0.89 s of its own).
+inline constexpr float PLATE_DECAY_DIFFUSION_1 = 0.7f;
+static_assert(PLATE_DECAY_DIFFUSION_1 >= 0.0f && PLATE_DECAY_DIFFUSION_1 <= 0.9f,
+              "PLATE_DECAY_DIFFUSION_1 must be between 0 and 0.9");
+inline constexpr float PLATE_DECAY_DIFFUSION_2_ABOVE_DECAY = 0.15f;
+inline constexpr float PLATE_DECAY_DIFFUSION_2_MIN = 0.25f;
+inline constexpr float PLATE_DECAY_DIFFUSION_2_MAX = 0.5f;
+static_assert(PLATE_DECAY_DIFFUSION_2_ABOVE_DECAY >= 0.0f && PLATE_DECAY_DIFFUSION_2_ABOVE_DECAY <= 0.5f,
+              "PLATE_DECAY_DIFFUSION_2_ABOVE_DECAY must be between 0 and 0.5");
+static_assert(PLATE_DECAY_DIFFUSION_2_MIN >= 0.0f && PLATE_DECAY_DIFFUSION_2_MIN <= PLATE_DECAY_DIFFUSION_2_MAX &&
+                  PLATE_DECAY_DIFFUSION_2_MAX <= 0.9f,
+              "PLATE_DECAY_DIFFUSION_2_MIN and _MAX must be between 0 and 0.9, the minimum not above the maximum");
+// How far each modulated allpass's delay swings either way (paper 16 at 29761 Hz) and how fast, each branch at its own
+// rate so the two never move together (paper: about 1 Hz). The excursion sizes the extra memory of the two allpasses.
+inline constexpr size_t PLATE_MODULATION_EXCURSION_FRAMES = 24;
+static_assert(PLATE_MODULATION_EXCURSION_FRAMES <= 32, "PLATE_MODULATION_EXCURSION_FRAMES must be at most 32");
+inline constexpr std::array<float, PLATE_BRANCHES> PLATE_MODULATION_RATES_HZ = {0.8f, 1.1f};
+static_assert([] {
+    for (float hz : PLATE_MODULATION_RATES_HZ) {
+        if (hz < 0.2f || hz > 3.0f) return false;
+    }
+    return PLATE_MODULATION_RATES_HZ[0] != PLATE_MODULATION_RATES_HZ[1];
+}(), "each of PLATE_MODULATION_RATES_HZ must be between 0.2 and 3, and the two must differ");
+
+// The output: the sum of the paper's left and right outputs (table 2), each tap a line of a branch read some frames
+// after its input, added or taken away. Mono: the two outputs are summed, so the plate keeps all fourteen taps. The tap
+// table is tuning, so it lives here with its types; PlateReverb reads it. An allpass tap reads the paper's node.
+enum class PlateTapLine { FirstDelay, Allpass, SecondDelay };
+struct PlateTap {
+    size_t branch;
+    PlateTapLine line;
+    size_t frames;
+    float sign;
+};
+inline constexpr std::array<PlateTap, 14> PLATE_OUTPUT_TAPS = {{
+    // The paper's left output: 266, 2974 (right first delay), 1913 (right allpass), 1996 (right second delay), 1990
+    // (left first delay), 187 (left allpass), 1066 (left second delay).
+    {1, PlateTapLine::FirstDelay, 394, 1.0f},
+    {1, PlateTapLine::FirstDelay, 4407, 1.0f},
+    {1, PlateTapLine::Allpass, 2835, -1.0f},
+    {1, PlateTapLine::SecondDelay, 2958, 1.0f},
+    {0, PlateTapLine::FirstDelay, 2949, -1.0f},
+    {0, PlateTapLine::Allpass, 277, -1.0f},
+    {0, PlateTapLine::SecondDelay, 1580, -1.0f},
+    // The paper's right output: 353, 3627 (left first delay), 1228 (left allpass), 2673 (left second delay), 2111
+    // (right first delay), 335 (right allpass), 121 (right second delay).
+    {0, PlateTapLine::FirstDelay, 523, 1.0f},
+    {0, PlateTapLine::FirstDelay, 5375, 1.0f},
+    {0, PlateTapLine::Allpass, 1820, -1.0f},
+    {0, PlateTapLine::SecondDelay, 3961, 1.0f},
+    {1, PlateTapLine::FirstDelay, 3128, -1.0f},
+    {1, PlateTapLine::Allpass, 496, -1.0f},
+    {1, PlateTapLine::SecondDelay, 179, -1.0f},
+}};
+// Every tap reads inside its line, after the line's input (a tap at 0 would be a direct part), and adds or takes away.
+static_assert([] {
+    for (const PlateTap& tap : PLATE_OUTPUT_TAPS) {
+        if (tap.branch >= PLATE_BRANCHES || tap.frames == 0 || (tap.sign != 1.0f && tap.sign != -1.0f)) return false;
+        const size_t lineFrames = tap.line == PlateTapLine::FirstDelay  ? PLATE_FIRST_DELAY_FRAMES[tap.branch]
+                                  : tap.line == PlateTapLine::Allpass   ? PLATE_TANK_ALLPASS_FRAMES[tap.branch]
+                                                                        : PLATE_SECOND_DELAY_FRAMES[tap.branch];
+        if (tap.frames > lineFrames) return false;
+    }
+    return true;
+}(), "each of PLATE_OUTPUT_TAPS must read inside its line, after its input, with a sign of +1 or -1");
+// Not in the paper: the high-cut, a one-pole low-pass (6 dB per octave) on the summed taps, so the "s" and "th" of a
+// voice (4 to 9 kHz) ring a little softer in the reverb than in the plate alone. Chosen by ear on 2026-12-17 (T15b):
+// 6 kHz on the output, against 8 and 4.5 kHz and against the same high-cut on the plate's input, which was not chosen.
+// At PLATE_HIGH_CUT_OFF_HZ it is off: the plate is then the T15a plate bit for bit.
+inline constexpr float PLATE_HIGH_CUT_OFF_HZ = 20000.0f;
+inline constexpr float PLATE_HIGH_CUT_HZ = 6000.0f;
+// Narrower than T15b's brief (2000 to 20000 Hz): when on, below a quarter of the sample rate (11025 Hz), where the
+// one-pole's state update stays a mix of state and input with weights 0..1, so a tail through it ends in exact zeros
+// as the test bound (onePoleFramesToExactZero) assumes. At or above that only the off value is allowed.
+inline constexpr float PLATE_HIGH_CUT_ON_BELOW_HZ = static_cast<float>(fx::audio::SAMPLE_RATE_HZ) / 4.0f;
+static_assert((PLATE_HIGH_CUT_HZ >= 2000.0f && PLATE_HIGH_CUT_HZ < PLATE_HIGH_CUT_ON_BELOW_HZ) ||
+                  PLATE_HIGH_CUT_HZ == PLATE_HIGH_CUT_OFF_HZ,
+              "PLATE_HIGH_CUT_HZ must be from 2000 Hz to below SAMPLE_RATE_HZ / 4, or PLATE_HIGH_CUT_OFF_HZ (off)");
+// The gain of the summed taps, so the plate's level is moderate (paper: 0.6 on each output). Chosen by ear on
+// 2026-12-17 (T15b) against 0.16 and 0.22. As shipped (high-cut at 6 kHz) a 220 Hz vowel peaking at -3 dBFS peaks at
+// 0.56 at SPACE 1 (0.50 and 0.68 with the others), and white noise comes out about 12 dB below the input. With the
+// high-cut off, steady noise at the top of SPACE comes out about 8 dB below the input (-7.8 dB), so a vowel peaking at
+// -3 dBFS (the CLIP threshold) mostly peaks under the output clip's knee (0.6; median 0.58 over 98..784 Hz) and a
+// melodica note near it (median 0.63); the high-cut takes little from either. A reverb's gain for single frequencies
+// swings by about 8 dB around that.
+inline constexpr float PLATE_OUTPUT_GAIN = 0.18f;
+static_assert(PLATE_OUTPUT_GAIN > 0.0f && PLATE_OUTPUT_GAIN <= 1.0f, "PLATE_OUTPUT_GAIN must be above 0 and at most 1");
 }  // namespace fx::plate
 
 namespace fx::controls {
@@ -269,8 +430,8 @@ inline constexpr bool MODE_CHAOS_AT_HIGH_CODE = true;
 inline constexpr size_t ADC_CHANNELS = 8;
 static_assert(ADC_CHANNELS == 8, "the ADS7830 has 8 channels");
 inline constexpr std::array<size_t, 6> KNOB_CHANNELS = {0, 1, 2, 3, 4, 5};  // SEND, TIME, FEEDBACK, LEVEL, TONE, SPACE
-inline constexpr size_t PEDAL_CHANNEL = 6;
-inline constexpr size_t MODE_CHANNEL = 7;
+inline constexpr size_t PEDAL_CHANNEL = 7;
+inline constexpr size_t MODE_CHANNEL = 6;
 static_assert([] {
     std::array<bool, ADC_CHANNELS> used{};
     for (size_t channel : KNOB_CHANNELS) {

@@ -29,9 +29,8 @@ constexpr float VOWEL_LEVEL = 0.5f;
 // After the time limit the output must stay exactly 0 for this long.
 constexpr float STAYS_SILENT_SECONDS = 5.0f;
 constexpr double MS_PER_SECOND = 1000.0;
-// TONE never boosts any frequency, but a sample peak can still grow: input - amount * lowpass has an impulse
-// response summing to 1 + amount (1 - 2 G), at most 2. The one-pole state bound below stays the input peak.
-constexpr double TONE_PEAK_GAIN_BOUND = 2.0;
+// TONE never boosts any frequency, but a sample peak can still grow, by up to fx::tone::TONE_PEAK_GAIN_BOUND.
+constexpr double TONE_PEAK_GAIN_BOUND = static_cast<double>(fx::tone::TONE_PEAK_GAIN_BOUND);
 // The send high-pass (input minus a one-pole low-pass) has an impulse response summing in magnitude to 2 (1 - G) < 2.
 constexpr double SEND_HIGHPASS_PEAK_GAIN_BOUND = 2.0;
 
@@ -60,17 +59,17 @@ size_t configuredWobblingDelayFrames(size_t delayFrames) {
 
 // From the end of the voice: the send high-pass ends its tail (from at most SEND times the voice peak; FEEDBACK 0, so
 // nothing goes round the loop), the last repeat leaves the delay after the TIME delay on the slowest tape, the repeat
-// TONE filter ends its tail (its slowest corner, TONE_AT_KNOB_MIN_HZ, bounds it; the voice filter's ended earlier),
-// and from then on the plate gets exact zeros. Its input is the repeat, at most SEND times the voice peak times
-// SEND_HIGHPASS_PEAK_GAIN_BOUND (LEVEL 1 never boosts), times TONE_PEAK_GAIN_BOUND, plus the voice through TONE, at
-// most the voice peak times the same bound. SPACE 1 gives PLATE_DECAY_AT_SPACE_MAX_S.
+// TONE filter ends its tail (the two-pole bound at its slowest corner, TONE_AT_KNOB_MIN_HZ; the voice filter's ended
+// earlier), and from then on the plate gets exact zeros. Its input is the repeat, at most SEND times the voice peak
+// times SEND_HIGHPASS_PEAK_GAIN_BOUND (LEVEL 1 never boosts), times TONE_PEAK_GAIN_BOUND, plus the voice through TONE,
+// at most the voice peak times the same bound. SPACE 1 gives PLATE_DECAY_AT_SPACE_MAX_S.
 size_t framesToExactZeroAfterTheVoice(double voicePeak) {
     const double sentPeak = static_cast<double>(FULL_SEND) * voicePeak;
     const double repeatPeak = SEND_HIGHPASS_PEAK_GAIN_BOUND * sentPeak;
     const double plateInputPeak = TONE_PEAK_GAIN_BOUND * (repeatPeak + voicePeak);
     const size_t decayFrames =
         fx::test::onePoleFramesToExactZero(fx::delay::SEND_HIGHPASS_HZ, sentPeak) +
-        fx::test::onePoleFramesToExactZero(fx::tone::TONE_AT_KNOB_MIN_HZ, repeatPeak) +
+        fx::test::toneFramesToExactZero(repeatPeak) +
         fx::test::plateFramesToExactZero(static_cast<double>(fx::plate::PLATE_DECAY_AT_SPACE_MAX_S), plateInputPeak);
     return configuredWobblingDelayFrames(delayFramesAt(tailPanel())) + fx::test::withTailMargin(decayFrames);
 }
@@ -138,7 +137,7 @@ size_t framesToExactZeroAfterASongTail(double voicePeak) {
     const size_t decayFrames =
         fx::test::onePoleFramesToExactZero(fx::delay::SEND_HIGHPASS_HZ, sentPeak) +
         fx::test::framesToFallBelow(loopPeak, gainPerPass, pass) + pass +
-        fx::test::onePoleFramesToExactZero(fx::tone::TONE_AT_KNOB_MIN_HZ, loopPeak) +
+        fx::test::toneFramesToExactZero(loopPeak) +
         fx::test::plateFramesToExactZero(static_cast<double>(fx::plate::PLATE_DECAY_AT_SPACE_MAX_S), plateInputPeak);
     return fx::test::withTailMargin(decayFrames);
 }

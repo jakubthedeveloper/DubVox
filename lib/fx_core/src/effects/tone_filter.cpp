@@ -6,7 +6,7 @@
 
 namespace fx::effects {
 namespace {
-// A NaN corner gives the minimum: a corner at 0 Hz would freeze the low-pass state and leave a DC offset.
+// A NaN corner gives the minimum: a corner at 0 Hz would freeze the Svf's states and leave a DC offset.
 float cornerKeptInRange(float toneHz) {
     if (!(toneHz > fx::tone::TONE_AT_KNOB_MIN_HZ)) return fx::tone::TONE_AT_KNOB_MIN_HZ;
     return std::min(toneHz, fx::tone::TONE_AT_KNOB_MAX_HZ);
@@ -14,18 +14,41 @@ float cornerKeptInRange(float toneHz) {
 
 // NaN gives 0: flat.
 float amountKeptInRange(float amount) { return amount > 0.0f ? std::min(amount, 1.0f) : 0.0f; }
+
+// (1 - amount) input + amount highpass. A convex mix of the input and a high-pass that is never above 1 is never above
+// 1 at any frequency: TONE never boosts. At amount 0 it is the input itself, bit for bit (-0 stays -0, which
+// input + 0 * (...) would not keep).
+float blended(float input, float highpass, float amount) {
+    return amount > 0.0f ? input + amount * (highpass - input) : input;
+}
 }  // namespace
 
-void ToneFilter::set(float toneHz, float amount) {
-    lowpass_.setCornerHz(cornerKeptInRange(toneHz));
-    amount_ = amountKeptInRange(amount);
+ToneFilter::ToneFilter() : cornerHz_(fx::tone::TONE_AT_KNOB_MIN_HZ), amount_(0.0f) {
+    cornerHz_.setTimeMs(fx::tone::TONE_SMOOTHING_MS, fx::tone::TONE_COEFFICIENT_FRAMES);
+    amount_.setTimeMs(fx::tone::TONE_SMOOTHING_MS);
 }
 
-// With a one-pole TPT low-pass, input - lowpass is exactly its complementary high-pass, so this is a blend of the
-// input and the high-pass. |1 - amount H| is at most 1 for amount in 0..1: it never boosts. At amount 0 the
-// subtracted term is exactly 0. The low-pass runs at every amount so its state is ready.
+void ToneFilter::set(float toneHz, float amount) {
+    cornerHz_.setTarget(cornerKeptInRange(toneHz));
+    amount_.setTarget(amountKeptInRange(amount));
+}
+
+// The Svf runs at every amount, so its states are ready when the amount leaves 0.
 float ToneFilter::process(float input) {
-    const float lowpass = lowpass_.process(input);
-    return input - amount_ * lowpass;
+    followCorner();
+    highpass_.process(input);
+    return blended(input, highpass_.highpass(), amount_.next());
+}
+
+// The corner glide steps only when the Svf takes its value (a tan), every TONE_COEFFICIENT_FRAMES frames; the Svf
+// holds it between. The trapezoidal SVF stays stable while its corner moves (Wishnick, "Time-varying filters for
+// musical applications", DAFx 2014). The first sample after construction takes it, so the first panel is heard at
+// once.
+void ToneFilter::followCorner() {
+    if (framesToCornerUpdate_ == 0) {
+        highpass_.setCornerHz(cornerHz_.next());
+        framesToCornerUpdate_ = fx::tone::TONE_COEFFICIENT_FRAMES;
+    }
+    --framesToCornerUpdate_;
 }
 }  // namespace fx::effects
