@@ -1,0 +1,12 @@
+# A steady "ah" into the reverb only, SPACE 0 -> 1 in 0.15 s at 2 s and back at 3.5 s.
+length 6
+target box
+input vowel 220 at 0.2 for 4.8
+set SEND 0
+set TIME 0.3
+set LEVEL 1
+set FEEDBACK 0.5
+set TONE 0
+set SPACE 0
+move SPACE to 1 at 2 over 0.15
+move SPACE to 0 at 3.5 over 0.15

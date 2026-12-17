@@ -91,3 +91,17 @@ A new page `docs/guide/reverb.md`, written by `fx-guide-writer` after approval, 
 
 ## Log
 
+### Round 1 (commit 3bcb4f4)
+
+- Implementer: DONE. native 653, pending 132, builds ok. Listening candidates rendered (`renders/space-*-candidates.wav`). Jakub chose by ear (2026-12-17): high-cut on the plate OUTPUT at 6 kHz (supersedes the brief's input proposal; the plate is linear, so the position is not audible, the output was chosen), SPACE level taper with exponent 2, `PLATE_OUTPUT_GAIN` 0.18 kept.
+- Deviations accepted: decay glides in the gain domain (one `pow` per block for the target; diffusion updated every 4 frames); decay-step test uses a 220 Hz tone and the click detector; constructor takes `highCutHz` (test only, the box uses the default); noise-level test runs with the high-cut off; golden checksum of the off path recorded for gcc 15 / glibc 2.43 only; the T14 test "alternating every block acts" passes only with the taper (it would have needed a change had the straight line been chosen).
+
+### Round 2 (commit 352a174)
+
+- Implementer: DONE. High-cut moved to the output (before the level, so level 0 is exact zero); tail bound gains the output stage (`plateOutputFramesToExactZero`, +44 frames at 1.9 s). native 655, pending 132, builds ok. Host cost +5 to 8 % per frame (round 1 numbers).
+- `fx-spec-reviewer`: APPROVE (M1 decay half of criterion 5 untested, M2 gliding-decay tail untested, M3 checksum on one toolchain). `fx-code-reviewer`: APPROVE (M1-M6). `fx-dsp-reviewer`: CHANGES_REQUESTED: B1 no tail test with a gliding decay; M1 `PLATE_HIGH_CUT_HZ` above fs/4 breaks the tail bound's premise; M2 as spec M3. `fx-architect`: APPROVE (A1 plan 4.5 CPU numbers at close: plate about +10 %, about 55-77 % of the audio core at -Os, whole chain about 85-105 %, estimate; A2 comments; A3 spec and plan record Jakub's decisions at close). Nothing dropped.
+
+### Round 3 (commit 4ae3ee7)
+
+- Implementer: DONE. Gliding-decay tail tests (up and down), `PLATE_HIGH_CUT_HZ` narrowed to 2000 Hz up to below fs/4 or off (departs from the brief's 2000..20000), toolchain-independent off-path tests, first-block decay tests, split level-step test, comments. native 662, pending 132, builds ok.
+- `fx-dsp-reviewer`: APPROVE, no findings. The others approved in round 2 and the changes do not touch their focus.

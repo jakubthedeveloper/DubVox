@@ -92,6 +92,7 @@ General: mono, 44.1 kHz, wet only at the output, analog bypass in the codec disa
 
 - One plate algorithm, with a long DECAY suitable for pads.
 - SPACE: one knob that raises the level and length of the reverb. The delay repeats stay unchanged.
+- Voicing (chosen by ear, T15b): the level follows a taper (SPACE squared), the decay (T60) a straight line from 0.55 s to 1.9 s, the knob glides over 100 ms, and the reverb has a gentle one-pole high-cut at 6 kHz on its output, so the sibilance of a voice does not turn harsh in it.
 
 ### Protection
 
