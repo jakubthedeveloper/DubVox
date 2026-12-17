@@ -13,6 +13,7 @@ void runDelayPanelTests();
 void runLevelAndToneTests();
 void runTonePanelTests();
 void runSpacePanelTests();
+void runEverySettingTests();
 
 void setUp() {}
 void tearDown() {}
@@ -35,5 +36,6 @@ int main() {
     runLevelAndToneTests();
     runTonePanelTests();
     runSpacePanelTests();
+    runEverySettingTests();
     return UNITY_END();
 }
