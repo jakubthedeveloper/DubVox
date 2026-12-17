@@ -13,9 +13,12 @@ namespace fx::test_panel {
 // sums in magnitude to 2 (1 - G) < 2). The tails measured in T9a end well inside the bound it gives.
 inline constexpr double LOOP_TRANSIENT_ALLOWANCE = 10.0;
 
-// TIME_GLIDE_MS, SEND_SMOOTHING_MS and FEEDBACK_SMOOTHING_MS each mean "the time to reach the target within 1 %", so a
-// one-pole has tau = T / 4.6. ln(1 / EXACT_ZERO_BELOW) is 34.5 tau = 7.5 T: a one-pole smoothing flushes to an exact
-// zero by then; this many T is far above that, so it is a safe upper bound under that meaning.
+// TIME_GLIDE_MS, SEND_SMOOTHING_MS and FEEDBACK_SMOOTHING_MS each mean "the time to reach the target within 1 %". The
+// TIME glide is a one-pole, tau = T / 4.6: ln(1 / EXACT_ZERO_BELOW) is 34.5 tau = 7.5 T, and it flushes to an exact
+// zero by then. SEND and FEEDBACK glide in two stages (T16a), each a one-pole with tau = T / 6.638 (the root of
+// (1 + x) e^-x = 0.01): the first stage flushes to exact 0 after 34.5 of its tau, the second, never above its start,
+// 34.5 tau later, 10.4 T in all from a start of 1 (from CHAOS_FEEDBACK_MAX, ln 1.1 = 0.1 tau more per stage). This
+// many T is far above both, so it is a safe upper bound under that meaning.
 inline constexpr float TIMES_OF_CONFIGURED_TIME_TO_EXACT_ZERO = 40.0f;
 
 // TONE never boosts any frequency, but a sample peak can still grow, by up to fx::tone::TONE_PEAK_GAIN_BOUND.

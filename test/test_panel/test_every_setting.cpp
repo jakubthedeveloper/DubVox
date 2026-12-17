@@ -141,9 +141,11 @@ PanelState withFeedbackDown(PanelState panel) {
 }
 
 // From the drop, with the voice stopped at least a hold before it, each term from the structure of the box:
-//   1. The FEEDBACK smoother, a one-pole of FEEDBACK_SMOOTHING_MS (the time to within 1 %, so tau is a fifth of it),
-//      falls from CHAOS_FEEDBACK_MAX to exactly 0: TIMES_OF_CONFIGURED_TIME_TO_EXACT_ZERO times that time is far more
-//      than ln(CHAOS_FEEDBACK_MAX / EXACT_ZERO_BELOW) time constants. Until then the loop may still go round.
+//   1. The FEEDBACK smoother, two one-poles in a row (T16a) of FEEDBACK_SMOOTHING_MS (the time to within 1 %, so each
+//      stage's tau is T / 6.638), falls from CHAOS_FEEDBACK_MAX to exactly 0: the first stage after
+//      ln(CHAOS_FEEDBACK_MAX / EXACT_ZERO_BELOW) of its time constants, the second (never above its start) as many
+//      later, 10.4 T in all; TIMES_OF_CONFIGURED_TIME_TO_EXACT_ZERO times that time is far more. Until then the loop
+//      may still go round.
 //   2. Then the last pass: what the line holds is read once more, one delay on the slowest tape (wobbling).
 //   3. What the line holds is at most the loop clip ceiling (the loop clip is the last thing before the line), and the
 //      loop filters can overshoot it by LOOP_TRANSIENT_ALLOWANCE (their impulse responses sum in magnitude below 2);

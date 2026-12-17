@@ -68,13 +68,16 @@ inline constexpr float SEND_HIGHPASS_HZ = 80.0f;
 static_assert(SEND_HIGHPASS_HZ >= 20.0f && SEND_HIGHPASS_HZ <= 300.0f, "SEND_HIGHPASS_HZ must be between 20 and 300");
 
 // How long the tape speed takes to follow a TIME change (the glide), and the smoothing times of SEND, FEEDBACK and
-// LEVEL. Each is the time to reach the target within 1 % (a one-pole with tau = T / ln(100), about T / 4.6).
+// LEVEL. Each is the time to reach the target within 1 %. The TIME glide is a one-pole (tau = T / ln(100), about
+// T / 4.6); SEND, FEEDBACK and LEVEL glide in two one-poles in a row (T16a), each stage with tau = T / 6.638, where
+// (1 + x) e^-x = 0.01, so a change starts without a kink in its slope.
 inline constexpr float TIME_GLIDE_MS = 300.0f;
 static_assert(TIME_GLIDE_MS >= 20.0f && TIME_GLIDE_MS <= 2000.0f, "TIME_GLIDE_MS must be between 20 and 2000");
-// 50 ms (tau about 10.9 ms) and not shorter: the test click detector is calibrated for gain changes with a time
-// constant of 10 ms or more, and a correct one-pole send smoothing of 10 ms (tau 2.2 ms) would read as a click there.
+// 50 ms (each stage's tau about 7.5 ms) and not shorter: the test click detector is calibrated for gain changes with a
+// time constant of 10 ms or more (set when this was a one-pole, tau 10.9 ms at 50 ms), so the lower bound stays where
+// that calibration put it; the two-stage glide only starts gentler.
 inline constexpr float SEND_SMOOTHING_MS = 50.0f;
-// The lower bound of 50 ms for both smoothing times follows from the same click detector calibration.
+// The lower bound of 50 ms for the three smoothing times follows from the same click detector calibration.
 static_assert(SEND_SMOOTHING_MS >= 50.0f && SEND_SMOOTHING_MS <= 100.0f,
               "SEND_SMOOTHING_MS must be between 50 and 100");
 inline constexpr float FEEDBACK_SMOOTHING_MS = 50.0f;
@@ -157,8 +160,8 @@ static_assert(TAPE_WOBBLE_SEED != 0u, "TAPE_WOBBLE_SEED must not be 0 (xorshift 
 // The curve of the loop clip, the tape's saturation; each is odd, 0 at 0, slope at most 1 and never above
 // DELAY_LOOP_CLIP_CEILING. Cubic is the device's (chosen by ear on 2026-12-15, T9c): a soft third harmonic on every
 // repeat. Knee is the T9a loop clip (DELAY_LOOP_CLIP_KNEE), kept only for TapeCharacter::none(), so the delay without
-// a tape character stays the T9b delay bit for bit. Declared here, not in the effects, so this file includes no
-// effects header.
+// a tape character stays the T9b delay (but for T16a's two-stage gain glides). Declared here, not in the effects, so
+// this file includes no effects header.
 enum class LoopSaturation { Knee, Cubic };
 inline constexpr LoopSaturation LOOP_SATURATION = LoopSaturation::Cubic;
 static_assert(LOOP_SATURATION == LoopSaturation::Cubic,

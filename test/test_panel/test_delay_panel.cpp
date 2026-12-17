@@ -73,9 +73,11 @@ constexpr float LEVEL_AFTER_SECONDS = 0.1f;
 // Silence rendered after a repeat, so a second or a late repeat would show up.
 constexpr float AFTER_REPEAT_SECONDS = 0.2f;
 
-// TIME_GLIDE_MS, SEND_SMOOTHING_MS and FEEDBACK_SMOOTHING_MS each mean "the time to reach the target within 1 %", so a
-// one-pole has tau = T / 4.6. The longest TIME step (66150 frames) is below 0.1 frame after ln(661500) = 13.4 tau,
-// which is 2.9 T; these multiples of T are far above that, so they are safe upper bounds under that meaning.
+// TIME_GLIDE_MS, SEND_SMOOTHING_MS and FEEDBACK_SMOOTHING_MS each mean "the time to reach the target within 1 %". The
+// TIME glide is a one-pole, tau = T / 4.6: the longest TIME step (66150 frames) is below 0.1 frame after
+// ln(661500) = 13.4 tau, which is 2.9 T. SEND and FEEDBACK glide in two stages (T16a), each with tau = T / 6.638: a
+// step is within 1e-6 of itself after x = 16.7 stage time constants ((1 + x) e^-x = 1e-6), 2.5 T. These multiples of T
+// are far above both, so they are safe upper bounds under that meaning.
 constexpr float SETTLE_TIMES_OF_CONFIGURED_TIME = 10.0f;
 // After a TIME glide the delay also has to move through the line: this many longest delays on top of the glide.
 constexpr size_t LONGEST_DELAYS_AFTER_GLIDE = 2;

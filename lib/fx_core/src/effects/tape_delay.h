@@ -29,8 +29,10 @@ namespace fx::effects {
 // flutter and drift move the tape a little faster and slower (both heads see it, so a repeat's pitch moves by the
 // speed now over the speed when it was recorded), the loop clip is the cubic saturation (a soft third harmonic on every
 // repeat) and the loop low-pass takes the character's corner. With TapeCharacter::none() at the T9b corner the delay
-// is the T9b delay, bit for bit.
-// Each setting takes effect at once the first time it is set (a new box starts at its first panel), then glides.
+// is the T9b delay, but for the glides of SEND, FEEDBACK and LEVEL, two-stage since T16a.
+// Each setting takes effect at once the first time it is set (a new box starts at its first panel), then glides. The
+// three gains glide in two one-poles in a row (TwoStageSmoother), an S-curve that starts flat, so a block-by-block move
+// of the panel never kinks their slope; each is within 1 % of a step after its smoothing time.
 // Memory of fewer than two frames could only give a delay of 0, that is direct sound, so it counts as no memory and
 // the delay gives silence, as do no tape positions.
 // Cost: the read head steps about one frame per sample, and up to about the ratio of the old delay to the new one
@@ -64,7 +66,8 @@ class TapeDelay {
     }
 
     // `memory` and `positions` each of `frames` frames (FxMemory::delayBuffer and delayPositions). The tape character
-    // is taken once, here, and kept in range (see tape_delay.cpp); TapeCharacter::none() gives the T9b delay.
+    // is taken once, here, and kept in range (see tape_delay.cpp); TapeCharacter::none() gives the T9b delay (with
+    // T16a's two-stage gain glides).
     TapeDelay(float* memory, uint32_t* positions, size_t frames, const TapeCharacter& character);
     TapeDelay(const TapeDelay&) = delete;
     TapeDelay& operator=(const TapeDelay&) = delete;
@@ -119,11 +122,13 @@ class TapeDelay {
     // Wow, flutter and drift: the oscillators stay on the unit circle, the drift's low-pass is flushed to exact 0.
     fx::dsp::TapeWobble wobble_;
     LoopSaturation saturation_;
-    fx::dsp::Smoother sendGain_;
+    // The three gains glide in two stages, so a change of the target never kinks their slope (a one-pole's kink at
+    // every block boundary is a click where the output is quiet). Each stage is flushed: a target of 0 ends in exact 0.
+    fx::dsp::TwoStageSmoother sendGain_;
     fx::dsp::OnePoleHighpass sendHighpass_;
     fx::dsp::OnePoleLowpass loopLowpass_;
     fx::dsp::OnePoleHighpass loopHighpass_;
-    fx::dsp::Smoother feedback_;
-    fx::dsp::Smoother level_;
+    fx::dsp::TwoStageSmoother feedback_;
+    fx::dsp::TwoStageSmoother level_;
 };
 }  // namespace fx::effects

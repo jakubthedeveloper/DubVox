@@ -449,10 +449,19 @@ void testALevelJumpIsSmoothedWithoutAClick() {
                                 asDouble(SETTING_AFTER_JUMP / SETTING_BEFORE_JUMP));
 }
 
-// A smoothing whose step reaches 1 % in T falls by exp(ln(0.01) / (T fs)) per sample; computed in double.
+// The root of (1 + x) e^-x = 0.01: two equal one-poles in a row are within 1 % of a step after this many time constants
+// of a stage.
+constexpr double TWO_STAGES_TIME_CONSTANTS_TO_ONE_PERCENT = 6.63835207;
+
+// A two-stage glide (T16a) whose step reaches 1 % in T: each stage falls by exp(-6.638 / (T fs)) per sample towards a
+// target of 0, in double. Bounded as a sum: the first stage from `start` to below EXACT_ZERO_BELOW, where it is flushed
+// to exact 0; the second stage has never passed its target, so it is then still at most `start`, and from there falls
+// to exact 0 the same way. (The exact tail, start (1 + x) e^-x after x stage time constants, is shorter.)
 size_t smoothingFramesToExactZero(float msToWithinOnePercent, double start) {
     const double frames = asDouble(msToWithinOnePercent) * fx::test::SAMPLE_RATE_HZ_DOUBLE / MS_PER_SECOND;
-    return fx::test::framesToFallBelow(start, std::exp(std::log(WITHIN_ONE_PERCENT) / frames), 1);
+    const double fallPerStageFrame = std::exp(-TWO_STAGES_TIME_CONSTANTS_TO_ONE_PERCENT / frames);
+    const size_t oneStage = fx::test::framesToFallBelow(start, fallPerStageFrame, 1);
+    return oneStage + oneStage;
 }
 
 void assertExactZerosFrom(const Signal& output, size_t zeroFrom) {
@@ -1048,11 +1057,12 @@ void testASongTailWithATimeGlideInItEndsInExactZeros() {
 
 // ================= T9c =================
 
-// ---- T9c criterion 8: with no tape character the delay is the T9b delay, bit for bit.
+// ---- T9c criterion 8, T16a criterion 7: the delay without a tape character does not change by accident.
 
-// A fixed run that touches every part of the T9b delay: a vowel and a noise burst into a loop at high feedback, a TIME
-// glide down and one up to the longest time, CHAOS above 1 (the clip at work) and back to the SONG maximum. The panel
-// arrives once per block, as from the chain. Fixed numbers, not the configured ones: the run is the record.
+// A fixed run that touches every part of the delay without a tape character: a vowel and a noise burst into a loop at
+// high feedback, a TIME glide down and one up to the longest time, CHAOS above 1 (the clip at work) and back to the
+// SONG maximum. The panel arrives once per block, as from the chain. Fixed numbers, not the configured ones: the run is
+// the record.
 constexpr float GOLDEN_SECONDS = 7.0f;
 constexpr float GOLDEN_VOWEL_SECONDS = 1.5f;
 constexpr float GOLDEN_VOWEL_HZ = 220.0f;
@@ -1080,18 +1090,17 @@ constexpr uint64_t FNV_PRIME = 0x100000001b3ull;
 constexpr unsigned BITS_PER_BYTE = 8;
 // The checksum depends on the toolchain: the coefficients are set up with the C library's tanf and expf, and those
 // differ in the last bit between C library versions. So each checksum is kept for the toolchain it was recorded on.
+// History: T9b equivalence was proven on 0ed34e6 for T9c; T16a changed the gain smoothing on purpose.
 struct GoldenChecksum {
     int gccMajor;
     const char* glibcVersion;
     uint64_t checksum;
 };
-constexpr GoldenChecksum T9B_GOLDEN_CHECKSUMS[] = {
-    // Recorded with this test on the unchanged T9b production code (commit 0ed34e6), native env with
-    // -ffp-contract=off: here the T9c delay without a character is proven to be the T9b delay bit for bit.
-    {13, "2.39", 0x97496195c0210b3bull},
-    // The CI runner (Ubuntu 26.04), recorded from the T9c code (c3639d4): it keeps the delay without a character
-    // from changing there; the equivalence with T9b is the line above.
-    {15, "2.43", 0x4a2dec0a7c767b01ull},
+constexpr GoldenChecksum NO_CHARACTER_GOLDEN_CHECKSUMS[] = {
+    // This computer and the CI runner (Ubuntu 26.04), native env with -ffp-contract=off, recorded on the T16a code
+    // (<T16a commit>). The gcc 13 / glibc 2.39 entry of T9b could not be re-recorded here and was removed: on that
+    // toolchain the test is skipped with the checksum it gives, to be recorded there.
+    {15, "2.43", 0xbb9801360f35039aull},
 };
 
 uint64_t fnv1a(uint64_t hash, uint64_t value, size_t bytes) {
@@ -1147,7 +1156,7 @@ const char* cLibraryVersion() {
 
 // The checksum recorded for this toolchain, or none when it was never recorded here.
 const GoldenChecksum* goldenChecksumForThisToolchain() {
-    for (const GoldenChecksum& recorded : T9B_GOLDEN_CHECKSUMS) {
+    for (const GoldenChecksum& recorded : NO_CHARACTER_GOLDEN_CHECKSUMS) {
         if (recorded.gccMajor == __GNUC__ && std::strcmp(recorded.glibcVersion, cLibraryVersion()) == 0)
             return &recorded;
     }
@@ -1161,7 +1170,7 @@ TapeCharacter theT9bCharacter() {
     return character;
 }
 
-void testWithNoTapeCharacterTheDelayIsTheT9bDelayBitForBit() {
+void testWithNoTapeCharacterTheDelayDoesNotChangeByAccident() {
     CharacterDelay rig(theT9bCharacter());
     const uint64_t checksum = goldenChecksum(rig.delay);
     const GoldenChecksum* recorded = goldenChecksumForThisToolchain();
@@ -1172,8 +1181,8 @@ void testWithNoTapeCharacterTheDelayIsTheT9bDelayBitForBit() {
         TEST_IGNORE_MESSAGE(message);
     }
     if (checksum != recorded->checksum)
-        failWith("checksum 0x%016llx, the T9b delay gives 0x%016llx", static_cast<unsigned long long>(checksum),
-                 static_cast<unsigned long long>(recorded->checksum));
+        failWith("checksum 0x%016llx, the recorded delay without a character gives 0x%016llx",
+                 static_cast<unsigned long long>(checksum), static_cast<unsigned long long>(recorded->checksum));
 }
 
 // ---- T9c criterion 10: with the configured character the repeats waver in pitch, within the tape's bound.
@@ -1562,6 +1571,215 @@ void testNoneWithTheConfiguredCornerGivesTheSameRepeatsAsNone() {
                      twoPassesOf(TapeCharacter::none(), ABOVE_THE_CORNERS_HZ, BURST_LEVEL, LOOP_TEST_FEEDBACK));
 }
 
+// ================= T16a: SEND, FEEDBACK and LEVEL glide in two stages =================
+
+// Each gain is read frame by frame through a steady tone, in quadrature: a run with a sine and one with a cosine give
+// the tone's magnitude at every frame, sqrt(s^2 + c^2), where one phase alone would pass through 0. The gain at frame n
+// is |y - y0| / |y1 - y0| at the output frame that carries it, y0 and y1 the runs with that gain held at 0 and at 1:
+// - LEVEL scales the output at once: the read is the gain, up to the float rounding of the output.
+// - SEND scales the voice one delay before the output, ahead of the send high-pass. At the tone the high-pass is flat
+//   to 2e-5 and delays by 0.006 frame (bilinear first order at 80 Hz, at a quarter of the sample rate), and its first
+//   tap is 0.994 of its whole gain there: the read is the gain to far within the tolerances below.
+// - FEEDBACK scales what the loop takes, L[n], one delay before the output. Before two delays nothing has come round
+//   the loop yet, so L[n] is the sent tone after one pass whatever the feedback, and the line takes
+//   sent[n] + feedback[n] L[n] (the filters only cut, so the tone stays under the knee: the clip is the identity).
+//   Every gain is read only up to two delays.
+enum class Gain { Send, Feedback, Level };
+
+const char* nameOf(Gain gain) {
+    switch (gain) {
+        case Gain::Send: return "SEND";
+        case Gain::Feedback: return "FEEDBACK";
+        case Gain::Level: return "LEVEL";
+    }
+    return "?";
+}
+
+void setGain(TapeDelay& delay, Gain gain, float value) {
+    switch (gain) {
+        case Gain::Send: delay.setSendGain(value); break;
+        case Gain::Feedback: delay.setFeedback(value); break;
+        case Gain::Level: delay.setLevel(value); break;
+    }
+}
+
+float smoothingMsOf(Gain gain) {
+    switch (gain) {
+        case Gain::Send: return fx::delay::SEND_SMOOTHING_MS;
+        case Gain::Feedback: return fx::delay::FEEDBACK_SMOOTHING_MS;
+        case Gain::Level: return fx::delay::LEVEL_SMOOTHING_MS;
+    }
+    return 0.0f;
+}
+
+// A quarter of the sample rate: every filter of the delay passes it, and the send high-pass hardly delays it.
+constexpr float GAIN_READ_HZ = static_cast<float>(fx::audio::SAMPLE_RATE_HZ) / 4.0f;
+// Under the loop clip's knee at a feedback of 1: the filters only cut.
+constexpr float GAIN_READ_LEVEL = 0.25f;
+static_assert(GAIN_READ_LEVEL < fx::delay::DELAY_LOOP_CLIP_KNEE, "the gain read needs the loop clip's linear part");
+constexpr float SINE_PHASE = 0.0f;
+constexpr float COSINE_PHASE = static_cast<float>(fx::test::PI / 2.0);
+// Long, so the read up to two delays covers the glide many times over.
+constexpr float GAIN_READ_DELAY_MS = 500.0f;
+// After one delay, the filters' transients from the tone's hard start (time constants of at most 2 ms) are gone.
+constexpr float GAIN_READ_SETTLE_SECONDS = 0.1f;
+// The steps of the reads.
+constexpr float GAIN_LOW = 0.2f;
+constexpr float GAIN_HIGH = 0.9f;
+
+size_t gainReadDelayFrames() { return expectedDelayFrames(GAIN_READ_DELAY_MS); }
+
+// The first block boundary a delay and the settling after the start.
+size_t gainChangeFrame() {
+    const size_t earliest = gainReadDelayFrames() + framesOf(GAIN_READ_SETTLE_SECONDS);
+    return (earliest + BLOCK - 1) / BLOCK * BLOCK;
+}
+
+size_t gainReadEndFrame() { return 2 * gainReadDelayFrames(); }
+
+// The output frame that carries the gain of frame n is n + this.
+size_t readLagOf(Gain gain) { return gain == Gain::Level ? 0 : gainReadDelayFrames(); }
+
+// SEND and LEVEL at 1, FEEDBACK 0, the gain under test at `value`: each set once before the first frame, so at once.
+void atUnityWith(TapeDelay& delay, Gain gain, float value) {
+    setGain(delay, Gain::Send, gain == Gain::Send ? value : UNITY_GAIN);
+    setGain(delay, Gain::Feedback, gain == Gain::Feedback ? value : 0.0f);
+    setGain(delay, Gain::Level, gain == Gain::Level ? value : UNITY_GAIN);
+}
+
+// The output of a tone at `phase` through a delay whose gain is `before`, then `after` from the change frame on.
+Signal throughAGainChange(Gain gain, float before, float after, float phase) {
+    DelayWithMemory rig;
+    atUnityWith(rig.delay, gain, before);
+    rig.delay.setDelayMs(GAIN_READ_DELAY_MS);
+    const Signal tone =
+        fx::test::sine(gainReadEndFrame() + readLagOf(gain), GAIN_READ_HZ, GAIN_READ_LEVEL, phase);
+    return throughDelayWithAChange(rig.delay, tone, gainChangeFrame(),
+                                   [gain, after](TapeDelay& d) { setGain(d, gain, after); });
+}
+
+// A sine run and a cosine run of the same gain change.
+struct QuadratureRun {
+    Signal sine;
+    Signal cosine;
+};
+
+QuadratureRun quadratureThroughAGainChange(Gain gain, float before, float after) {
+    return {throughAGainChange(gain, before, after, SINE_PHASE), throughAGainChange(gain, before, after, COSINE_PHASE)};
+}
+
+double magnitudeOfDifference(const QuadratureRun& run, const QuadratureRun& reference, size_t frame) {
+    return std::hypot(asDouble(run.sine[frame]) - asDouble(reference.sine[frame]),
+                      asDouble(run.cosine[frame]) - asDouble(reference.cosine[frame]));
+}
+
+// The gain read from the frame before the change to the end of the read: element i is the gain after i frames of the
+// glide (0: the frame before the change).
+std::vector<double> gainThroughAStep(Gain gain, float before, float after) {
+    const QuadratureRun run = quadratureThroughAGainChange(gain, before, after);
+    const QuadratureRun atZero = quadratureThroughAGainChange(gain, 0.0f, 0.0f);
+    const QuadratureRun atOne = quadratureThroughAGainChange(gain, UNITY_GAIN, UNITY_GAIN);
+    std::vector<double> read;
+    for (size_t n = gainChangeFrame() - 1; n < gainReadEndFrame(); ++n) {
+        const size_t frame = n + readLagOf(gain);
+        read.push_back(magnitudeOfDifference(run, atZero, frame) / magnitudeOfDifference(atOne, atZero, frame));
+    }
+    return read;
+}
+
+// ---- T16a criterion 1: no kink at the start of a gain change.
+
+// The first frame of a two-stage glide moves (1 - keep)^2 of the step, under 1e-5 at every legal smoothing time
+// (keep of each stage over ln(100) / 6.638 of the time); a one-pole's moves (1 - keep), 2e-3 at 50 ms and still 2e-4
+// at the longest legal 500 ms. The reads are exact to well under 1e-6 of the step.
+constexpr double FIRST_FRAME_SHARE_OF_STEP_MAX = 1e-4;
+
+void assertTheGlideStartsFlat(Gain gain) {
+    const std::vector<double> read = gainThroughAStep(gain, GAIN_LOW, GAIN_HIGH);
+    const double step = asDouble(GAIN_HIGH) - asDouble(GAIN_LOW);
+    const double firstFrameShare = std::fabs(read[1] - read[0]) / step;
+    if (!(firstFrameShare <= FIRST_FRAME_SHARE_OF_STEP_MAX))
+        failWith("%s: the first frame of the glide moves %.3g of the step, at most %.3g allowed", nameOf(gain),
+                 firstFrameShare, FIRST_FRAME_SHARE_OF_STEP_MAX);
+}
+
+void testASendChangeStartsWithoutAKink() { assertTheGlideStartsFlat(Gain::Send); }
+
+void testAFeedbackChangeStartsWithoutAKink() { assertTheGlideStartsFlat(Gain::Feedback); }
+
+void testALevelChangeStartsWithoutAKink() { assertTheGlideStartsFlat(Gain::Level); }
+
+// ---- T16a criterion 2: the smoothing times keep their meaning.
+
+// The two-stage glide of a step is within 1 % after the configured time, T fs frames: (1 + x) e^-x = 0.01 at x =
+// 6.638 time constants of a stage, each stage's time constant T / 6.638. In whole frames the first within 1 % is the
+// configured time rounded either way; the reads lag by under 0.01 frame.
+constexpr size_t GLIDE_ARRIVAL_TOLERANCE_FRAMES = 1;
+
+bool isWithinOnePercent(double read, double before, double after) {
+    return std::fabs(read - after) <= WITHIN_ONE_PERCENT * std::fabs(after - before);
+}
+
+void assertWithinOnePercentAfterTheConfiguredTime(Gain gain) {
+    const std::vector<double> read = gainThroughAStep(gain, GAIN_LOW, GAIN_HIGH);
+    const size_t configured = expectedDelayFrames(smoothingMsOf(gain));
+    const size_t notYet = configured - GLIDE_ARRIVAL_TOLERANCE_FRAMES;
+    if (isWithinOnePercent(read[notYet], asDouble(GAIN_LOW), asDouble(GAIN_HIGH)))
+        failWith("%s: within 1 %% already after %zu frames (%.6f), the configured time is %zu", nameOf(gain), notYet,
+                 read[notYet], configured);
+    for (size_t i = configured + GLIDE_ARRIVAL_TOLERANCE_FRAMES; i < read.size(); ++i) {
+        if (!isWithinOnePercent(read[i], asDouble(GAIN_LOW), asDouble(GAIN_HIGH)))
+            failWith("%s: not within 1 %% after %zu frames (%.6f), the configured time is %zu", nameOf(gain), i,
+                     read[i], configured);
+    }
+}
+
+void testTheSendSmoothingTimeIsTheTimeToWithinOnePercent() {
+    assertWithinOnePercentAfterTheConfiguredTime(Gain::Send);
+}
+
+void testTheFeedbackSmoothingTimeIsTheTimeToWithinOnePercent() {
+    assertWithinOnePercentAfterTheConfiguredTime(Gain::Feedback);
+}
+
+void testTheLevelSmoothingTimeIsTheTimeToWithinOnePercent() {
+    assertWithinOnePercentAfterTheConfiguredTime(Gain::Level);
+}
+
+// ---- T16a criterion 3: no gain passes its target.
+
+// The float rounding of the reads, a few 1e-7 of the step at most (the feedback's: the output's rounding over the
+// tone's level at the loop); an overshoot of a glide that is not critically damped would be percents.
+constexpr double READ_ROUNDING_SHARE_OF_STEP = 1e-5;
+
+void assertNeverPassesTheTarget(Gain gain, float before, float after) {
+    const std::vector<double> read = gainThroughAStep(gain, before, after);
+    const double step = asDouble(after) - asDouble(before);
+    const double direction = step > 0.0 ? 1.0 : -1.0;
+    const double allowed = READ_ROUNDING_SHARE_OF_STEP * std::fabs(step);
+    for (size_t i = 0; i < read.size(); ++i) {
+        const double beyond = direction * (read[i] - asDouble(after));
+        if (beyond > allowed)
+            failWith("%s from %.2f to %.2f: %.3g past the target after %zu frames", nameOf(gain), asDouble(before),
+                     asDouble(after), beyond, i);
+    }
+}
+
+void testTheSendNeverPassesItsTarget() {
+    assertNeverPassesTheTarget(Gain::Send, GAIN_LOW, GAIN_HIGH);
+    assertNeverPassesTheTarget(Gain::Send, GAIN_HIGH, GAIN_LOW);
+}
+
+void testTheFeedbackNeverPassesItsTarget() {
+    assertNeverPassesTheTarget(Gain::Feedback, GAIN_LOW, GAIN_HIGH);
+    assertNeverPassesTheTarget(Gain::Feedback, GAIN_HIGH, GAIN_LOW);
+}
+
+void testTheLevelNeverPassesItsTarget() {
+    assertNeverPassesTheTarget(Gain::Level, GAIN_LOW, GAIN_HIGH);
+    assertNeverPassesTheTarget(Gain::Level, GAIN_HIGH, GAIN_LOW);
+}
+
 // T9c criterion 16: the delay has no default tape character; whoever builds it says which.
 static_assert(!std::is_constructible_v<TapeDelay, float*, uint32_t*, size_t>,
               "a TapeDelay must be given its tape character");
@@ -1608,7 +1826,7 @@ void runTapeDelayTests() {
     RUN_TEST(testASmallTimeJumpMakesNoClickEitherWay);
     RUN_TEST(testOnceSettledAfterAGlideTheRepeatIsTheVoiceDelayedInWholeFrames);
     RUN_TEST(testASongTailWithATimeGlideInItEndsInExactZeros);
-    RUN_TEST(testWithNoTapeCharacterTheDelayIsTheT9bDelayBitForBit);
+    RUN_TEST(testWithNoTapeCharacterTheDelayDoesNotChangeByAccident);
     RUN_TEST(testWithTheConfiguredCharacterThePitchOfTheRepeatsStaysWithinTheTapesBound);
     RUN_TEST(testWithTheConfiguredCharacterThePitchOfTheRepeatsMoves);
     RUN_TEST(testWithTheConfiguredCharacterTheWaveringRepeatsMakeNoClick);
@@ -1624,4 +1842,13 @@ void runTapeDelayTests() {
     RUN_TEST(testTheKneeLeavesAQuietRepeatWithoutAThirdHarmonic);
     RUN_TEST(testADarkerCornerLowersARepeatAboveItByTheRatioOfTheLowpassGains);
     RUN_TEST(testNoneWithTheConfiguredCornerGivesTheSameRepeatsAsNone);
+    RUN_TEST(testASendChangeStartsWithoutAKink);
+    RUN_TEST(testAFeedbackChangeStartsWithoutAKink);
+    RUN_TEST(testALevelChangeStartsWithoutAKink);
+    RUN_TEST(testTheSendSmoothingTimeIsTheTimeToWithinOnePercent);
+    RUN_TEST(testTheFeedbackSmoothingTimeIsTheTimeToWithinOnePercent);
+    RUN_TEST(testTheLevelSmoothingTimeIsTheTimeToWithinOnePercent);
+    RUN_TEST(testTheSendNeverPassesItsTarget);
+    RUN_TEST(testTheFeedbackNeverPassesItsTarget);
+    RUN_TEST(testTheLevelNeverPassesItsTarget);
 }
