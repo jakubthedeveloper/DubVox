@@ -1,0 +1,10 @@
+# A sung "ah" at 220 Hz into the reverb only (SEND 0, SPACE 1) with TONE at 0.
+length 5
+target box
+input vowel 220 at 0.2 for 1.2
+set SEND 0
+set TIME 0.3
+set LEVEL 1
+set FEEDBACK 0.5
+set SPACE 1
+set TONE 0
