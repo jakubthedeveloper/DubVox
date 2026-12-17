@@ -38,8 +38,14 @@ constexpr size_t diffuserSliceStart(size_t diffuser) {
     return start;
 }
 
-// One piece per branch.
+// The inverse of PlateReverb::branchOfPiece: piece i holds branch i.
 constexpr size_t pieceOfBranch(size_t branch) { return branch; }
+static_assert([] {
+    for (size_t branch = 0; branch < PlateReverb::BRANCH_COUNT; ++branch) {
+        if (PlateReverb::branchOfPiece(pieceOfBranch(branch)) != branch) return false;
+    }
+    return true;
+}(), "each branch must sit in the piece that holds it");
 
 constexpr size_t branchSliceStart(size_t branch) {
     return pieceOfBranch(branch) == PlateReverb::DIFFUSER_PIECE ? diffuserSliceStart(PlateReverb::DIFFUSER_COUNT) : 0;
@@ -82,13 +88,13 @@ Pieces usablePieces(const PlateReverb::Memory& memory) {
 
 float* slice(float* piece, size_t start) { return piece == nullptr ? nullptr : piece + start; }
 
-float* branchMemory(const PlateReverb::Memory& memory, size_t branch) {
-    return slice(usablePieces(memory)[pieceOfBranch(branch)], branchSliceStart(branch));
+float* branchMemory(const Pieces& pieces, size_t branch) {
+    return slice(pieces[pieceOfBranch(branch)], branchSliceStart(branch));
 }
 
 template <size_t... I>
-std::array<Allpass, sizeof...(I)> diffusersIn(const PlateReverb::Memory& memory, std::index_sequence<I...>) {
-    float* piece = usablePieces(memory)[PlateReverb::DIFFUSER_PIECE];
+std::array<Allpass, sizeof...(I)> diffusersIn(const Pieces& pieces, std::index_sequence<I...>) {
+    float* piece = pieces[PlateReverb::DIFFUSER_PIECE];
     return {{Allpass(slice(piece, diffuserSliceStart(I)), DelayLine::framesToHold(PLATE_INPUT_DIFFUSER_FRAMES[I]),
                      PLATE_INPUT_DIFFUSER_FRAMES[I])...}};
 }
@@ -160,7 +166,7 @@ float PlateReverb::TankBranch::damped(float delayed) {
     return damped_;
 }
 
-float PlateReverb::TankBranch::decayed(float damped) const { return decay_ * damped; }
+float PlateReverb::TankBranch::decayed(float dampedDelayed) const { return decay_ * dampedDelayed; }
 
 float PlateReverb::TankBranch::tap(PlateTapLine line, size_t frames) const {
     switch (line) {
@@ -171,9 +177,11 @@ float PlateReverb::TankBranch::tap(PlateTapLine line, size_t frames) const {
     return 0.0f;
 }
 
-PlateReverb::PlateReverb(const Memory& memory)
-    : diffusers_(diffusersIn(memory, std::make_index_sequence<DIFFUSER_COUNT>{})),
-      branches_{{TankBranch(branchMemory(memory, 0), 0), TankBranch(branchMemory(memory, 1), 1)}} {
+PlateReverb::PlateReverb(const Memory& memory) : PlateReverb(usablePieces(memory)) {}
+
+PlateReverb::PlateReverb(const std::array<float*, MEMORY_PIECES>& pieces)
+    : diffusers_(diffusersIn(pieces, std::make_index_sequence<DIFFUSER_COUNT>{})),
+      branches_{{TankBranch(branchMemory(pieces, 0), 0), TankBranch(branchMemory(pieces, 1), 1)}} {
     dcBlocker_.setCornerHz(fx::plate::PLATE_INPUT_HIGHPASS_HZ);
     for (size_t i = 0; i < DIFFUSER_COUNT; ++i) diffusers_[i].setGain(fx::plate::PLATE_INPUT_DIFFUSER_GAINS[i]);
     for (size_t branch = 0; branch < BRANCH_COUNT; ++branch) {

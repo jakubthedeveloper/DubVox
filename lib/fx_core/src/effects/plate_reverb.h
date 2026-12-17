@@ -28,9 +28,10 @@ class PlateReverb {
  public:
     static constexpr size_t DIFFUSER_COUNT = fx::plate::PLATE_INPUT_DIFFUSER_FRAMES.size();
     static constexpr size_t BRANCH_COUNT = fx::plate::PLATE_BRANCHES;
-    // One piece per tank branch; the input diffusers share the first.
+    // One piece per tank branch, piece i holding branch i; the input diffusers share the first.
     static constexpr size_t MEMORY_PIECES = BRANCH_COUNT;
     static constexpr size_t DIFFUSER_PIECE = 0;
+    static constexpr size_t branchOfPiece(size_t piece) { return piece; }
     using Memory = std::array<MemoryPiece, MEMORY_PIECES>;
     // The second allpass of each branch never moves: a ModulatedAllpass held at its centre, for the taps inside its
     // line.
@@ -55,7 +56,7 @@ class PlateReverb {
 
     // The frames a piece needs: its tank branch, and in the first piece the input diffusers before it.
     static constexpr size_t framesNeeded(size_t piece) {
-        return (piece == DIFFUSER_PIECE ? diffusersFramesNeeded() : 0) + branchFramesNeeded(piece);
+        return (piece == DIFFUSER_PIECE ? diffusersFramesNeeded() : 0) + branchFramesNeeded(branchOfPiece(piece));
     }
 
     // One cycle of the tank: a signal passes both branches, every delay and allpass of each, once. The decay gain is
@@ -113,7 +114,7 @@ class PlateReverb {
 
      private:
         float damped(float delayed);
-        float decayed(float damped) const;
+        float decayed(float dampedDelayed) const;
 
         fx::dsp::ModulatedAllpass modulated_;
         fx::dsp::DelayLine firstDelay_;
@@ -126,6 +127,9 @@ class PlateReverb {
         float allpassTapScale_ = 1.0f;
         float damped_ = 0.0f;
     };
+
+    // Over the usable pieces (all null when any is missing or too small), found once by the public constructor.
+    explicit PlateReverb(const std::array<float*, MEMORY_PIECES>& pieces);
 
     float bandLimited(float input);
     float diffused(float input);

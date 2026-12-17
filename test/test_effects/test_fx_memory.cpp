@@ -36,7 +36,9 @@ void testTheDelayMemoryHasRoomForTheLongestDelayOnTheSlowestTape() {
 }
 
 // Every line of the plate holds its delay and the latest frame: the four input diffusers, and in a tank branch the
-// modulated allpass (its centre plus the excursion), the two delays and the allpass.
+// modulated allpass (its centre plus the excursion), the two delays and the allpass. Restated from fx::plate, so this
+// checks the sizes against the same rule written again; the independent check is the hand count in FX_CORE_PLAN.md
+// section 4.4 (17,146 and 16,245 frames).
 size_t diffusersFrames() {
     size_t frames = 0;
     for (size_t diffuser : fx::plate::PLATE_INPUT_DIFFUSER_FRAMES) frames += fx::dsp::DelayLine::framesToHold(diffuser);
@@ -71,13 +73,16 @@ void testTheReverbMemoryIsBothPiecesTogether() {
                              fx::effects::REVERB_MEMORY_FRAMES);
 }
 
-// The largest block of internal RAM free on the device before any task takes its stack: 112,064 bytes, the smaller of
-// the two firmwares measured (docs/platform/FACTS.md). The whole reverb (about 130 KiB) does not fit in it.
-constexpr size_t LARGEST_INTERNAL_BLOCK_BYTES = 112064;
+// Internal RAM has two blocks of at least 112,064 bytes each, before any task takes its stack (docs/platform/FACTS.md):
+// the DRAM block above _heap_start (112,064 bytes in the smaller of the two firmwares measured) and the D/IRAM block
+// (113,840 bytes). One piece goes in each; the whole reverb (about 130 KiB) fits in neither.
+constexpr size_t LARGE_INTERNAL_BLOCK_BYTES = 112064;
+constexpr size_t LARGE_INTERNAL_BLOCKS = 2;
 
-void testEachReverbPieceFitsInTheLargestBlockOfInternalRam() {
+void testEachReverbPieceFitsInOneOfTheTwoLargeBlocksOfInternalRam() {
+    TEST_ASSERT_TRUE(fx::effects::PlateReverb::MEMORY_PIECES <= LARGE_INTERNAL_BLOCKS);
     for (size_t frames : fx::effects::REVERB_MEMORY_PIECE_FRAMES) {
-        TEST_ASSERT_LESS_OR_EQUAL_size_t(LARGEST_INTERNAL_BLOCK_BYTES, frames * sizeof(float));
+        TEST_ASSERT_LESS_OR_EQUAL_size_t(LARGE_INTERNAL_BLOCK_BYTES, frames * sizeof(float));
     }
 }
 }  // namespace
@@ -88,5 +93,5 @@ void runFxMemoryTests() {
     RUN_TEST(testTheFirstReverbPieceHoldsTheInputDiffusersAndTheLeftTankBranch);
     RUN_TEST(testTheSecondReverbPieceHoldsTheRightTankBranch);
     RUN_TEST(testTheReverbMemoryIsBothPiecesTogether);
-    RUN_TEST(testEachReverbPieceFitsInTheLargestBlockOfInternalRam);
+    RUN_TEST(testEachReverbPieceFitsInOneOfTheTwoLargeBlocksOfInternalRam);
 }

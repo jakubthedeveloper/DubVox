@@ -48,8 +48,10 @@ size_t toneFramesToExactZero(double inputPeak);
 size_t allpassFramesToExactZero(size_t delayFrames, double gain, double inputPeak);
 
 // The plate at a decay time (within PLATE_SHORTEST_DECAY_S..PLATE_LONGEST_DECAY_S): its input stages, then its tank.
-// From formulas of its own, not the core's; the input stages are provable bounds, the tank's content and fall are
-// estimates checked against measurement (the plate's tails end at about half of the bound), not proofs.
+// From formulas of its own over fx::plate, not the core's code; it shares only the tank cycle's length with the core
+// (PlateReverb::tankCycleFrames, the sum of the configured lengths). The input stages are provable bounds, the tank's
+// content and fall are estimates checked against measurement (the plate's tails end at about half of the bound and a
+// reference tank in double falls faster than the bound assumes), not proofs.
 size_t plateFramesToExactZero(double decaySeconds, double inputPeak);
 
 // The plate's input stages in series, each ending its tail with zero input once all before it are silent: the
@@ -62,9 +64,11 @@ size_t plateInputFramesToExactZero(double inputPeak);
 // passes on at most that times its input peak).
 double plateDiffusedPeakBound(double inputPeak);
 
-// The longest tank cycle is an estimate (the fall of its first cycles measured 2.4 % slower than the group-delay
-// estimate at 0.55 s): this much longer covers it.
-inline constexpr double PLATE_CYCLE_SAFETY_FACTOR = 1.05;
+// A margin of the test-side bound, not a tuning of the plate: the plate never reads it. The longest tank cycle is an
+// estimate, and the tank's slowest modes (near DC) fall slower than decay^2 per estimated cycle at short decays: in a
+// reference tank in double 3 % slower at 0.4 s (test_tail_bounds), by a reviewer's analysis of the poles up to 6 % at
+// 0.55 s and 8 % at 0.4 s. Taking the cycle this much longer covers them with room.
+inline constexpr double PLATE_CYCLE_SAFETY_FACTOR = 1.3;
 
 // The slowest fall per frame the tank's bound assumes, an estimate checked against measurement: decay^2 per tank cycle,
 // a cycle taking at most the tank's longest group delay times PLATE_CYCLE_SAFETY_FACTOR (both delays of each branch,

@@ -116,3 +116,8 @@ none in this task (the reverb's guide page comes with T15b, when SPACE is smooth
 - Code B1: the tail-bound tests compute from `fx::plate`. Minors M1-M9 done.
 - DSP M1: allpass taps scaled by 1/(1-d2^2), as in the paper: noise gain -7.78 dB, loudest sine +0.42 dB, l1 norm 233 (limit 250), median voice peak at -3 dBFS now 0.60, at the output knee. DSP M2: safety factor 1.05. M3-M4 done; second limit `PLATE_NOISE_PEAK_GAIN_MAX` 2.
 - Open for T15b and Jakub: `PLATE_OUTPUT_GAIN` 0.18 against 0.175 (peak 0.58).
+
+### Round 2 review and round 3 (commit follows)
+
+- Round 2 reviews: `fx-architect` APPROVE (A1 resolved against FACTS.md; plan wording and the heap_caps_malloc entry applied by me). `fx-dsp-reviewer` APPROVE: M1 tap scale correct, memory split bit-identical, his round-1 "+0.55 dB at 2.7 kHz" was wrong (the loudest sine is about +0.4 dB, +-0.5 dB with grid and window). Minors: the 1.05 factor does not cover the slowest real pole at 0.25-0.65 s (nothing fails: the real tail ends at 0.38-0.47 of the bound), and the early-cycle test cannot see it. `fx-code-reviewer` CHANGES_REQUESTED: B1-a (TONE tail tests pinned numbers; T13 code, fixed here as it is the same file), B1-b (1.9 s literal), minors M-a to M-h.
+- Round 3: implementer DONE. Both blockers and all minors done. `PLATE_CYCLE_SAFETY_FACTOR` 1.3 (bound 27.6 s at 1.9 s, peak 1). New double-precision reference-tank test: red with 1.05 at 0.4 s only (its model measures -1.886e-4 at 0.55 s, the reviewer's -1.797e-4; 1.3 covers both). `tools/check.sh`: native 638 cases (634 passed, 4 skipped), pending exactly the 4 T15b click tests, builds ok; the plate output is bit-identical to round 2.

@@ -453,7 +453,8 @@ void testTheImpulseResponseFallsByTheDecayGainPerTankCycle() {
 
 // The tail bound's fall is an estimate (tail_bounds.h): every early cycle of the impulse response, at both ends of
 // SPACE and at the longest decay, falls at least as fast as the bound assumes. Measured: 65 to 73 dB a cycle at 0.55 s
-// against the bound's 51, 21 to 23 dB at 1.9 s against 13, 2.7 to 3.6 dB at 20 s against 1.2.
+// against the bound's 41, 21 to 23 dB at 1.9 s against 10.7, 2.7 to 3.6 dB at 20 s against 0.95. Broadband energy
+// cannot see the slowest modes near DC: test_tail_bounds checks the bound against a reference tank for those.
 constexpr float BOUND_DECAYS_S[] = {PLATE_DECAY_AT_SPACE_MIN_S, PLATE_DECAY_AT_SPACE_MAX_S, PLATE_LONGEST_DECAY_S};
 constexpr size_t BOUND_MEASURED_CYCLES = 3;
 
@@ -496,8 +497,9 @@ constexpr float SINE_STEPS_PER_OCTAVE = 6.0f;
 constexpr float SINE_LEVEL = 0.1f;
 constexpr float SINE_SETTLE_SECONDS = 2.5f;
 constexpr float SINE_MEASURED_SECONDS = 0.5f;
-// The most a steady sine gains through the plate at the top of SPACE: about +0.4 dB at the loudest by a fine sweep
-// (1/400 octave: +0.42 dB at 1011 Hz; the six steps per octave here find less), with margin. A reverb's gain for
+// The most a steady sine gains through the plate at the top of SPACE: about +0.4 dB at the loudest by a fine sweep,
+// +-0.5 dB depending on the grid's start and the window (1/400 octave: +0.42 dB at 1011 Hz; the six steps per octave
+// here find less), with margin. A reverb's gain for
 // single frequencies swings by about 8 dB around its noise gain, so holding this at -1.4 dB, where a -3 dBFS sine
 // (0.71) stays under the knee (0.6), would leave noise near -10 dB.
 constexpr float PLATE_SINE_GAIN_MAX_DB = 1.5f;

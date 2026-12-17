@@ -58,6 +58,7 @@ constexpr float SILENT_TAIL_SECONDS = 2.0f;
 constexpr float CLICK_MODULATION_HZ = 2.9f;
 constexpr float CLICK_SINE_HZ = 440.0f;
 constexpr float CLICK_RUN_SECONDS = 3.0f;
+constexpr float FULL_TURN = static_cast<float>(2.0 * fx::test::PI);
 // Halfway between two frames: the read is the mean of both, the strongest low-pass the interpolation gives.
 constexpr float HALF_FRAME_OFFSET = 0.5f;
 
@@ -244,8 +245,7 @@ void testASineThroughAMovingDelayHasNoClick() {
     allpass.setGain(GAIN);
     const Signal input = fx::test::sine(fx::test::framesFor(CLICK_RUN_SECONDS), CLICK_SINE_HZ, SINE_LEVEL);
     const Signal output = throughAllpass(allpass, input, sweptOffset(input.size(), CLICK_MODULATION_HZ));
-    const float pitchRatio = 1.0f + static_cast<float>(fx::test::PI * 2.0) * CLICK_MODULATION_HZ *
-                                        static_cast<float>(EXCURSION_FRAMES) /
+    const float pitchRatio = 1.0f + FULL_TURN * CLICK_MODULATION_HZ * static_cast<float>(EXCURSION_FRAMES) /
                                         static_cast<float>(fx::audio::SAMPLE_RATE_HZ);
 
     TEST_ASSERT_TRUE(fx::test::peak(output) > 0.0f);

@@ -1,11 +1,14 @@
 #include <unity.h>
 
 #include <algorithm>
+#include <array>
 #include <cmath>
 #include <cstddef>
 #include <limits>
+#include <vector>
 
 #include "audio_signal.h"
+#include "failure_messages.h"
 #include "dsp/delay_line.h"
 #include "dsp/svf.h"
 #include "effects/plate_reverb.h"
@@ -16,9 +19,11 @@
 namespace {
 // Corners and decay times chosen so the bounds can be worked out by hand.
 constexpr float SIXTH_OF_THE_SAMPLE_RATE_HZ = static_cast<float>(fx::audio::SAMPLE_RATE_HZ) / 6.0f;
-constexpr double PLATE_DECAY_S = 1.9;
+constexpr double PLATE_DECAY_S = static_cast<double>(fx::plate::PLATE_DECAY_AT_SPACE_MAX_S);
 constexpr double FULL_SCALE = 1.0;
 constexpr double HALF_THE_FLOOR = static_cast<double>(fx::audio::EXACT_ZERO_BELOW) / 2.0;
+// A filter gives one output more after its state is flushed.
+constexpr size_t OUTPUT_AFTER_FLUSH_FRAMES = 1;
 
 // Halving from 1: 0.5^49 = 1.8e-15 is not yet below 1e-15, 0.5^50 = 8.9e-16 is: 50 passes of 10 frames.
 void testHalvingFromOneTakesFiftyPasses() { TEST_ASSERT_EQUAL_size_t(500, fx::test::framesToFallBelow(1.0, 0.5, 10)); }
@@ -74,21 +79,32 @@ void testTheSvfBoundCoversTheTailOfTheSvfAtTheLowestToneCorner() {
     TEST_ASSERT_TRUE(lastNonZero < bound);
 }
 
-// Worked out by hand for 40 Hz, 50 ms and 16 frames (the configured TONE_AT_KNOB_MIN_HZ, TONE_SMOOTHING_MS and
-// TONE_COEFFICIENT_FRAMES; recompute them when those change): g = tan(pi 40 / 44100) = 0.0028495, a pole radius of
-// 0.9959783, so from 8 (the state bound) ln(1.25e-16) / ln(0.9959783) = 9086.8, 9087 samples, plus the one output
-// after the flush; 50 ms are 2205 frames; one coefficient step is 16.
-constexpr float LOWEST_TONE_CORNER_HZ = 40.0f;
-constexpr size_t SVF_FRAMES_AT_40_HZ = 9088;
-constexpr size_t TONE_SMOOTHING_FRAMES = 2205;
-constexpr size_t TONE_COEFFICIENT_STEP_FRAMES = 16;
+// The TONE bounds, computed here from fx::tone with the worked formula, so tuning TONE by ear does not break them. For
+// the configuration of T13 (40 Hz, 50 ms, 16 frames): g = tan(pi 40 / 44100) = 0.0028495, a pole radius of 0.9959783,
+// so from 8 (the state bound) ln(1e-15 / 8) / ln(0.9959783) = 9086.8, 9087 samples, plus the one output after the
+// flush, 9088; 50 ms are 2205 frames; one coefficient step is 16.
+constexpr double MS_PER_SECOND = 1000.0;
 
-void testTheSvfAtFortyHertzTakesNineThousandEightyEightSamples() {
-    TEST_ASSERT_EQUAL_size_t(SVF_FRAMES_AT_40_HZ, fx::test::svfFramesToExactZero(LOWEST_TONE_CORNER_HZ, FULL_SCALE));
+size_t expectedSvfFramesAtTheLowestToneCorner(double inputPeak) {
+    const double radius = fx::test::svfPoleRadius(fx::tone::TONE_AT_KNOB_MIN_HZ);
+    const double floorShare =
+        static_cast<double>(fx::audio::EXACT_ZERO_BELOW) / (fx::test::SVF_STATE_BOUND_PER_INPUT_PEAK * inputPeak);
+    return static_cast<size_t>(std::ceil(std::log(floorShare) / std::log(radius))) + OUTPUT_AFTER_FLUSH_FRAMES;
+}
+
+size_t toneSmoothingFrames() {
+    return static_cast<size_t>(std::ceil(static_cast<double>(fx::tone::TONE_SMOOTHING_MS) *
+                                         static_cast<double>(fx::audio::SAMPLE_RATE_HZ) / MS_PER_SECOND));
+}
+
+void testTheSvfAtTheLowestToneCornerFallsFromItsStateBoundByItsPoleRadius() {
+    TEST_ASSERT_EQUAL_size_t(expectedSvfFramesAtTheLowestToneCorner(FULL_SCALE),
+                             fx::test::svfFramesToExactZero(fx::tone::TONE_AT_KNOB_MIN_HZ, FULL_SCALE));
 }
 
 void testTheToneBoundIsTheSmoothingAndAStepThenTheSvfAtTheLowestCorner() {
-    TEST_ASSERT_EQUAL_size_t(TONE_SMOOTHING_FRAMES + TONE_COEFFICIENT_STEP_FRAMES + SVF_FRAMES_AT_40_HZ,
+    TEST_ASSERT_EQUAL_size_t(toneSmoothingFrames() + static_cast<size_t>(fx::tone::TONE_COEFFICIENT_FRAMES) +
+                                 expectedSvfFramesAtTheLowestToneCorner(FULL_SCALE),
                              fx::test::toneFramesToExactZero(FULL_SCALE));
 }
 
@@ -99,11 +115,11 @@ void testTheAllpassBoundIsWholePassesFromItsLinePeakPlusOneRound() {
 
 // ---- The plate. The expected bounds are computed here from fx::plate with the worked formulas, so tuning the plate by
 // ear does not break the tests; the hand arithmetic in the comments is for the configuration of T15a, at peak 1.
+// Restating a formula checks the code against the same formula written again: the hand arithmetic is the independent
+// check, and the reference tank below checks the tank's fall against a simulation.
 
-// The one-pole high-pass's output is at most twice its input peak; the bandwidth low-pass gives one output more after
-// its state is flushed.
+// The one-pole high-pass's output is at most twice its input peak.
 constexpr double HIGHPASS_PEAK_GAIN = 2.0;
-constexpr size_t OUTPUT_AFTER_FLUSH_FRAMES = 1;
 // A decay time is a fall of 3 decades of amplitude, and the tank passes the decay gain twice per cycle.
 constexpr double DECAY_DECADES_PER_PASS = -1.5;
 constexpr double PASSES_PER_CYCLE = 2.0;
@@ -210,18 +226,18 @@ void testThePlateDiffusedPeakIsTheHighpassPeakThroughEveryDiffuserBound() {
 
 // At 1.9 s the decay gain is 10^(-1.5 x 31990 / (44100 x 1.9)) = 0.267497 and decay diffusion 2 is 0.4175. The longest
 // cycle is 23 046 frames of delays, 1020 and 1369 x 1.7 / 0.3 (the modulated allpasses) and 2667 and 3936 x 1.4175 /
-// 0.5825: 52 651.8 frames, 55 284.4 with the safety factor, so the tank falls by ln(0.267497^2) / 55 284.4 =
-// -4.7704e-5 per frame, slower than any allpass ring. From 63.28 x 2.4 x 1.835 / 0.732503 = 380.46:
-// ln(380.46e15) / 4.7704e-5 = 848 566 frames, then a round of every line, 1021 + 6599 + 2668 + 5513 + 1370 + 6250 +
+// 0.5825: 52 651.8 frames, 68 447.3 with the safety factor of 1.3, so the tank falls by ln(0.267497^2) / 68 447.3 =
+// -3.8530e-5 per frame, slower than any allpass ring. From 63.28 x 2.4 x 1.835 / 0.732503 = 380.46:
+// ln(380.46e15) / 3.8530e-5 = 1 050 606 frames, then a round of every line, 1021 + 6599 + 2668 + 5513 + 1370 + 6250 +
 // 3937 + 4688 = 32 046.
-void testAtTheLongestSpaceTheTankFallsByTheDecayGainSquaredPerLongestCycle() {
+void testAtTheLongestSpaceTheTankBoundFollowsItsLongestCycle() {
     const Tank tank = tankAt(PLATE_DECAY_S);
     TEST_ASSERT_TRUE_MESSAGE(cycleLogPerFrame(tank) > tank.slowestRingLogPerFrame, "an allpass ring is slower");
     TEST_ASSERT_EQUAL_size_t(expectedTankFrames(tank, FULL_SCALE),
                              fx::test::plateTankFramesToExactZero(PLATE_DECAY_S, FULL_SCALE));
 }
 
-// At 0.2 s the decay gain is 3.6e-6 (a fall of -5.0e-4 per frame over the cycle with the safety factor), and decay
+// At 0.2 s the decay gain is 3.6e-6 (a fall of -4.05e-4 per frame over the cycle with the safety factor), and decay
 // diffusion 2 its floor, 0.25: the right modulated allpass's own ring, 0.7 per 1369 frames (-2.605e-4 per frame), is
 // the slowest. From 63.28 x 2.4 x 1.5 = 227.81: ln(227.81e15) / 2.605e-4 = 153 404 frames, then the round of 32 046.
 void testAtAShortDecayTheTankFollowsTheSlowestAllpassRing() {
@@ -229,6 +245,134 @@ void testAtAShortDecayTheTankFollowsTheSlowestAllpassRing() {
     TEST_ASSERT_TRUE_MESSAGE(tank.slowestRingLogPerFrame > cycleLogPerFrame(tank), "the cycle is slower");
     TEST_ASSERT_EQUAL_size_t(expectedTankFrames(tank, FULL_SCALE),
                              fx::test::plateTankFramesToExactZero(SHORT_PLATE_DECAY_S, FULL_SCALE));
+}
+
+// A reference of the plate's tank in double, written here from the paper (Dattorro 1997, figure 1) and fx::plate, to
+// measure how fast it really falls: per branch a Schroeder allpass at the modulated allpass's longest delay, a delay,
+// the damping, the decay gain, an allpass and a delay; the branches cross-fed. No flush, no input stages, no taps.
+
+// What is read is what was written `frames` writes ago.
+class ReferenceLine {
+ public:
+    explicit ReferenceLine(size_t frames) : cells_(frames, 0.0) {}
+    double oldest() const { return cells_[position_]; }
+    void write(double value) {
+        cells_[position_] = value;
+        if (++position_ == cells_.size()) position_ = 0;
+    }
+
+ private:
+    std::vector<double> cells_;
+    size_t position_ = 0;
+};
+
+// y = d - g x, the line takes x + g y (the core's form).
+class ReferenceAllpass {
+ public:
+    ReferenceAllpass(size_t frames, double gain) : line_(frames), gain_(gain) {}
+    double process(double x) {
+        const double y = line_.oldest() - gain_ * x;
+        line_.write(x + gain_ * y);
+        return y;
+    }
+
+ private:
+    ReferenceLine line_;
+    double gain_;
+};
+
+class ReferenceBranch {
+ public:
+    ReferenceBranch(size_t branch, double decay, double diffusion2)
+        : modulated_(fx::plate::PLATE_MODULATED_ALLPASS_FRAMES[branch] + fx::plate::PLATE_MODULATION_EXCURSION_FRAMES,
+                     -static_cast<double>(fx::plate::PLATE_DECAY_DIFFUSION_1)),
+          firstDelay_(fx::plate::PLATE_FIRST_DELAY_FRAMES[branch]),
+          allpass_(fx::plate::PLATE_TANK_ALLPASS_FRAMES[branch], diffusion2),
+          secondDelay_(fx::plate::PLATE_SECOND_DELAY_FRAMES[branch]),
+          decay_(decay) {}
+
+    double end() const { return secondDelay_.oldest(); }
+    void process(double input) {
+        const double delayed = firstDelay_.oldest();
+        firstDelay_.write(modulated_.process(input));
+        damped_ = delayed + static_cast<double>(fx::plate::PLATE_DAMPING) * (damped_ - delayed);
+        secondDelay_.write(allpass_.process(decay_ * damped_));
+    }
+
+ private:
+    ReferenceAllpass modulated_;
+    ReferenceLine firstDelay_;
+    ReferenceAllpass allpass_;
+    ReferenceLine secondDelay_;
+    double decay_;
+    double damped_ = 0.0;
+};
+
+// The decay of 0.4 s is below SPACE's but within the plate's range, where the tank's slowest modes outlast the cycle
+// estimate most. Measured here: -2.44e-4 per frame at 0.4 s, -1.886e-4 at 0.55 s, -5.22e-5 at 1.9 s, -7.8e-6 at 20 s
+// (from 6 to 12 s); the bound gives -2.02e-4, -1.47e-4, -3.85e-5 and -3.4e-6 (with a factor of 1.05 it gave -2.51e-4
+// at 0.4 s, faster than the tank: this test failed there).
+constexpr double REFERENCE_DECAYS_S[] = {0.4, static_cast<double>(fx::plate::PLATE_DECAY_AT_SPACE_MIN_S),
+                                         static_cast<double>(fx::plate::PLATE_DECAY_AT_SPACE_MAX_S),
+                                         static_cast<double>(fx::plate::PLATE_LONGEST_DECAY_S)};
+// The fall is measured from 6 s to 12 s after an impulse, when only the slowest modes are left (the slope settles
+// within 0.1 % by 5 s at the short decays), as the slope of the log RMS of 4096-frame windows (a least-squares line).
+constexpr double REFERENCE_FROM_S = 6.0;
+constexpr double REFERENCE_UNTIL_S = 12.0;
+constexpr size_t REFERENCE_WINDOW_FRAMES = 4096;
+
+// The natural log of the RMS of both branch ends, per window, from an impulse into both branches.
+std::vector<double> referenceLogRmsPerWindow(double decaySeconds) {
+    const Tank tank = tankAt(decaySeconds);
+    std::array<ReferenceBranch, fx::plate::PLATE_BRANCHES> branches{
+        {ReferenceBranch(0, tank.decay, tank.diffusion2), ReferenceBranch(1, tank.decay, tank.diffusion2)}};
+    const auto from = static_cast<size_t>(REFERENCE_FROM_S * fx::test::SAMPLE_RATE_HZ_DOUBLE);
+    const auto until = static_cast<size_t>(REFERENCE_UNTIL_S * fx::test::SAMPLE_RATE_HZ_DOUBLE);
+    std::vector<double> logRms;
+    double energy = 0.0;
+    for (size_t n = 0; n < until; ++n) {
+        const double input = n == 0 ? FULL_SCALE : 0.0;
+        const double leftEnd = branches[0].end();
+        const double rightEnd = branches[1].end();
+        branches[0].process(input + rightEnd);
+        branches[1].process(input + leftEnd);
+        if (n < from) continue;
+        energy += leftEnd * leftEnd + rightEnd * rightEnd;
+        if ((n - from + 1) % REFERENCE_WINDOW_FRAMES == 0) {
+            logRms.push_back(0.5 * std::log(energy / static_cast<double>(REFERENCE_WINDOW_FRAMES)));
+            energy = 0.0;
+        }
+    }
+    return logRms;
+}
+
+// The least-squares slope of the log RMS, per frame.
+double slopePerFrame(const std::vector<double>& logRms) {
+    const double count = static_cast<double>(logRms.size());
+    double meanX = 0.0;
+    double meanY = 0.0;
+    for (size_t i = 0; i < logRms.size(); ++i) {
+        meanX += static_cast<double>(i) / count;
+        meanY += logRms[i] / count;
+    }
+    double covariance = 0.0;
+    double variance = 0.0;
+    for (size_t i = 0; i < logRms.size(); ++i) {
+        covariance += (static_cast<double>(i) - meanX) * (logRms[i] - meanY);
+        variance += (static_cast<double>(i) - meanX) * (static_cast<double>(i) - meanX);
+    }
+    return covariance / variance / static_cast<double>(REFERENCE_WINDOW_FRAMES);
+}
+
+void testThePlateTankBoundFallsNoFasterThanAReferenceTank() {
+    for (double decay : REFERENCE_DECAYS_S) {
+        const double measured = slopePerFrame(referenceLogRmsPerWindow(decay));
+        const double bound = std::log(fx::test::plateTankFallPerFrame(decay));
+        if (bound < measured) {
+            fx::test::failWith("decay %.2f s: the bound falls by %.4e per frame, the reference tank by %.4e", decay,
+                               bound, measured);
+        }
+    }
 }
 
 // A tape at full speed spans the delay itself, plus the frame for the rounding of the offset and the positions.
@@ -255,14 +399,15 @@ void runTailBoundsTests() {
     RUN_TEST(testTheSvfPoleRadiusAtAQuarterOfTheSampleRateIsRootTwoLessOne);
     RUN_TEST(testTheSvfAtAQuarterOfTheSampleRateTakesFortyThreeSamples);
     RUN_TEST(testTheSvfBoundCoversTheTailOfTheSvfAtTheLowestToneCorner);
-    RUN_TEST(testTheSvfAtFortyHertzTakesNineThousandEightyEightSamples);
+    RUN_TEST(testTheSvfAtTheLowestToneCornerFallsFromItsStateBoundByItsPoleRadius);
     RUN_TEST(testTheToneBoundIsTheSmoothingAndAStepThenTheSvfAtTheLowestCorner);
     RUN_TEST(testTheAllpassBoundIsWholePassesFromItsLinePeakPlusOneRound);
     RUN_TEST(testThePlateBoundIsItsInputStagesThenItsTank);
     RUN_TEST(testThePlateInputStagesAreTheHighpassTheBandwidthAndEachDiffuserInSeries);
     RUN_TEST(testThePlateDiffusedPeakIsTheHighpassPeakThroughEveryDiffuserBound);
-    RUN_TEST(testAtTheLongestSpaceTheTankFallsByTheDecayGainSquaredPerLongestCycle);
+    RUN_TEST(testAtTheLongestSpaceTheTankBoundFollowsItsLongestCycle);
     RUN_TEST(testAtAShortDecayTheTankFollowsTheSlowestAllpassRing);
+    RUN_TEST(testThePlateTankBoundFallsNoFasterThanAReferenceTank);
     RUN_TEST(testAnUnwobblingTapeSpansTheDelayPlusTheRoundingFrame);
     RUN_TEST(testATapeAQuarterSlowerSpansAThirdMoreFramesRoundedUpPlusTheRoundingFrame);
     RUN_TEST(testTheMarginIsHalfAsLongAgainRoundedUp);
