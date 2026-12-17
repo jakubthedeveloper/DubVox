@@ -71,11 +71,21 @@ void testTheSvfBoundCoversTheTailOfTheSvfAtTheLowestToneCorner() {
     TEST_ASSERT_TRUE(lastNonZero < bound);
 }
 
+// Worked out by hand for 40 Hz, 50 ms and 16 frames (the configured TONE_AT_KNOB_MIN_HZ, TONE_SMOOTHING_MS and
+// TONE_COEFFICIENT_FRAMES; recompute them when those change): g = tan(pi 40 / 44100) = 0.0028495, a pole radius of
+// 0.9959783, so from 8 (the state bound) ln(1.25e-16) / ln(0.9959783) = 9086.8, 9087 samples, plus the one output
+// after the flush; 50 ms are 2205 frames; one coefficient step is 16.
+constexpr float LOWEST_TONE_CORNER_HZ = 40.0f;
+constexpr size_t SVF_FRAMES_AT_40_HZ = 9088;
+constexpr size_t TONE_SMOOTHING_FRAMES = 2205;
+constexpr size_t TONE_COEFFICIENT_STEP_FRAMES = 16;
+
+void testTheSvfAtFortyHertzTakesNineThousandEightyEightSamples() {
+    TEST_ASSERT_EQUAL_size_t(SVF_FRAMES_AT_40_HZ, fx::test::svfFramesToExactZero(LOWEST_TONE_CORNER_HZ, FULL_SCALE));
+}
+
 void testTheToneBoundIsTheSmoothingAndAStepThenTheSvfAtTheLowestCorner() {
-    const size_t smoothingFrames = static_cast<size_t>(
-        std::ceil(static_cast<double>(fx::tone::TONE_SMOOTHING_MS) * fx::test::SAMPLE_RATE_HZ_DOUBLE / 1000.0));
-    TEST_ASSERT_EQUAL_size_t(smoothingFrames + static_cast<size_t>(fx::tone::TONE_COEFFICIENT_FRAMES) +
-                                 fx::test::svfFramesToExactZero(fx::tone::TONE_AT_KNOB_MIN_HZ, FULL_SCALE),
+    TEST_ASSERT_EQUAL_size_t(TONE_SMOOTHING_FRAMES + TONE_COEFFICIENT_STEP_FRAMES + SVF_FRAMES_AT_40_HZ,
                              fx::test::toneFramesToExactZero(FULL_SCALE));
 }
 
@@ -119,6 +129,7 @@ void runTailBoundsTests() {
     RUN_TEST(testTheSvfPoleRadiusAtAQuarterOfTheSampleRateIsRootTwoLessOne);
     RUN_TEST(testTheSvfAtAQuarterOfTheSampleRateTakesFortyThreeSamples);
     RUN_TEST(testTheSvfBoundCoversTheTailOfTheSvfAtTheLowestToneCorner);
+    RUN_TEST(testTheSvfAtFortyHertzTakesNineThousandEightyEightSamples);
     RUN_TEST(testTheToneBoundIsTheSmoothingAndAStepThenTheSvfAtTheLowestCorner);
     RUN_TEST(testTheCombBoundIsWholePassesFromItsLinePeakPlusOneRound);
     RUN_TEST(testTheAllpassBoundIsWholePassesFromItsLinePeakPlusOneRound);

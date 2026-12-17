@@ -38,9 +38,9 @@ class Smoother {
 class TwoStageSmoother {
  public:
     explicit TwoStageSmoother(float startValue = 0.0f);
-    // Once, before the audio: the time to reach the target within 1 %, and how many frames each `next` stands for (at
-    // least 1; 1 is every frame. A block that only needs the value every N frames steps it every N frames, each stage
-    // then keeping keep^N per step). Not above 0 (also NaN) takes every target at once.
+    // Once, before the audio: the time to reach the target within 1 %, and how many frames each `next` stands for (1 is
+    // every frame, and so is anything below 1. A block that only needs the value every N frames steps it every N
+    // frames, each stage then keeping keep^N per step). Not above 0 (also NaN) takes every target at once.
     void setTimeMs(float msToWithinOnePercent, int framesPerStep = 1);
     // Once per block: the first call jumps to the target, later ones glide to it.
     void setTarget(float target);

@@ -152,6 +152,20 @@ void testALaterTargetGlides() {
     TEST_ASSERT_TRUE_MESSAGE(gliding < FIRST_TARGET && gliding > SECOND_TARGET, "the second target did not glide");
 }
 
+// Fewer than one frame per step means nothing; 0 and below step every frame, as 1 does.
+void testFramesPerStepBelowOneStepEveryFrame() {
+    for (int framesPerStep : {0, -EVERY_FRAME}) {
+        TwoStageSmoother given = stepping(fx::tone::TONE_SMOOTHING_MS, framesPerStep, STEP_LOW, STEP_HIGH);
+        TwoStageSmoother everyFrame = stepping(fx::tone::TONE_SMOOTHING_MS, EVERY_FRAME, STEP_LOW, STEP_HIGH);
+        for (size_t step = 1; step <= watchedSteps(fx::tone::TONE_SMOOTHING_MS, EVERY_FRAME); ++step) {
+            const float value = given.next();
+            if (!(value == everyFrame.next())) {
+                failWith("not stepped every frame", fx::tone::TONE_SMOOTHING_MS, framesPerStep, value);
+            }
+        }
+    }
+}
+
 // ln(1 / EXACT_ZERO_BELOW) / ln(100) smoothing times, from full scale, with the tail margin.
 void testWithTargetZeroItReachesExactZeroWithinTheBoundAndStaysThere() {
     for (float timeMs : SMOOTHING_TIMES_MS) {
@@ -178,4 +192,5 @@ void runTwoStageSmootherTests() {
     RUN_TEST(testTheFirstTargetIsTakenAtOnce);
     RUN_TEST(testALaterTargetGlides);
     RUN_TEST(testWithTargetZeroItReachesExactZeroWithinTheBoundAndStaysThere);
+    RUN_TEST(testFramesPerStepBelowOneStepEveryFrame);
 }

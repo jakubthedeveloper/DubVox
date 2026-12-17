@@ -37,7 +37,8 @@ size_t svfFramesToExactZero(float cornerHz, double inputPeak);
 
 // ToneFilter: its corner, stepped every TONE_COEFFICIENT_FRAMES, is within 1 % of where it goes after
 // TONE_SMOOTHING_MS and one step; from then on it is at least TONE_AT_KNOB_MIN_HZ, whose Svf bound follows. The
-// output blends the input (0) with the high-pass, so it is 0 with it.
+// output blends the input (0) with the high-pass, so it is 0 with it. The corner is never below the lowest, so the
+// Svf bound alone would do; the smoothing time and the step are conservative headroom for a corner still gliding.
 size_t toneFramesToExactZero(double inputPeak);
 
 // DampedComb: its line holds at most peak / (1 - g). With zero input the line takes g times the damping low-pass

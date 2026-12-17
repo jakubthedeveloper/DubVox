@@ -1,5 +1,6 @@
 #include "dsp/smoother.h"
 
+#include <algorithm>
 #include <cmath>
 
 #include "dsp/flush_to_zero.h"
@@ -59,7 +60,7 @@ TwoStageSmoother::TwoStageSmoother(float startValue) {
 // each stage keeps keep^N per step, which is the keep per frame of a time N times shorter.
 void TwoStageSmoother::setTimeMs(float msToWithinOnePercent, int framesPerStep) {
     const float stageMs = msToWithinOnePercent * (LN_OF_ONE_HUNDRED / TWO_STAGES_TIME_CONSTANTS_TO_ONE_PERCENT);
-    const float stageMsPerStep = stageMs / static_cast<float>(framesPerStep);
+    const float stageMsPerStep = stageMs / static_cast<float>(std::max(framesPerStep, 1));
     first_.setTimeMs(stageMsPerStep);
     second_.setTimeMs(stageMsPerStep);
 }

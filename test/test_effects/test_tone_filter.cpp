@@ -172,7 +172,8 @@ float cornerAt(float unit) {
     return TONE_AT_KNOB_MIN_HZ * std::pow(TONE_AT_KNOB_MAX_HZ / TONE_AT_KNOB_MIN_HZ, unit);
 }
 
-// One random setting per block across the whole range: the corner evenly in octaves, the amount on a straight line. Uniform noise in -1..1 is the source of the random numbers, so every run is the same.
+// One random setting per block across the whole range: the corner evenly in octaves, the amount on a straight line.
+// Uniform noise in -1..1 is the source of the random numbers, so every run is the same.
 class RandomSettings {
  public:
     RandomSettings(size_t frames, uint32_t seed)
