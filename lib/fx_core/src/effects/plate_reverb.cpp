@@ -26,59 +26,70 @@ constexpr float SAMPLE_RATE_HZ = static_cast<float>(fx::audio::SAMPLE_RATE_HZ);
 constexpr float DECAY_DECADES_PER_PASS = -1.5f;
 constexpr float EXCURSION_FRAMES = static_cast<float>(PLATE_MODULATION_EXCURSION_FRAMES);
 constexpr float NO_OFFSET = 0.0f;
-constexpr size_t NOT_MODULATED = 0;
+constexpr float TANK_CYCLE_FRAMES = static_cast<float>(PlateReverb::tankCycleFrames());
+using Pieces = std::array<float*, PlateReverb::MEMORY_PIECES>;
 
-// One cycle of the tank: a signal passes both branches, every delay and allpass of each, once.
-constexpr size_t tankCycleFrames() {
-    size_t frames = 0;
-    for (size_t branch = 0; branch < PlateReverb::BRANCH_COUNT; ++branch) {
-        frames += PLATE_MODULATED_ALLPASS_FRAMES[branch] + PLATE_FIRST_DELAY_FRAMES[branch] +
-                  PLATE_TANK_ALLPASS_FRAMES[branch] + PLATE_SECOND_DELAY_FRAMES[branch];
-    }
-    return frames;
-}
-constexpr float TANK_CYCLE_FRAMES = static_cast<float>(tankCycleFrames());
-
-// Where each slice starts: the diffusers one after the other, then the branches. Within a branch: the modulated
-// allpass, the first delay, the allpass, the second delay.
+// Where each slice starts in its piece. The first piece: the diffusers one after the other, then the left branch; the
+// second piece: the right branch. Within a branch: the modulated allpass, the first delay, the allpass, the second
+// delay.
 constexpr size_t diffuserSliceStart(size_t diffuser) {
     size_t start = 0;
     for (size_t i = 0; i < diffuser; ++i) start += DelayLine::framesToHold(PLATE_INPUT_DIFFUSER_FRAMES[i]);
     return start;
 }
 
-constexpr size_t branchSliceStart(size_t branch) {
-    size_t start = diffuserSliceStart(PlateReverb::DIFFUSER_COUNT);
-    for (size_t i = 0; i < branch; ++i) start += PlateReverb::branchFramesNeeded(i);
-    return start;
-}
+// One piece per branch.
+constexpr size_t pieceOfBranch(size_t branch) { return branch; }
 
-static_assert(PlateReverb::BRANCH_COUNT == 2, "Dattorro's tank has a left and a right branch");
-static_assert(branchSliceStart(PlateReverb::BRANCH_COUNT) == PlateReverb::framesNeeded(),
-              "the slices must fill exactly the frames the plate asks for");
+constexpr size_t branchSliceStart(size_t branch) {
+    return pieceOfBranch(branch) == PlateReverb::DIFFUSER_PIECE ? diffuserSliceStart(PlateReverb::DIFFUSER_COUNT) : 0;
+}
 
 constexpr size_t modulatedFrames(size_t branch) {
     return ModulatedAllpass::framesNeeded(PLATE_MODULATED_ALLPASS_FRAMES[branch], PLATE_MODULATION_EXCURSION_FRAMES);
 }
 constexpr size_t firstDelayFrames(size_t branch) { return DelayLine::framesToHold(PLATE_FIRST_DELAY_FRAMES[branch]); }
 constexpr size_t allpassFrames(size_t branch) {
-    return ModulatedAllpass::framesNeeded(PLATE_TANK_ALLPASS_FRAMES[branch], NOT_MODULATED);
+    return ModulatedAllpass::framesNeeded(PLATE_TANK_ALLPASS_FRAMES[branch],
+                                          PlateReverb::TANK_ALLPASS_EXCURSION_FRAMES);
 }
 constexpr size_t secondDelayFrames(size_t branch) {
     return DelayLine::framesToHold(PLATE_SECOND_DELAY_FRAMES[branch]);
 }
 
-// The memory the lines are cut from, or none (null) when it is missing or too small: every line is then empty,
-// reads 0 and never touches the memory.
-float* usableMemory(float* memory, size_t frames) {
-    return (memory != nullptr && frames >= PlateReverb::framesNeeded()) ? memory : nullptr;
+static_assert(PlateReverb::BRANCH_COUNT == 2, "Dattorro's tank has a left and a right branch");
+static_assert(diffuserSliceStart(PlateReverb::DIFFUSER_COUNT) == PlateReverb::diffusersFramesNeeded(),
+              "the diffusers' slices must fill exactly the frames they ask for");
+static_assert([] {
+    for (size_t branch = 0; branch < PlateReverb::BRANCH_COUNT; ++branch) {
+        const size_t end = branchSliceStart(branch) + modulatedFrames(branch) + firstDelayFrames(branch) +
+                           allpassFrames(branch) + secondDelayFrames(branch);
+        if (end != PlateReverb::framesNeeded(pieceOfBranch(branch))) return false;
+    }
+    return true;
+}(), "the slices must fill exactly the frames each piece asks for");
+
+// The pieces the lines are cut from, or none (all null) when any piece is missing or too small: every line is then
+// empty, reads 0 and never touches any piece.
+Pieces usablePieces(const PlateReverb::Memory& memory) {
+    Pieces pieces{};
+    for (size_t piece = 0; piece < PlateReverb::MEMORY_PIECES; ++piece) {
+        if (memory[piece].buffer == nullptr || memory[piece].frames < PlateReverb::framesNeeded(piece)) return Pieces{};
+        pieces[piece] = memory[piece].buffer;
+    }
+    return pieces;
 }
 
-float* slice(float* memory, size_t start) { return memory == nullptr ? nullptr : memory + start; }
+float* slice(float* piece, size_t start) { return piece == nullptr ? nullptr : piece + start; }
+
+float* branchMemory(const PlateReverb::Memory& memory, size_t branch) {
+    return slice(usablePieces(memory)[pieceOfBranch(branch)], branchSliceStart(branch));
+}
 
 template <size_t... I>
-std::array<Allpass, sizeof...(I)> diffusersIn(float* memory, std::index_sequence<I...>) {
-    return {{Allpass(slice(memory, diffuserSliceStart(I)), DelayLine::framesToHold(PLATE_INPUT_DIFFUSER_FRAMES[I]),
+std::array<Allpass, sizeof...(I)> diffusersIn(const PlateReverb::Memory& memory, std::index_sequence<I...>) {
+    float* piece = usablePieces(memory)[PlateReverb::DIFFUSER_PIECE];
+    return {{Allpass(slice(piece, diffuserSliceStart(I)), DelayLine::framesToHold(PLATE_INPUT_DIFFUSER_FRAMES[I]),
                      PLATE_INPUT_DIFFUSER_FRAMES[I])...}};
 }
 
@@ -100,6 +111,14 @@ float decayDiffusionFor(float decay) {
     return std::clamp(decay + fx::plate::PLATE_DECAY_DIFFUSION_2_ABOVE_DECAY, fx::plate::PLATE_DECAY_DIFFUSION_2_MIN,
                       fx::plate::PLATE_DECAY_DIFFUSION_2_MAX);
 }
+
+// The Schroeder allpass's line takes x + g y = (1 - g^2) x + g d; the paper's lattice (Dattorro 1997, figure 1) takes
+// x + g d from its own line. So this line holds (1 - g^2) times the paper's, which its output taps read: the taps are
+// scaled back by 1 / (1 - g^2).
+float paperNodeScale(float gain) { return 1.0f / (1.0f - gain * gain); }
+
+// Each branch takes the diffused input with the end of the other branch added.
+float branchInput(float diffusedInput, float otherBranchEnd) { return diffusedInput + otherBranchEnd; }
 }  // namespace
 
 PlateReverb::TankBranch::TankBranch(float* memory, size_t branch)
@@ -107,7 +126,7 @@ PlateReverb::TankBranch::TankBranch(float* memory, size_t branch)
                  PLATE_MODULATION_EXCURSION_FRAMES),
       firstDelay_(slice(memory, modulatedFrames(branch)), firstDelayFrames(branch)),
       allpass_(slice(memory, modulatedFrames(branch) + firstDelayFrames(branch)), allpassFrames(branch),
-               PLATE_TANK_ALLPASS_FRAMES[branch], NOT_MODULATED),
+               PLATE_TANK_ALLPASS_FRAMES[branch], TANK_ALLPASS_EXCURSION_FRAMES),
       secondDelay_(slice(memory, modulatedFrames(branch) + firstDelayFrames(branch) + allpassFrames(branch)),
                    secondDelayFrames(branch)),
       firstDelayFrames_(PLATE_FIRST_DELAY_FRAMES[branch]),
@@ -118,7 +137,9 @@ PlateReverb::TankBranch::TankBranch(float* memory, size_t branch)
 
 void PlateReverb::TankBranch::setDecay(float decay) {
     decay_ = decay;
-    allpass_.setGain(decayDiffusionFor(decay));
+    const float diffusion = decayDiffusionFor(decay);
+    allpass_.setGain(diffusion);
+    allpassTapScale_ = paperNodeScale(diffusion);
 }
 
 float PlateReverb::TankBranch::end() const { return secondDelay_.readBeforeWrite(secondDelayFrames_); }
@@ -129,7 +150,7 @@ void PlateReverb::TankBranch::process(float input, float offsetFrames) {
     const float modulated = modulated_.process(input, offsetFrames);
     const float delayed = firstDelay_.readBeforeWrite(firstDelayFrames_);
     firstDelay_.write(flushToZero(modulated));
-    const float diffused = allpass_.process(decay_ * damped(delayed), NO_OFFSET);
+    const float diffused = allpass_.process(decayed(damped(delayed)), NO_OFFSET);
     secondDelay_.write(flushToZero(diffused));
 }
 
@@ -139,19 +160,20 @@ float PlateReverb::TankBranch::damped(float delayed) {
     return damped_;
 }
 
+float PlateReverb::TankBranch::decayed(float damped) const { return decay_ * damped; }
+
 float PlateReverb::TankBranch::tap(PlateTapLine line, size_t frames) const {
     switch (line) {
         case PlateTapLine::FirstDelay: return firstDelay_.read(frames);
-        case PlateTapLine::Allpass: return allpass_.tap(frames);
+        case PlateTapLine::Allpass: return allpassTapScale_ * allpass_.tap(frames);
         case PlateTapLine::SecondDelay: return secondDelay_.read(frames);
     }
     return 0.0f;
 }
 
-PlateReverb::PlateReverb(float* memory, size_t frames)
-    : diffusers_(diffusersIn(usableMemory(memory, frames), std::make_index_sequence<DIFFUSER_COUNT>{})),
-      branches_{{TankBranch(slice(usableMemory(memory, frames), branchSliceStart(0)), 0),
-                 TankBranch(slice(usableMemory(memory, frames), branchSliceStart(1)), 1)}} {
+PlateReverb::PlateReverb(const Memory& memory)
+    : diffusers_(diffusersIn(memory, std::make_index_sequence<DIFFUSER_COUNT>{})),
+      branches_{{TankBranch(branchMemory(memory, 0), 0), TankBranch(branchMemory(memory, 1), 1)}} {
     dcBlocker_.setCornerHz(fx::plate::PLATE_INPUT_HIGHPASS_HZ);
     for (size_t i = 0; i < DIFFUSER_COUNT; ++i) diffusers_[i].setGain(fx::plate::PLATE_INPUT_DIFFUSER_GAINS[i]);
     for (size_t branch = 0; branch < BRANCH_COUNT; ++branch) {
@@ -170,9 +192,9 @@ float PlateReverb::process(float input) {
     const float diffusedInput = diffused(bandLimited(dcBlocker_.process(input)));
     const float leftEnd = branches_[0].end();
     const float rightEnd = branches_[1].end();
-    branches_[0].process(diffusedInput + rightEnd, modulationOffset(0));
-    branches_[1].process(diffusedInput + leftEnd, modulationOffset(1));
-    return level_ * sumOfTaps();
+    branches_[0].process(branchInput(diffusedInput, rightEnd), modulationOffset(0));
+    branches_[1].process(branchInput(diffusedInput, leftEnd), modulationOffset(1));
+    return leveled(sumOfTaps());
 }
 
 // The paper's bandwidth, a one-pole low-pass y = b x + (1 - b) y[-1]; its state is fed back, so it is flushed.
@@ -196,4 +218,6 @@ float PlateReverb::sumOfTaps() const {
     }
     return fx::plate::PLATE_OUTPUT_GAIN * sum;
 }
+
+float PlateReverb::leveled(float plate) const { return level_ * plate; }
 }  // namespace fx::effects

@@ -235,9 +235,11 @@ static_assert(PLATE_LONGEST_DECAY_S >= PLATE_DECAY_AT_SPACE_MAX_S && PLATE_LONGE
 // ---- The plate (T15a): Dattorro's plate (Dattorro, "Effect Design Part 1: Reverberator and Other Filters", JAES
 // 45(9), 1997, figure 1 and table 2). Every length is the paper's at 29761 Hz times 44100 / 29761 (1.4818), rounded.
 // Not in the paper: a one-pole high-pass on the input keeps DC and the lowest rumble out of the tank. The tank passes
-// DC at gain 1 / (1 - g) on each branch (g the decay gain) and the paper's taps do not cancel it, so without it the
-// plate's gain at DC would be PLATE_OUTPUT_GAIN (2 - 4 (1 + d) g) / (1 - g), d the decay diffusion 2: 28 times
-// PLATE_OUTPUT_GAIN at the longest decay.
+// DC at gain 1 / (1 - g) on each branch (g the decay gain) and the paper's taps do not cancel it: at DC the first
+// delays hold x / (1 - g), the allpasses' nodes g x / ((1 - g) (1 - d)) (d the decay diffusion 2) and the second delays
+// g x / (1 - g), and the taps sum two first-delay taps more than they take away, take away four allpass taps and
+// cancel the second delays. So without it the plate's gain at DC would be PLATE_OUTPUT_GAIN (2 - 4 g / (1 - d)) /
+// (1 - g): 43 times PLATE_OUTPUT_GAIN at the longest decay.
 // An octave below a low voice, so it takes 1 dB off 80 Hz.
 inline constexpr float PLATE_INPUT_HIGHPASS_HZ = 40.0f;
 static_assert(PLATE_INPUT_HIGHPASS_HZ >= 10.0f && PLATE_INPUT_HIGHPASS_HZ <= 200.0f,
@@ -312,7 +314,8 @@ static_assert([] {
 }(), "each of PLATE_MODULATION_RATES_HZ must be between 0.2 and 3, and the two must differ");
 
 // The output: the sum of the paper's left and right outputs (table 2), each tap a line of a branch read some frames
-// after its input, added or taken away. Mono: the two outputs are summed, so the plate keeps all fourteen taps.
+// after its input, added or taken away. Mono: the two outputs are summed, so the plate keeps all fourteen taps. The tap
+// table is tuning, so it lives here with its types; PlateReverb reads it. An allpass tap reads the paper's node.
 enum class PlateTapLine { FirstDelay, Allpass, SecondDelay };
 struct PlateTap {
     size_t branch;
@@ -352,9 +355,9 @@ static_assert([] {
     return true;
 }(), "each of PLATE_OUTPUT_TAPS must read inside its line, after its input, with a sign of +1 or -1");
 // The gain of the summed taps, so the plate's level is moderate (paper: 0.6 on each output; T15b sets the makeup by
-// ear). At the top of SPACE steady noise comes out about 8 dB below the input, so a vowel or a melodica note peaking at
-// -3 dBFS (the CLIP threshold) mostly peaks under the output clip's knee (median 0.58 over 98..784 Hz); a reverb's
-// gain for single frequencies swings by about 8 dB around that.
+// ear). At the top of SPACE steady noise comes out about 8 dB below the input, so a vowel peaking at -3 dBFS (the CLIP
+// threshold) mostly peaks under the output clip's knee (0.6; median 0.58 over 98..784 Hz) and a melodica note near it
+// (median 0.63); a reverb's gain for single frequencies swings by about 8 dB around that.
 inline constexpr float PLATE_OUTPUT_GAIN = 0.18f;
 static_assert(PLATE_OUTPUT_GAIN > 0.0f && PLATE_OUTPUT_GAIN <= 1.0f, "PLATE_OUTPUT_GAIN must be above 0 and at most 1");
 }  // namespace fx::plate

@@ -10,6 +10,7 @@
 #include "audio_signal.h"
 #include "click_detector.h"
 #include "dsp/modulated_allpass.h"
+#include "failure_messages.h"
 #include "generators.h"
 #include "tail_bounds.h"
 
@@ -57,7 +58,8 @@ constexpr float SILENT_TAIL_SECONDS = 2.0f;
 constexpr float CLICK_MODULATION_HZ = 2.9f;
 constexpr float CLICK_SINE_HZ = 440.0f;
 constexpr float CLICK_RUN_SECONDS = 3.0f;
-constexpr float TWO_PI = 6.28318530717959f;
+// Halfway between two frames: the read is the mean of both, the strongest low-pass the interpolation gives.
+constexpr float HALF_FRAME_OFFSET = 0.5f;
 
 std::vector<float> memoryFor(size_t centreFrames, size_t excursionFrames) {
     return std::vector<float>(ModulatedAllpass::framesNeeded(centreFrames, excursionFrames));
@@ -99,6 +101,17 @@ void testAtTheCentreDelayTheGainIsOneAtEveryFrequency() { assertFlatAtOffset(NO_
 
 void testAtAWholeFrameOffsetTheGainIsOneAtEveryFrequency() {
     assertFlatAtOffset(static_cast<float>(EXCURSION_FRAMES));
+}
+
+// Between frames the read is a convex mix of two frames, a filter a with |a| <= 1, and the allpass then is
+// (a - g) / (1 - g a), which maps |a| <= 1 into itself: no frequency gains.
+void testAtAnOffsetBetweenFramesNoFrequencyGains() {
+    for (float hz : FLAT_FREQUENCIES_HZ) {
+        const float gainDb = gainDbAtFixedDelay(HALF_FRAME_OFFSET, hz);
+        if (gainDb > FLAT_TOLERANCE_DB) {
+            fx::test::failWith("%.0f Hz gains %.3f dB", static_cast<double>(hz), static_cast<double>(gainDb));
+        }
+    }
 }
 
 void testWhileTheOffsetSweepsTheFullExcursionItStaysFiniteAndBounded() {
@@ -231,7 +244,8 @@ void testASineThroughAMovingDelayHasNoClick() {
     allpass.setGain(GAIN);
     const Signal input = fx::test::sine(fx::test::framesFor(CLICK_RUN_SECONDS), CLICK_SINE_HZ, SINE_LEVEL);
     const Signal output = throughAllpass(allpass, input, sweptOffset(input.size(), CLICK_MODULATION_HZ));
-    const float pitchRatio = 1.0f + TWO_PI * CLICK_MODULATION_HZ * static_cast<float>(EXCURSION_FRAMES) /
+    const float pitchRatio = 1.0f + static_cast<float>(fx::test::PI * 2.0) * CLICK_MODULATION_HZ *
+                                        static_cast<float>(EXCURSION_FRAMES) /
                                         static_cast<float>(fx::audio::SAMPLE_RATE_HZ);
 
     TEST_ASSERT_TRUE(fx::test::peak(output) > 0.0f);
@@ -246,6 +260,7 @@ void runModulatedAllpassTests() {
     RUN_TEST(testItWritesOnlyInsideItsMemory);
     RUN_TEST(testAtTheCentreDelayTheGainIsOneAtEveryFrequency);
     RUN_TEST(testAtAWholeFrameOffsetTheGainIsOneAtEveryFrequency);
+    RUN_TEST(testAtAnOffsetBetweenFramesNoFrequencyGains);
     RUN_TEST(testWhileTheOffsetSweepsTheFullExcursionItStaysFiniteAndBounded);
     RUN_TEST(testAnOffsetAboveTheExcursionIsKeptAtTheExcursion);
     RUN_TEST(testAnOffsetBelowTheExcursionIsKeptAtTheExcursion);

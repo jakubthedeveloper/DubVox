@@ -9,6 +9,7 @@
 
 #include "analyzers.h"
 #include "audio_signal.h"
+#include "box_memory.h"
 #include "dsp/flush_to_zero.h"
 #include "dsp/one_pole_highpass.h"
 #include "dsp/soft_clip.h"
@@ -71,20 +72,9 @@ size_t expectedDelayFrames(float delayMs) {
     return static_cast<size_t>(std::lround(static_cast<double>(delayMs) * fx::test::SAMPLE_RATE_HZ_DOUBLE / 1000.0));
 }
 
-// Owns the buffers the chain works in.
-struct ChainMemory {
-    std::vector<float> delayBuffer = std::vector<float>(fx::effects::DELAY_MEMORY_FRAMES);
-    std::vector<uint32_t> delayPositions = std::vector<uint32_t>(fx::effects::DELAY_MEMORY_FRAMES);
-    std::vector<float> reverbBuffer = std::vector<float>(fx::effects::REVERB_MEMORY_FRAMES);
-    fx::effects::FxMemory memory() {
-        return {delayBuffer.data(), delayPositions.data(), delayBuffer.size(), reverbBuffer.data(),
-                reverbBuffer.size()};
-    }
-};
-
 // The chain gets its parameters once per block, as from the box.
 Signal throughChain(const FxParameters& parameters, const Signal& voice) {
-    ChainMemory memory;
+    fx::test::BoxMemory memory;
     WetChain chain(memory.memory(), TapeCharacter::none());
     Signal wet(voice.size());
     const size_t block = fx::audio::BLOCK_FRAMES;
@@ -220,8 +210,8 @@ void testWithToneAmountZeroTheRepeatsAreTheDelayAloneThroughTheOutputStage() {
 void testWithToneAmountZeroTheReverbInputIsTheVoiceAlone() {
     const FxParameters parameters = plainParameters(0.0f, FULL_REVERB);
     const Signal voice = fullScaleNoise();
-    std::vector<float> reverbMemory(fx::effects::REVERB_MEMORY_FRAMES);
-    PlateReverb plate(reverbMemory.data(), reverbMemory.size());
+    fx::test::ReverbMemory reverbMemory;
+    PlateReverb plate(reverbMemory.pieces());
     plate.set(parameters.reverbLevel, parameters.reverbDecaySeconds);
     Signal expected;
     for (float sample : voice) expected.push_back(softClip(plate.process(sample)));
@@ -253,8 +243,8 @@ void testWithoutSendTheWetSignalIsTheSoftClippedPlateOfTheToneOfTheVoice() {
     const Signal voice = fullScaleNoise();
     ToneFilter voiceTone;
     voiceTone.set(parameters.toneHz, parameters.toneAmount);
-    std::vector<float> reverbMemory(fx::effects::REVERB_MEMORY_FRAMES);
-    PlateReverb plate(reverbMemory.data(), reverbMemory.size());
+    fx::test::ReverbMemory reverbMemory;
+    PlateReverb plate(reverbMemory.pieces());
     plate.set(parameters.reverbLevel, parameters.reverbDecaySeconds);
     Signal expected;
     for (float sample : voice) expected.push_back(softClip(plate.process(voiceTone.process(sample))));
@@ -274,8 +264,8 @@ void testWithSendAndReverbTheWetSignalIsTheRepeatsPlusThePlateOfRepeatsAndVoice(
     repeatTone.set(parameters.toneHz, parameters.toneAmount);
     ToneFilter voiceTone;
     voiceTone.set(parameters.toneHz, parameters.toneAmount);
-    std::vector<float> reverbMemory(fx::effects::REVERB_MEMORY_FRAMES);
-    PlateReverb plate(reverbMemory.data(), reverbMemory.size());
+    fx::test::ReverbMemory reverbMemory;
+    PlateReverb plate(reverbMemory.pieces());
     plate.set(parameters.reverbLevel, parameters.reverbDecaySeconds);
     Signal expected;
     for (float sample : voice) {

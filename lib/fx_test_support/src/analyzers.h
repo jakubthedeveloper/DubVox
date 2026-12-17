@@ -32,6 +32,11 @@ float amplitudeAt(const Signal& signal, float frequencyHz, double sampleRateHz);
 // What happened to one frequency between `input` and `output`, in dB. The input must contain it.
 float gainDbAt(const Signal& input, const Signal& output, float frequencyHz);
 
+// The signal through a one-pole low-pass at `cornerHz`, a measuring filter of the tests' own: the impulse-invariant
+// image of an RC low-pass, y += (1 - e^(-2 pi fc / fs)) (x - y), from rest. Gain 1 at DC, -3 dB at the corner for
+// corners far below fs / 2.
+Signal lowpassed(const Signal& signal, float cornerHz);
+
 // The first frame whose absolute value is above `threshold`.
 std::optional<size_t> firstArrival(const Signal& signal, float threshold);
 

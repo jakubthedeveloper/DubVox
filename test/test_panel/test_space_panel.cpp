@@ -359,7 +359,8 @@ void testSpaceAtMaximumTailEndsInExactZerosWithoutNanOrSubnormalAfterANoiseBurst
     assertTailEndsInExactZeros(noiseBurstThenSilence(), framesOf(NOISE_BURST_SECONDS), FULL_SCALE, "noise burst");
 }
 
-// The rough plate had about +20 dB gain at DC, so a noise burst's own small mean came out 0.002 over the run.
+// A reverb tank can hold DC for as long as its tail: a noise burst's own small mean, gained by a tank that passes DC,
+// would sit on the output as an offset long after the burst, which a speaker or the next stage does not want.
 void testSpaceAtMaximumLeavesNoDcAfterANoiseBurst() {
     assertNoDcOffset(noiseBurstThenSilence());
 }

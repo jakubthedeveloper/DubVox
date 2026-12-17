@@ -1,6 +1,7 @@
 #include <unity.h>
 
 #include <algorithm>
+#include <array>
 #include <cmath>
 #include <cstddef>
 #include <cstdint>
@@ -11,7 +12,7 @@
 
 #include "analyzers.h"
 #include "audio_signal.h"
-#include "dsp/one_pole_lowpass.h"
+#include "box_memory.h"
 #include "effects/fx_memory.h"
 #include "effects/plate_reverb.h"
 #include "failure_messages.h"
@@ -20,7 +21,7 @@
 #include "tail_bounds.h"
 
 using fx::effects::PlateReverb;
-using fx::effects::REVERB_MEMORY_FRAMES;
+using fx::effects::REVERB_MEMORY_PIECE_FRAMES;
 using fx::plate::PLATE_DECAY_AT_SPACE_MAX_S;
 using fx::plate::PLATE_DECAY_AT_SPACE_MIN_S;
 using fx::plate::PLATE_LONGEST_DECAY_S;
@@ -36,7 +37,6 @@ constexpr double DB_PER_ENERGY_DECADE = 10.0;
 constexpr uint32_t NOISE_SEED = 41;
 constexpr size_t GUARD_FRAMES = 1;
 constexpr float GUARD_VALUE = 0.123f;
-constexpr size_t NO_MEMORY_POINTER_FRAMES = REVERB_MEMORY_FRAMES;
 constexpr double SAMPLE_RATE_HZ = fx::test::SAMPLE_RATE_HZ_DOUBLE;
 constexpr double MS_PER_SECOND = 1000.0;
 
@@ -46,8 +46,8 @@ size_t framesForMs(float ms) { return fx::test::framesFor(ms / static_cast<float
 
 // A plate on memory full of NaN, as memory handed over may hold anything.
 struct PlateOnMemory {
-    std::vector<float> memory = std::vector<float>(REVERB_MEMORY_FRAMES, std::numeric_limits<float>::quiet_NaN());
-    PlateReverb plate{memory.data(), memory.size()};
+    fx::test::ReverbMemory memory{std::numeric_limits<float>::quiet_NaN()};
+    PlateReverb plate{memory.pieces()};
 
     explicit PlateOnMemory(float decaySeconds, float level = FULL_LEVEL) { plate.set(level, decaySeconds); }
 };
@@ -79,24 +79,20 @@ Signal followedBySilence(Signal input, float silenceSeconds) {
 
 // ---- 1. Wet only ----
 
-// Every allpass on the way in has a direct part, and so has the tank's modulated allpass, so an impulse reaches the
-// start of both first delays at once: the shortest path through the plate is the shortest tap on a first delay.
-constexpr size_t shortestPathFrames() {
-    size_t shortest = std::numeric_limits<size_t>::max();
-    for (const fx::plate::PlateTap& tap : fx::plate::PLATE_OUTPUT_TAPS) {
-        if (tap.line == fx::plate::PlateTapLine::FirstDelay) shortest = std::min(shortest, tap.frames);
-    }
-    return shortest;
-}
 constexpr float WET_ONLY_SECONDS = 0.1f;
 
-void testThePlateIsWetOnlyAndStartsAfterTheShortestPath() {
+void testThePlateGivesNothingBeforeTheShortestPath() {
     const Signal response = impulseResponse(PLATE_DECAY_AT_SPACE_MAX_S, WET_ONLY_SECONDS);
-    const size_t first = shortestPathFrames();
+    const size_t first = PlateReverb::shortestPathFrames();
     for (size_t n = 0; n < first; ++n) {
         if (response[n] != 0.0f) fx::test::failWith("output at frame %zu, before the shortest path %zu", n, first);
     }
-    TEST_ASSERT_TRUE_MESSAGE(response[first] != 0.0f, "nothing at the end of the shortest path");
+}
+
+void testThePlateAnswersAtTheEndOfTheShortestPath() {
+    const Signal response = impulseResponse(PLATE_DECAY_AT_SPACE_MAX_S, WET_ONLY_SECONDS);
+    TEST_ASSERT_TRUE_MESSAGE(response[PlateReverb::shortestPathFrames()] != 0.0f,
+                             "nothing at the end of the shortest path");
 }
 
 // ---- 2. The decay means seconds ----
@@ -261,7 +257,7 @@ void testAtTheLongestSpaceTheTailIsDenseAfterAHundredMilliseconds() { assertDens
 constexpr float DC_INPUT = 0.1f;
 constexpr float DC_SECONDS = 5.0f;
 // The plate's gain for a steady DC input: 0 once settled, as its input high-pass passes no DC (without it the tank
-// would hold DC at 1 / (1 - decay), up to 28 times PLATE_OUTPUT_GAIN). The step into the DC goes through as a pulse
+// would hold DC at 1 / (1 - decay), up to 43 times PLATE_OUTPUT_GAIN). The step into the DC goes through as a pulse
 // of a few milliseconds, which the plate answers like a click: measured 0.171 at both decays, with margin.
 constexpr float PLATE_DC_GAIN_MAX = 0.25f;
 // The mean of the output over the 5 s after a full-scale noise burst: the high-pass keeps the burst's own small mean
@@ -317,7 +313,7 @@ void assertTheTailEndsInExactZeros(float decaySeconds) {
 
     TEST_ASSERT_TRUE_MESSAGE(lastNonZero > 0, "no tail");
     if (lastNonZero >= bound) fx::test::failWith("non-zero %zu frames after the noise, bound %zu", lastNonZero, bound);
-    for (float cell : plate.memory) TEST_ASSERT_TRUE_MESSAGE(cell == 0.0f, "a buffer cell is not exactly 0");
+    TEST_ASSERT_TRUE_MESSAGE(plate.memory.everyCellIs(0.0f), "a memory cell is not exactly 0");
     for (size_t n = 0; n < fx::test::framesFor(STAYS_SILENT_SECONDS); ++n) {
         TEST_ASSERT_TRUE_MESSAGE(plate.plate.process(0.0f) == 0.0f, "not exactly 0 after the time limit");
     }
@@ -335,11 +331,16 @@ void testAtTheLongestDecayTheTailEndsInExactZeros() { assertTheTailEndsInExactZe
 constexpr float MOVING_SECONDS = 20.0f;
 constexpr uint32_t MOVING_SEED = 43;
 // The peak gain of a linear system for any input within a peak is the sum of the magnitudes of its impulse response
-// (the l1 norm; e.g. Oppenheim and Schafer, Discrete-Time Signal Processing, BIBO stability). The plate is linear
-// for each setting, its l1 norm grows with the decay and is largest at PLATE_LONGEST_DECAY_S (measured 217 there, by
-// the test below); moving the decay or the level between blocks only changes gains below 1, and the modulation only
-// moves the delays by 24 frames, so the plate's output stays within it (noise peaks far lower: a bound for any input).
+// (the l1 norm; e.g. Oppenheim and Schafer, Discrete-Time Signal Processing, BIBO stability). Provable: the frozen
+// tank's loop is two branches each passing the decay gain once, so its gain per cycle is at most decay^2 < 1, and every
+// allpass, the modulated ones at any delay too, has |H| <= 1 (a delay read between two frames is a convex mix of them,
+// and (a - g) / (1 - g a) maps |a| <= 1 into itself), so the plate is stable at every setting. Measured, not proven:
+// the l1 norm is largest at PLATE_LONGEST_DECAY_S, 233 there (the test below), and the settings and delays moving
+// (decay and level between blocks, gains below 1; the modulation, 24 frames of thousands) keep the output within it. A
+// bound for any input: noise peaks far lower.
 constexpr float PLATE_PEAK_GAIN_MAX = 250.0f;
+// What the 20 s run of full-scale noise with the settings jumping measures: 1.07 times the noise's peak, with margin.
+constexpr float PLATE_NOISE_PEAK_GAIN_MAX = 2.0f;
 // The l1 norm is summed until the impulse response has fallen this far: the rest adds under 0.1 %.
 constexpr float L1_NORM_SECONDS = 50.0f;
 
@@ -355,8 +356,8 @@ float decayAt(float share) {
     return PLATE_SHORTEST_DECAY_S * std::pow(PLATE_LONGEST_DECAY_S / PLATE_SHORTEST_DECAY_S, share);
 }
 
-void testWithDecayAndLevelJumpingEveryBlockTheOutputStaysFiniteAndBounded() {
-    const Signal noise = fullScaleNoise(MOVING_SECONDS);
+// Full-scale noise through the plate with the decay and the level set at random every block.
+Signal outputWithSettingsJumping(const Signal& noise) {
     const size_t block = fx::audio::BLOCK_FRAMES;
     const size_t blocks = noise.size() / block;
     const Signal decayShares = randomShares(blocks, MOVING_SEED);
@@ -368,11 +369,25 @@ void testWithDecayAndLevelJumpingEveryBlockTheOutputStaysFiniteAndBounded() {
         plate.plate.set(levels[b], decayAt(decayShares[b]));
         for (size_t n = b * block; n < (b + 1) * block; ++n) output.push_back(plate.plate.process(noise[n]));
     }
+    return output;
+}
 
+void testWithDecayAndLevelJumpingEveryBlockTheOutputStaysFinite() {
+    const Signal output = outputWithSettingsJumping(fullScaleNoise(MOVING_SECONDS));
+    TEST_ASSERT_TRUE(fx::test::peak(output) > 0.0f);
     TEST_ASSERT_FALSE(fx::test::containsNanOrInf(output));
     TEST_ASSERT_FALSE(fx::test::containsSubnormal(output));
-    TEST_ASSERT_TRUE(fx::test::peak(output) > 0.0f);
-    TEST_ASSERT_TRUE(fx::test::peak(output) <= PLATE_PEAK_GAIN_MAX * fx::test::peak(noise));
+}
+
+void testWithDecayAndLevelJumpingEveryBlockTheOutputStaysUnderThePeakGainBound() {
+    const Signal noise = fullScaleNoise(MOVING_SECONDS);
+    TEST_ASSERT_TRUE(fx::test::peak(outputWithSettingsJumping(noise)) <= PLATE_PEAK_GAIN_MAX * fx::test::peak(noise));
+}
+
+void testWithDecayAndLevelJumpingEveryBlockNoiseStaysUnderItsMeasuredPeakGain() {
+    const Signal noise = fullScaleNoise(MOVING_SECONDS);
+    const float gain = fx::test::peak(outputWithSettingsJumping(noise)) / fx::test::peak(noise);
+    if (gain > PLATE_NOISE_PEAK_GAIN_MAX) fx::test::failWith("peak gain %.2f", static_cast<double>(gain));
 }
 
 void testTheImpulseResponseAtTheLongestDecaySumsInMagnitudeToBelowThePeakGainBound() {
@@ -386,15 +401,8 @@ void testTheImpulseResponseAtTheLongestDecaySumsInMagnitudeToBelowThePeakGainBou
 
 // ---- 7. The tank's loop gain per cycle ----
 
-// One cycle of the tank: both branches' delays and allpasses, left then right.
-constexpr size_t cycleFrames() {
-    size_t frames = 0;
-    for (size_t branch = 0; branch < fx::plate::PLATE_BRANCHES; ++branch) {
-        frames += fx::plate::PLATE_MODULATED_ALLPASS_FRAMES[branch] + fx::plate::PLATE_FIRST_DELAY_FRAMES[branch] +
-                  fx::plate::PLATE_TANK_ALLPASS_FRAMES[branch] + fx::plate::PLATE_SECOND_DELAY_FRAMES[branch];
-    }
-    return frames;
-}
+// A decay time is a fall of 60 dB: 3 decades of amplitude.
+constexpr double DECAY_DECADES = -3.0;
 // From 1 s up: below it, the modulated allpasses' own ringing (0.7 per 1369 frames, about 72 dB a cycle) and the
 // frequencies they delay longest outlast the decay gain's fall.
 constexpr float CYCLE_DECAYS_S[] = {1.0f, PLATE_DECAY_AT_SPACE_MAX_S, 3.0f, 5.0f, 10.0f, PLATE_LONGEST_DECAY_S};
@@ -412,7 +420,8 @@ constexpr float CYCLE_FALL_TOLERANCE_SHARE = 0.2f;
 
 // The fall per cycle the decay gain gives: decay^2 = 10^(-3 L_cycle / (fs T60)), in dB.
 float expectedCycleFallDb(float decaySeconds) {
-    return static_cast<float>(-3.0 * DB_PER_AMPLITUDE_DECADE_DOUBLE * static_cast<double>(cycleFrames()) /
+    return static_cast<float>(DECAY_DECADES * DB_PER_AMPLITUDE_DECADE_DOUBLE *
+                              static_cast<double>(PlateReverb::tankCycleFrames()) /
                               (SAMPLE_RATE_HZ * static_cast<double>(decaySeconds)));
 }
 
@@ -423,13 +432,11 @@ double energyOf(const Signal& signal) {
 }
 
 void testTheImpulseResponseFallsByTheDecayGainPerTankCycle() {
-    const size_t cycle = cycleFrames();
+    const size_t cycle = PlateReverb::tankCycleFrames();
     const size_t frames = (FIRST_MEASURED_CYCLE + MEASURED_CYCLES + 1) * cycle;
     for (float decay : CYCLE_DECAYS_S) {
-        fx::dsp::OnePoleLowpass lowpass;
-        lowpass.setCornerHz(CYCLE_LOWPASS_HZ);
-        Signal response = impulseResponse(decay, static_cast<float>(frames) / static_cast<float>(SAMPLE_RATE_HZ));
-        for (float& sample : response) sample = lowpass.process(sample);
+        const Signal response = fx::test::lowpassed(
+            impulseResponse(decay, static_cast<float>(frames) / static_cast<float>(SAMPLE_RATE_HZ)), CYCLE_LOWPASS_HZ);
         for (size_t c = FIRST_MEASURED_CYCLE; c < FIRST_MEASURED_CYCLE + MEASURED_CYCLES; ++c) {
             const double before = energyOf(fx::test::slice(response, c * cycle, cycle));
             const double after = energyOf(fx::test::slice(response, (c + 1) * cycle, cycle));
@@ -444,6 +451,31 @@ void testTheImpulseResponseFallsByTheDecayGainPerTankCycle() {
     }
 }
 
+// The tail bound's fall is an estimate (tail_bounds.h): every early cycle of the impulse response, at both ends of
+// SPACE and at the longest decay, falls at least as fast as the bound assumes. Measured: 65 to 73 dB a cycle at 0.55 s
+// against the bound's 51, 21 to 23 dB at 1.9 s against 13, 2.7 to 3.6 dB at 20 s against 1.2.
+constexpr float BOUND_DECAYS_S[] = {PLATE_DECAY_AT_SPACE_MIN_S, PLATE_DECAY_AT_SPACE_MAX_S, PLATE_LONGEST_DECAY_S};
+constexpr size_t BOUND_MEASURED_CYCLES = 3;
+
+void testEveryEarlyTankCycleFallsAtLeastAsFastAsTheTailBoundAssumes() {
+    const size_t cycle = PlateReverb::tankCycleFrames();
+    const size_t frames = (FIRST_MEASURED_CYCLE + BOUND_MEASURED_CYCLES + 1) * cycle;
+    for (float decay : BOUND_DECAYS_S) {
+        const Signal response = impulseResponse(decay, static_cast<float>(frames) / static_cast<float>(SAMPLE_RATE_HZ));
+        const double boundDb = DB_PER_AMPLITUDE_DECADE_DOUBLE * static_cast<double>(cycle) *
+                               std::log10(fx::test::plateTankFallPerFrame(static_cast<double>(decay)));
+        for (size_t c = FIRST_MEASURED_CYCLE; c < FIRST_MEASURED_CYCLE + BOUND_MEASURED_CYCLES; ++c) {
+            const double before = energyOf(fx::test::slice(response, c * cycle, cycle));
+            const double after = energyOf(fx::test::slice(response, (c + 1) * cycle, cycle));
+            const double fallDb = DB_PER_ENERGY_DECADE * std::log10(after / before);
+            if (!(fallDb <= boundDb)) {
+                fx::test::failWith("decay %.2f s, cycle %zu: %.2f dB, the bound assumes %.2f",
+                                   static_cast<double>(decay), c, fallDb, boundDb);
+            }
+        }
+    }
+}
+
 // ---- 8. Level ----
 
 constexpr float NOISE_RMS = 0.1f;
@@ -452,8 +484,9 @@ constexpr float UNIFORM_PEAK_PER_RMS = 1.7320508f;
 constexpr float LEVEL_SETTLE_SECONDS = 3.0f;
 constexpr float LEVEL_MEASURED_SECONDS = 2.0f;
 // The plate's level for steady noise at the top of SPACE (T15b sets the makeup by ear), measured -7.8 dB: below -6 dB,
-// so a vowel or melodica note peaking at the CLIP threshold (-3 dBFS) mostly peaks under the output clip's knee
-// (median 0.58 over 98..784 Hz, against 0.72 at -6 dB), and above -10 dB, so the reverb still sits near the voice.
+// so a vowel or melodica note peaking at the CLIP threshold (-3 dBFS) peaks about at the output clip's knee or under
+// it (median 0.60 over 98..784 Hz, knee 0.6, against 0.74 at -6 dB), and above -10 dB, so the reverb still sits near
+// the voice.
 constexpr float PLATE_NOISE_GAIN_MIN_DB = -10.0f;
 constexpr float PLATE_NOISE_GAIN_MAX_DB = -6.0f;
 // Steady sines from 50 Hz to 10 kHz, six to the octave.
@@ -463,9 +496,10 @@ constexpr float SINE_STEPS_PER_OCTAVE = 6.0f;
 constexpr float SINE_LEVEL = 0.1f;
 constexpr float SINE_SETTLE_SECONDS = 2.5f;
 constexpr float SINE_MEASURED_SECONDS = 0.5f;
-// The most a steady sine gains through the plate at the top of SPACE: measured +0.15 dB at the loudest of 1/24-octave
-// steps (462 Hz), with margin. A reverb's gain for single frequencies swings by about 8 dB around its noise gain,
-// so holding this at -1.4 dB, where a -3 dBFS sine (0.71) stays under the knee (0.6), would leave noise near -10 dB.
+// The most a steady sine gains through the plate at the top of SPACE: about +0.4 dB at the loudest by a fine sweep
+// (1/400 octave: +0.42 dB at 1011 Hz; the six steps per octave here find less), with margin. A reverb's gain for
+// single frequencies swings by about 8 dB around its noise gain, so holding this at -1.4 dB, where a -3 dBFS sine
+// (0.71) stays under the knee (0.6), would leave noise near -10 dB.
 constexpr float PLATE_SINE_GAIN_MAX_DB = 1.5f;
 
 float steadyGainDb(const Signal& input) {
@@ -507,33 +541,93 @@ void testNoSteadySineGainsMoreThanTheLimit() {
 
 // ---- Memory ----
 
-void assertSilentForNoise(float* memory, size_t frames) {
-    PlateReverb plate(memory, frames);
+constexpr size_t ONE_FRAME = 1;
+
+// The plate's pieces of `frames` each, every one between guard frames, all cells GUARD_VALUE.
+class GuardedPieces {
+ public:
+    explicit GuardedPieces(const std::array<size_t, PlateReverb::MEMORY_PIECES>& frames) {
+        for (size_t piece = 0; piece < PlateReverb::MEMORY_PIECES; ++piece) {
+            cells_[piece].assign(GUARD_FRAMES + frames[piece] + GUARD_FRAMES, GUARD_VALUE);
+        }
+    }
+
+    PlateReverb::Memory pieces() {
+        PlateReverb::Memory memory{};
+        for (size_t piece = 0; piece < PlateReverb::MEMORY_PIECES; ++piece) {
+            memory[piece] = {cells_[piece].data() + GUARD_FRAMES, cells_[piece].size() - 2 * GUARD_FRAMES};
+        }
+        return memory;
+    }
+
+    bool guardsUntouched() const {
+        for (const std::vector<float>& cells : cells_) {
+            if (cells.front() != GUARD_VALUE || cells.back() != GUARD_VALUE) return false;
+        }
+        return true;
+    }
+
+    bool everyCellUntouched() const {
+        for (const std::vector<float>& cells : cells_) {
+            for (float cell : cells) {
+                if (cell != GUARD_VALUE) return false;
+            }
+        }
+        return true;
+    }
+
+ private:
+    std::array<std::vector<float>, PlateReverb::MEMORY_PIECES> cells_;
+};
+
+// The frames each piece needs, with one piece a frame short.
+std::array<size_t, PlateReverb::MEMORY_PIECES> withAPieceOneFrameShort(size_t shortPiece) {
+    std::array<size_t, PlateReverb::MEMORY_PIECES> frames = REVERB_MEMORY_PIECE_FRAMES;
+    frames[shortPiece] -= ONE_FRAME;
+    return frames;
+}
+
+Signal noiseThroughPlateOn(const PlateReverb::Memory& memory) {
+    PlateReverb plate(memory);
     plate.set(FULL_LEVEL, PLATE_DECAY_AT_SPACE_MAX_S);
-    for (float sample : throughPlate(plate, fullScaleNoise(STABILITY_NOISE_SECONDS))) {
-        TEST_ASSERT_TRUE_MESSAGE(sample == 0.0f, "not exactly 0");
+    return throughPlate(plate, fullScaleNoise(STABILITY_NOISE_SECONDS));
+}
+
+void assertSilent(const Signal& output) {
+    for (float sample : output) TEST_ASSERT_TRUE_MESSAGE(sample == 0.0f, "not exactly 0");
+}
+
+void testThePlateWritesOnlyInsideItsMemoryPieces() {
+    GuardedPieces memory(REVERB_MEMORY_PIECE_FRAMES);
+    TEST_ASSERT_TRUE(fx::test::peak(noiseThroughPlateOn(memory.pieces())) > 0.0f);
+    TEST_ASSERT_TRUE_MESSAGE(memory.guardsUntouched(), "a guard frame was written");
+}
+
+void testWithAPieceOneFrameShortThePlateIsSilent() {
+    for (size_t piece = 0; piece < PlateReverb::MEMORY_PIECES; ++piece) {
+        GuardedPieces memory(withAPieceOneFrameShort(piece));
+        assertSilent(noiseThroughPlateOn(memory.pieces()));
     }
 }
 
-void testWithTooLittleMemoryThePlateIsSilentAndLeavesTheMemoryAround() {
-    std::vector<float> memoryWithGuards(GUARD_FRAMES + REVERB_MEMORY_FRAMES - 1 + GUARD_FRAMES, GUARD_VALUE);
-    assertSilentForNoise(memoryWithGuards.data() + GUARD_FRAMES, REVERB_MEMORY_FRAMES - 1);
-    for (float cell : memoryWithGuards) TEST_ASSERT_EQUAL_FLOAT(GUARD_VALUE, cell);
+void testWithAPieceOneFrameShortThePlateLeavesEveryPieceAlone() {
+    for (size_t piece = 0; piece < PlateReverb::MEMORY_PIECES; ++piece) {
+        GuardedPieces memory(withAPieceOneFrameShort(piece));
+        noiseThroughPlateOn(memory.pieces());
+        if (!memory.everyCellUntouched()) fx::test::failWith("piece %zu short: a cell was written", piece);
+    }
 }
 
-void testWithNoMemoryThePlateIsSilent() {
-    assertSilentForNoise(nullptr, 0);
-    assertSilentForNoise(nullptr, NO_MEMORY_POINTER_FRAMES);
-}
+void testWithNoMemoryThePlateIsSilent() { assertSilent(noiseThroughPlateOn(PlateReverb::Memory{})); }
 
-void testThePlateWritesOnlyInsideItsMemory() {
-    std::vector<float> memoryWithGuards(GUARD_FRAMES + REVERB_MEMORY_FRAMES + GUARD_FRAMES, GUARD_VALUE);
-    PlateReverb plate(memoryWithGuards.data() + GUARD_FRAMES, REVERB_MEMORY_FRAMES);
-    plate.set(FULL_LEVEL, PLATE_DECAY_AT_SPACE_MAX_S);
-    throughPlate(plate, fullScaleNoise(STABILITY_NOISE_SECONDS));
-
-    TEST_ASSERT_EQUAL_FLOAT(GUARD_VALUE, memoryWithGuards.front());
-    TEST_ASSERT_EQUAL_FLOAT(GUARD_VALUE, memoryWithGuards.back());
+// A piece without a buffer, though its frame count is enough.
+void testWithAPieceMissingThePlateIsSilent() {
+    for (size_t piece = 0; piece < PlateReverb::MEMORY_PIECES; ++piece) {
+        GuardedPieces memory(REVERB_MEMORY_PIECE_FRAMES);
+        PlateReverb::Memory pieces = memory.pieces();
+        pieces[piece].buffer = nullptr;
+        assertSilent(noiseThroughPlateOn(pieces));
+    }
 }
 
 void testFullScaleNoiseGivesNoNanOrInf() {
@@ -564,10 +658,13 @@ static_assert(!std::is_copy_assignable_v<PlateReverb>, "two plates must never sh
 
 void runPlateReverbTests() {
     // Before the others: an overrun would corrupt the memory they use.
-    RUN_TEST(testThePlateWritesOnlyInsideItsMemory);
-    RUN_TEST(testWithTooLittleMemoryThePlateIsSilentAndLeavesTheMemoryAround);
+    RUN_TEST(testThePlateWritesOnlyInsideItsMemoryPieces);
+    RUN_TEST(testWithAPieceOneFrameShortThePlateIsSilent);
+    RUN_TEST(testWithAPieceOneFrameShortThePlateLeavesEveryPieceAlone);
     RUN_TEST(testWithNoMemoryThePlateIsSilent);
-    RUN_TEST(testThePlateIsWetOnlyAndStartsAfterTheShortestPath);
+    RUN_TEST(testWithAPieceMissingThePlateIsSilent);
+    RUN_TEST(testThePlateGivesNothingBeforeTheShortestPath);
+    RUN_TEST(testThePlateAnswersAtTheEndOfTheShortestPath);
     RUN_TEST(testTheMeasuredDecayTimeIsNearTheSetting);
     RUN_TEST(testTheDecayTimeAtTheTopOfSpaceIsWithinAQuarterOfTheSetting);
     RUN_TEST(testALongerDecaySettingGivesALongerTail);
@@ -583,9 +680,12 @@ void runPlateReverbTests() {
     RUN_TEST(testAtTheShortestSpaceTheTailEndsInExactZeros);
     RUN_TEST(testAtTheLongestSpaceTheTailEndsInExactZeros);
     RUN_TEST(testAtTheLongestDecayTheTailEndsInExactZeros);
-    RUN_TEST(testWithDecayAndLevelJumpingEveryBlockTheOutputStaysFiniteAndBounded);
+    RUN_TEST(testWithDecayAndLevelJumpingEveryBlockTheOutputStaysFinite);
+    RUN_TEST(testWithDecayAndLevelJumpingEveryBlockTheOutputStaysUnderThePeakGainBound);
+    RUN_TEST(testWithDecayAndLevelJumpingEveryBlockNoiseStaysUnderItsMeasuredPeakGain);
     RUN_TEST(testTheImpulseResponseAtTheLongestDecaySumsInMagnitudeToBelowThePeakGainBound);
     RUN_TEST(testTheImpulseResponseFallsByTheDecayGainPerTankCycle);
+    RUN_TEST(testEveryEarlyTankCycleFallsAtLeastAsFastAsTheTailBoundAssumes);
     RUN_TEST(testForSteadyNoiseThePlateIsNearTheInputLevel);
     RUN_TEST(testNoSteadySineGainsMoreThanTheLimit);
     RUN_TEST(testFullScaleNoiseGivesNoNanOrInf);

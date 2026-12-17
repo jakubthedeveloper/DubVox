@@ -108,3 +108,11 @@ none in this task (the reverb's guide page comes with T15b, when SPACE is smooth
 - `fx-dsp-reviewer`: APPROVE, minors M1-M5. M1: the allpass taps are (1-g^2) times the paper's. M2: the tail bound is an estimate, 2.4 % short at 0.55 s, so add a safety factor of about 1.05. M3-M4: comments. M5: cost.
 - `fx-architect`: CHANGES_REQUESTED. A1 (blocking): the 133,564-byte reverb buffer cannot be one block in internal RAM with the stock build, so the plate must take its memory in two pieces, or the device is built with Bluetooth compiled out. This contradicts the brief ("FxMemory unchanged"), so it goes to Jakub. A2: plan 4.5 needs the plate's CPU estimate (50-70 % of the audio core at -Os) and a fix order. A3: notes for T15b.
 - Native suite time 5-9.5 min; noted.
+
+### Round 2 (commit follows)
+
+- Implementer: DONE. `tools/check.sh`: native 637 cases (633 passed, 4 skipped), pending exactly the 4 T15b click tests red, builds ok.
+- Architect A1 (Jakub decided, 2026-12-17): the plate takes its memory in two pieces (17,146 and 16,245 frames), `FxMemory` carries `reverbPieces`. Output is bit-identical to round 1 with the tap scale at 1.
+- Code B1: the tail-bound tests compute from `fx::plate`. Minors M1-M9 done.
+- DSP M1: allpass taps scaled by 1/(1-d2^2), as in the paper: noise gain -7.78 dB, loudest sine +0.42 dB, l1 norm 233 (limit 250), median voice peak at -3 dBFS now 0.60, at the output knee. DSP M2: safety factor 1.05. M3-M4 done; second limit `PLATE_NOISE_PEAK_GAIN_MAX` 2.
+- Open for T15b and Jakub: `PLATE_OUTPUT_GAIN` 0.18 against 0.175 (peak 0.58).

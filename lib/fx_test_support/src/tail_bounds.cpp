@@ -7,6 +7,7 @@
 
 #include "audio_signal.h"
 #include "dsp/delay_line.h"
+#include "effects/plate_reverb.h"
 #include "fx_config.h"
 
 namespace fx::test {
@@ -40,21 +41,10 @@ double allpassRingLogPerFrame(size_t delayFrames, double gain) {
     return std::log(std::fabs(gain)) / static_cast<double>(delayFrames);
 }
 
-// The tank cycle of the plate: every delay and allpass of both branches.
-double plateCycleFrames() {
-    double frames = 0.0;
-    for (size_t branch = 0; branch < fx::plate::PLATE_BRANCHES; ++branch) {
-        frames += static_cast<double>(fx::plate::PLATE_MODULATED_ALLPASS_FRAMES[branch] +
-                                      fx::plate::PLATE_FIRST_DELAY_FRAMES[branch] +
-                                      fx::plate::PLATE_TANK_ALLPASS_FRAMES[branch] +
-                                      fx::plate::PLATE_SECOND_DELAY_FRAMES[branch]);
-    }
-    return frames;
-}
-
 // g = 10^(-1.5 L / (fs T60)): the cycle passes it twice and falls by 10^(-3) in T60 (Moorer's rule on the tank).
 double plateDecayGain(double decaySeconds) {
-    return std::pow(10.0, DECAY_DECADES / 2.0 * plateCycleFrames() / (SAMPLE_RATE_HZ_DOUBLE * decaySeconds));
+    const double cycleFrames = static_cast<double>(fx::effects::PlateReverb::tankCycleFrames());
+    return std::pow(10.0, DECAY_DECADES / 2.0 * cycleFrames / (SAMPLE_RATE_HZ_DOUBLE * decaySeconds));
 }
 
 // Dattorro's decay diffusion 2: the decay gain plus a step, between a floor and a ceiling.
@@ -68,36 +58,36 @@ size_t modulatedAllpassLongestFrames(size_t branch) {
     return fx::plate::PLATE_MODULATED_ALLPASS_FRAMES[branch] + fx::plate::PLATE_MODULATION_EXCURSION_FRAMES;
 }
 
-// The input stages in series, from the plate's input to the tank: the frames until the diffused input is exact 0,
-// and the peak it can reach before.
-struct InputStages {
-    size_t frames;
-    double diffusedPeak;
-};
+double diffuserGain(size_t diffuser) { return static_cast<double>(fx::plate::PLATE_INPUT_DIFFUSER_GAINS[diffuser]); }
+}  // namespace
 
-InputStages plateInputStages(double inputPeak) {
+size_t plateInputFramesToExactZero(double inputPeak) {
     const double bandwidthLoss = 1.0 - static_cast<double>(fx::plate::PLATE_BANDWIDTH);
     const double highpassPeak = HIGHPASS_PEAK_GAIN_BOUND * inputPeak;
     size_t frames = onePoleFramesToExactZero(fx::plate::PLATE_INPUT_HIGHPASS_HZ, inputPeak) +
                     framesToFallBelow(highpassPeak, bandwidthLoss, 1) + 1;
     double peak = highpassPeak;
     for (size_t i = 0; i < fx::plate::PLATE_INPUT_DIFFUSER_FRAMES.size(); ++i) {
-        const double gain = static_cast<double>(fx::plate::PLATE_INPUT_DIFFUSER_GAINS[i]);
-        frames += allpassFramesToExactZero(fx::plate::PLATE_INPUT_DIFFUSER_FRAMES[i], gain, peak);
-        peak = allpassOutputPeak(gain, peak);
+        frames += allpassFramesToExactZero(fx::plate::PLATE_INPUT_DIFFUSER_FRAMES[i], diffuserGain(i), peak);
+        peak = allpassOutputPeak(diffuserGain(i), peak);
     }
-    return {frames, peak};
+    return frames;
 }
 
-// The tank with zero input, from its content bound: the slowest per-frame fall of the cycle and the allpass rings,
-// then one round of every line.
-size_t plateTankFramesToExactZero(double decaySeconds, double diffusedPeak) {
+double plateDiffusedPeakBound(double inputPeak) {
+    double peak = HIGHPASS_PEAK_GAIN_BOUND * inputPeak;
+    for (size_t i = 0; i < fx::plate::PLATE_INPUT_DIFFUSER_FRAMES.size(); ++i) {
+        peak = allpassOutputPeak(diffuserGain(i), peak);
+    }
+    return peak;
+}
+
+double plateTankFallPerFrame(double decaySeconds) {
     const double decay = plateDecayGain(decaySeconds);
     const double diffusion1 = static_cast<double>(fx::plate::PLATE_DECAY_DIFFUSION_1);
     const double diffusion2 = plateDecayDiffusion2(decay);
     double longestCycle = 0.0;
     double slowestLogPerFrame = -std::numeric_limits<double>::infinity();
-    size_t linesRound = 0;
     for (size_t branch = 0; branch < fx::plate::PLATE_BRANCHES; ++branch) {
         const size_t modulated = modulatedAllpassLongestFrames(branch);
         const size_t allpass = fx::plate::PLATE_TANK_ALLPASS_FRAMES[branch];
@@ -107,14 +97,26 @@ size_t plateTankFramesToExactZero(double decaySeconds, double diffusedPeak) {
                         allpassLongestGroupDelay(allpass, diffusion2);
         slowestLogPerFrame = std::max({slowestLogPerFrame, allpassRingLogPerFrame(modulated, diffusion1),
                                        allpassRingLogPerFrame(allpass, diffusion2)});
-        linesRound += oneRoundOfTheLine(modulated) + oneRoundOfTheLine(fx::plate::PLATE_FIRST_DELAY_FRAMES[branch]) +
-                      oneRoundOfTheLine(allpass) + oneRoundOfTheLine(fx::plate::PLATE_SECOND_DELAY_FRAMES[branch]);
     }
-    slowestLogPerFrame = std::max(slowestLogPerFrame, 2.0 * std::log(decay) / longestCycle);
-    const double contentPeak = diffusedPeak * (1.0 + 2.0 * diffusion1) * (1.0 + 2.0 * diffusion2) / (1.0 - decay);
-    return framesToFallBelow(contentPeak, std::exp(slowestLogPerFrame), 1) + linesRound;
+    slowestLogPerFrame =
+        std::max(slowestLogPerFrame, 2.0 * std::log(decay) / (PLATE_CYCLE_SAFETY_FACTOR * longestCycle));
+    return std::exp(slowestLogPerFrame);
 }
-}  // namespace
+
+size_t plateTankFramesToExactZero(double decaySeconds, double diffusedPeak) {
+    const double decay = plateDecayGain(decaySeconds);
+    const double diffusion1 = static_cast<double>(fx::plate::PLATE_DECAY_DIFFUSION_1);
+    const double diffusion2 = plateDecayDiffusion2(decay);
+    const double contentPeak = diffusedPeak * (1.0 + 2.0 * diffusion1) * (1.0 + 2.0 * diffusion2) / (1.0 - decay);
+    size_t linesRound = 0;
+    for (size_t branch = 0; branch < fx::plate::PLATE_BRANCHES; ++branch) {
+        linesRound += oneRoundOfTheLine(modulatedAllpassLongestFrames(branch)) +
+                      oneRoundOfTheLine(fx::plate::PLATE_FIRST_DELAY_FRAMES[branch]) +
+                      oneRoundOfTheLine(fx::plate::PLATE_TANK_ALLPASS_FRAMES[branch]) +
+                      oneRoundOfTheLine(fx::plate::PLATE_SECOND_DELAY_FRAMES[branch]);
+    }
+    return framesToFallBelow(contentPeak, plateTankFallPerFrame(decaySeconds), 1) + linesRound;
+}
 
 size_t framesToFallBelow(double peakBound, double gainPerPass, size_t passFrames) {
     if (peakBound < FLOOR) return 0;
@@ -149,8 +151,8 @@ size_t allpassFramesToExactZero(size_t delayFrames, double gain, double inputPea
 }
 
 size_t plateFramesToExactZero(double decaySeconds, double inputPeak) {
-    const InputStages input = plateInputStages(inputPeak);
-    return input.frames + plateTankFramesToExactZero(decaySeconds, input.diffusedPeak);
+    return plateInputFramesToExactZero(inputPeak) +
+           plateTankFramesToExactZero(decaySeconds, plateDiffusedPeakBound(inputPeak));
 }
 
 size_t wobblingDelayFrames(size_t delayFrames, double wobbleDepthSum) {

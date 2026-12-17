@@ -36,6 +36,14 @@ constexpr float DECAY_RELATIVE_TOLERANCE = 0.03f;
 constexpr float PITCH_RELATIVE_TOLERANCE = 0.001f;
 
 constexpr uint32_t NOISE_SEED = 7;
+// The measuring low-pass: a one-pole, -3 dB at its corner (20 log10(1 / sqrt 2) = -3.01 dB); its impulse-invariant
+// form is within 0.02 dB of that at 1 kHz, 0.1 dB covers it and the measurement.
+constexpr float LOWPASS_CORNER_HZ = 1000.0f;
+constexpr float HALF_POWER_DB = -3.0103f;
+constexpr float LOWPASS_CORNER_TOLERANCE_DB = 0.1f;
+// A steady value through the low-pass: its time constant is 0.16 ms, so after 0.1 s nothing but rounding is left.
+constexpr float STEADY_VALUE = 0.25f;
+constexpr float STEADY_TOLERANCE = 1e-6f;
 
 Signal decayingNoise(float seconds, float t60Seconds) {
     Signal signal = fx::test::whiteNoise(fx::test::framesFor(seconds), 0.5f, NOISE_SEED);
@@ -254,6 +262,20 @@ void testPitchOfSilenceIsNone() {
     TEST_ASSERT_FALSE(fx::test::pitchHz(fx::test::silence(fx::test::framesFor(0.5f))).has_value());
 }
 
+void testLowpassedOfEmptyIsEmpty() { TEST_ASSERT_TRUE(fx::test::lowpassed(Signal{}, LOWPASS_CORNER_HZ).empty()); }
+
+void testLowpassedPassesASteadyValueUnchanged() {
+    const Signal output = fx::test::lowpassed(Signal(fx::test::framesFor(0.1f), STEADY_VALUE), LOWPASS_CORNER_HZ);
+    TEST_ASSERT_FLOAT_WITHIN(STEADY_TOLERANCE, STEADY_VALUE, output.back());
+}
+
+void testLowpassedIsHalfThePowerAtItsCorner() {
+    const Signal input = fx::test::sine(fx::test::framesFor(1.0f), LOWPASS_CORNER_HZ, 0.5f);
+    const Signal output = fx::test::lowpassed(input, LOWPASS_CORNER_HZ);
+    TEST_ASSERT_FLOAT_WITHIN(LOWPASS_CORNER_TOLERANCE_DB, HALF_POWER_DB,
+                             fx::test::gainDbAt(input, output, LOWPASS_CORNER_HZ));
+}
+
 void testPitchOfAConstantIsNone() {
     TEST_ASSERT_FALSE(fx::test::pitchHz(Signal(fx::test::framesFor(0.5f), 0.25f)).has_value());
 }
@@ -296,4 +318,7 @@ void runAnalyzerTests() {
     RUN_TEST(testPitchInterpolatesBetweenFrames);
     RUN_TEST(testPitchOfSilenceIsNone);
     RUN_TEST(testPitchOfAConstantIsNone);
+    RUN_TEST(testLowpassedOfEmptyIsEmpty);
+    RUN_TEST(testLowpassedPassesASteadyValueUnchanged);
+    RUN_TEST(testLowpassedIsHalfThePowerAtItsCorner);
 }
