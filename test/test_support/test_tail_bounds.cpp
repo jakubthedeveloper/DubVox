@@ -135,22 +135,14 @@ double expectedDiffusedPeak(double inputPeak) {
     return peak;
 }
 
-// The high-cut's one-pole, from the high-pass's peak, unless it is off.
-size_t expectedHighCutFrames(double highpassPeak) {
-    if (fx::plate::PLATE_HIGH_CUT_HZ >= fx::plate::PLATE_HIGH_CUT_OFF_HZ) return 0;
-    return fx::test::onePoleFramesToExactZero(fx::plate::PLATE_HIGH_CUT_HZ, highpassPeak);
-}
-
-// 132 595 frames without the high-cut: the 40 Hz high-pass 6062 (a fall of 0.994317 per sample, 6061 samples, and
-// one), the bandwidth low-pass from 2 by 0.0005 per sample 6 (5 and one), the diffusers 26 461 (line peak 1.75 x 2, 125
-// passes of 210, and a round of 211), 20 512 (from 5), 45 523 and 34 031. The high-cut at 6 kHz adds 37 (from 2 by
-// 0.3741 per sample, 36 samples, and one).
+// 132 595 frames: the 40 Hz high-pass 6062 (a fall of 0.994317 per sample, 6061 samples, and one), the bandwidth
+// low-pass from 2 by 0.0005 per sample 6 (5 and one), the diffusers 26 461 (line peak 1.75 x 2, 125 passes of 210, and
+// a round of 211), 20 512 (from 5), 45 523 and 34 031.
 size_t expectedInputFrames(double inputPeak) {
     const double highpassPeak = HIGHPASS_PEAK_GAIN * inputPeak;
     const double bandwidthLoss = 1.0 - static_cast<double>(fx::plate::PLATE_BANDWIDTH);
     size_t frames = fx::test::onePoleFramesToExactZero(fx::plate::PLATE_INPUT_HIGHPASS_HZ, inputPeak) +
-                    expectedHighCutFrames(highpassPeak) + fx::test::framesToFallBelow(highpassPeak, bandwidthLoss, 1) +
-                    OUTPUT_AFTER_FLUSH_FRAMES;
+                    fx::test::framesToFallBelow(highpassPeak, bandwidthLoss, 1) + OUTPUT_AFTER_FLUSH_FRAMES;
     double peak = highpassPeak;
     for (size_t i = 0; i < fx::plate::PLATE_INPUT_DIFFUSER_FRAMES.size(); ++i) {
         frames += fx::test::allpassFramesToExactZero(fx::plate::PLATE_INPUT_DIFFUSER_FRAMES[i], diffuserGain(i), peak);
@@ -215,14 +207,40 @@ size_t expectedTankFrames(const Tank& tank, double diffusedPeak) {
     return fx::test::framesToFallBelow(contentPeak, std::exp(logPerFrame), 1) + tank.linesRoundFrames;
 }
 
-void testThePlateBoundIsItsInputStagesThenItsTank() {
+void testThePlateBoundIsItsInputStagesThenItsTankThenItsOutputHighCut() {
+    const double diffusedPeak = fx::test::plateDiffusedPeakBound(FULL_SCALE);
+    const double tapSumPeak =
+        fx::test::plateTapSumPeakBound(fx::test::plateTankContentPeakBound(PLATE_DECAY_S, diffusedPeak));
     TEST_ASSERT_EQUAL_size_t(fx::test::plateInputFramesToExactZero(FULL_SCALE) +
-                                 fx::test::plateTankFramesToExactZero(PLATE_DECAY_S,
-                                                                      fx::test::plateDiffusedPeakBound(FULL_SCALE)),
+                                 fx::test::plateTankFramesToExactZero(PLATE_DECAY_S, diffusedPeak) +
+                                 fx::test::plateOutputFramesToExactZero(tapSumPeak),
                              fx::test::plateFramesToExactZero(PLATE_DECAY_S, FULL_SCALE));
 }
 
-void testThePlateInputStagesAreTheHighpassTheHighCutTheBandwidthAndEachDiffuserInSeries() {
+// The summed taps: PLATE_OUTPUT_GAIN times one per delay tap and 1 / (1 - 0.5^2) = 4 / 3 per allpass tap: 0.18 x (10 +
+// 4 x 4 / 3) = 2.76 times the content.
+void testTheTapSumBoundIsTheOutputGainTimesTheTapsScales() {
+    double scales = 0.0;
+    const double diffusion = static_cast<double>(fx::plate::PLATE_DECAY_DIFFUSION_2_MAX);
+    for (const fx::plate::PlateTap& tap : fx::plate::PLATE_OUTPUT_TAPS) {
+        scales += tap.line == fx::plate::PlateTapLine::Allpass ? 1.0 / (1.0 - diffusion * diffusion) : 1.0;
+    }
+    const double expected = static_cast<double>(fx::plate::PLATE_OUTPUT_GAIN) * scales;
+    TEST_ASSERT_TRUE(std::fabs(fx::test::plateTapSumPeakBound(FULL_SCALE) - expected) <=
+                     PEAK_RELATIVE_TOLERANCE * expected);
+}
+
+// The high-cut at 6 kHz on the output, after the tank at 1.9 s from full scale: the taps sum to at most 2.76 x 380.46 =
+// 1050.1, and g = tan(pi 6000 / 44100) = 0.4556 falls by 0.3741 per sample: ln(1050.1e15) / ln(1 / 0.3741) = 42.2, so
+// 43 samples and one output: 44.
+void testTheOutputHighCutFallsFromTheTapSumBoundAsAOnePole() {
+    const double tapSumPeak = fx::test::plateTapSumPeakBound(
+        fx::test::plateTankContentPeakBound(PLATE_DECAY_S, fx::test::plateDiffusedPeakBound(FULL_SCALE)));
+    TEST_ASSERT_EQUAL_size_t(fx::test::onePoleFramesToExactZero(fx::plate::PLATE_HIGH_CUT_HZ, tapSumPeak),
+                             fx::test::plateOutputFramesToExactZero(tapSumPeak));
+}
+
+void testThePlateInputStagesAreTheHighpassTheBandwidthAndEachDiffuserInSeries() {
     TEST_ASSERT_EQUAL_size_t(expectedInputFrames(FULL_SCALE), fx::test::plateInputFramesToExactZero(FULL_SCALE));
 }
 
@@ -410,8 +428,10 @@ void runTailBoundsTests() {
     RUN_TEST(testTheSvfAtTheLowestToneCornerFallsFromItsStateBoundByItsPoleRadius);
     RUN_TEST(testTheToneBoundIsTheSmoothingAndAStepThenTheSvfAtTheLowestCorner);
     RUN_TEST(testTheAllpassBoundIsWholePassesFromItsLinePeakPlusOneRound);
-    RUN_TEST(testThePlateBoundIsItsInputStagesThenItsTank);
-    RUN_TEST(testThePlateInputStagesAreTheHighpassTheHighCutTheBandwidthAndEachDiffuserInSeries);
+    RUN_TEST(testThePlateBoundIsItsInputStagesThenItsTankThenItsOutputHighCut);
+    RUN_TEST(testTheTapSumBoundIsTheOutputGainTimesTheTapsScales);
+    RUN_TEST(testTheOutputHighCutFallsFromTheTapSumBoundAsAOnePole);
+    RUN_TEST(testThePlateInputStagesAreTheHighpassTheBandwidthAndEachDiffuserInSeries);
     RUN_TEST(testThePlateDiffusedPeakIsTheHighpassPeakThroughEveryDiffuserBound);
     RUN_TEST(testAtTheLongestSpaceTheTankBoundFollowsItsLongestCycle);
     RUN_TEST(testAtAShortDecayTheTankFollowsTheSlowestAllpassRing);

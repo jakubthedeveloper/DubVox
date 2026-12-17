@@ -47,7 +47,8 @@ size_t toneFramesToExactZero(double inputPeak);
 // minus g times a zero input) is 0.
 size_t allpassFramesToExactZero(size_t delayFrames, double gain, double inputPeak);
 
-// The plate at a decay time (within PLATE_SHORTEST_DECAY_S..PLATE_LONGEST_DECAY_S): its input stages, then its tank.
+// The plate at a decay time (within PLATE_SHORTEST_DECAY_S..PLATE_LONGEST_DECAY_S): its input stages, then its tank,
+// then the high-cut on its output.
 // The decay glides (T15b) and never passes its target, so while it moves the bound holds for the longer of the decays
 // it moves between: a decay still gliding up from a short one when the input stops ends within the long one's bound,
 // not the short one's.
@@ -58,8 +59,7 @@ size_t allpassFramesToExactZero(size_t delayFrames, double gain, double inputPea
 size_t plateFramesToExactZero(double decaySeconds, double inputPeak);
 
 // The plate's input stages in series, each ending its tail with zero input once all before it are silent: the
-// high-pass (a one-pole whose output is at most 2 times its input peak), the high-cut at PLATE_HIGH_CUT_HZ unless it is
-// off (a one-pole low-pass, no higher peak out than in), the bandwidth low-pass (y = b x + (1 - b)
+// high-pass (a one-pole whose output is at most 2 times its input peak), the bandwidth low-pass (y = b x + (1 - b)
 // y[-1]: its state is at most its input peak and falls by 1 - b per sample) and the four diffusers. The frames until
 // the diffused input is exact 0.
 size_t plateInputFramesToExactZero(double inputPeak);
@@ -80,11 +80,22 @@ inline constexpr double PLATE_CYCLE_SAFETY_FACTOR = 1.3;
 // longest delay); where an allpass's own ring (g per M frames) is slower, that ring.
 double plateTankFallPerFrame(double decaySeconds);
 
-// The tank, with zero input, from the diffused peak. Its content starts at most at the diffused peak, through both
-// allpasses of a branch ((1 + 2 g1) (1 + 2 g2)), over 1 - decay (each branch end feeds the other through the decay
-// gain), an estimate checked against measurement; it falls by plateTankFallPerFrame. Then one round of every tank line
-// writes exact zeros everywhere, and every tap reads 0.
+// The most the tank's content reaches: the diffused peak, through both allpasses of a branch ((1 + 2 g1) (1 + 2 g2)),
+// over 1 - decay (each branch end feeds the other through the decay gain). An estimate checked against measurement.
+double plateTankContentPeakBound(double decaySeconds, double diffusedPeak);
+
+// The tank, with zero input, from the diffused peak: its content, at most plateTankContentPeakBound, falls by
+// plateTankFallPerFrame. Then one round of every tank line writes exact zeros everywhere, and every tap reads 0.
 size_t plateTankFramesToExactZero(double decaySeconds, double diffusedPeak);
+
+// The most the summed taps reach, from the tank's content bound: PLATE_OUTPUT_GAIN times the sum of the taps' scales
+// (1 on a delay, at most 1 / (1 - d^2) on an allpass, d at PLATE_DECAY_DIFFUSION_2_MAX).
+double plateTapSumPeakBound(double contentPeak);
+
+// The high-cut on the output (a one-pole low-pass at PLATE_HIGH_CUT_HZ, below a quarter of the sample rate), once every
+// tap reads 0: its state is a convex mix of its inputs, so at most the summed taps' peak, and falls as
+// onePoleFramesToExactZero says. 0 when it is off.
+size_t plateOutputFramesToExactZero(double tapSumPeak);
 
 // The frames between the heads of a tape delay of `delayFrames` when wow and flutter slow the tape by up to
 // `wobbleDepthSum` (a share of the speed): at a speed v (1 - s) the tape between the heads spans D / (1 - s) frames,

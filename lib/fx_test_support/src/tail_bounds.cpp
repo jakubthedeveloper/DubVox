@@ -54,14 +54,14 @@ double plateDecayDiffusion2(double decay) {
                       static_cast<double>(fx::plate::PLATE_DECAY_DIFFUSION_2_MAX));
 }
 
-// The high-cut (a one-pole low-pass, its impulse response positive and summing to 1, so it passes no higher peak than
-// it gets), or nothing when it is off.
 static_assert(fx::plate::PLATE_HIGH_CUT_HZ < static_cast<float>(SAMPLE_RATE_HZ_DOUBLE) / 4.0f ||
                   !(fx::plate::PLATE_HIGH_CUT_HZ < fx::plate::PLATE_HIGH_CUT_OFF_HZ),
               "onePoleFramesToExactZero bounds a corner below a quarter of the sample rate");
-size_t plateHighCutFramesToExactZero(double inputPeak) {
-    if (!(fx::plate::PLATE_HIGH_CUT_HZ < fx::plate::PLATE_HIGH_CUT_OFF_HZ)) return 0;
-    return onePoleFramesToExactZero(fx::plate::PLATE_HIGH_CUT_HZ, inputPeak);
+
+// The scale of an allpass tap, back to the paper's node: 1 / (1 - d^2), largest at the highest decay diffusion 2.
+double largestAllpassTapScale() {
+    const double diffusion = static_cast<double>(fx::plate::PLATE_DECAY_DIFFUSION_2_MAX);
+    return 1.0 / (1.0 - diffusion * diffusion);
 }
 
 size_t modulatedAllpassLongestFrames(size_t branch) {
@@ -75,8 +75,7 @@ size_t plateInputFramesToExactZero(double inputPeak) {
     const double bandwidthLoss = 1.0 - static_cast<double>(fx::plate::PLATE_BANDWIDTH);
     const double highpassPeak = HIGHPASS_PEAK_GAIN_BOUND * inputPeak;
     size_t frames = onePoleFramesToExactZero(fx::plate::PLATE_INPUT_HIGHPASS_HZ, inputPeak) +
-                    plateHighCutFramesToExactZero(highpassPeak) + framesToFallBelow(highpassPeak, bandwidthLoss, 1) +
-                    1;
+                    framesToFallBelow(highpassPeak, bandwidthLoss, 1) + 1;
     double peak = highpassPeak;
     for (size_t i = 0; i < fx::plate::PLATE_INPUT_DIFFUSER_FRAMES.size(); ++i) {
         frames += allpassFramesToExactZero(fx::plate::PLATE_INPUT_DIFFUSER_FRAMES[i], diffuserGain(i), peak);
@@ -114,11 +113,15 @@ double plateTankFallPerFrame(double decaySeconds) {
     return std::exp(slowestLogPerFrame);
 }
 
-size_t plateTankFramesToExactZero(double decaySeconds, double diffusedPeak) {
+double plateTankContentPeakBound(double decaySeconds, double diffusedPeak) {
     const double decay = plateDecayGain(decaySeconds);
     const double diffusion1 = static_cast<double>(fx::plate::PLATE_DECAY_DIFFUSION_1);
     const double diffusion2 = plateDecayDiffusion2(decay);
-    const double contentPeak = diffusedPeak * (1.0 + 2.0 * diffusion1) * (1.0 + 2.0 * diffusion2) / (1.0 - decay);
+    return diffusedPeak * (1.0 + 2.0 * diffusion1) * (1.0 + 2.0 * diffusion2) / (1.0 - decay);
+}
+
+size_t plateTankFramesToExactZero(double decaySeconds, double diffusedPeak) {
+    const double contentPeak = plateTankContentPeakBound(decaySeconds, diffusedPeak);
     size_t linesRound = 0;
     for (size_t branch = 0; branch < fx::plate::PLATE_BRANCHES; ++branch) {
         linesRound += oneRoundOfTheLine(modulatedAllpassLongestFrames(branch)) +
@@ -161,9 +164,23 @@ size_t allpassFramesToExactZero(size_t delayFrames, double gain, double inputPea
     return framesToFallBelow(allpassLinePeak(gain, inputPeak), gain, delayFrames) + oneRoundOfTheLine(delayFrames);
 }
 
+double plateTapSumPeakBound(double contentPeak) {
+    double scales = 0.0;
+    for (const fx::plate::PlateTap& tap : fx::plate::PLATE_OUTPUT_TAPS) {
+        scales += tap.line == fx::plate::PlateTapLine::Allpass ? largestAllpassTapScale() : 1.0;
+    }
+    return static_cast<double>(fx::plate::PLATE_OUTPUT_GAIN) * scales * contentPeak;
+}
+
+size_t plateOutputFramesToExactZero(double tapSumPeak) {
+    if (!(fx::plate::PLATE_HIGH_CUT_HZ < fx::plate::PLATE_HIGH_CUT_OFF_HZ)) return 0;
+    return onePoleFramesToExactZero(fx::plate::PLATE_HIGH_CUT_HZ, tapSumPeak);
+}
+
 size_t plateFramesToExactZero(double decaySeconds, double inputPeak) {
-    return plateInputFramesToExactZero(inputPeak) +
-           plateTankFramesToExactZero(decaySeconds, plateDiffusedPeakBound(inputPeak));
+    const double diffusedPeak = plateDiffusedPeakBound(inputPeak);
+    return plateInputFramesToExactZero(inputPeak) + plateTankFramesToExactZero(decaySeconds, diffusedPeak) +
+           plateOutputFramesToExactZero(plateTapSumPeakBound(plateTankContentPeakBound(decaySeconds, diffusedPeak)));
 }
 
 size_t wobblingDelayFrames(size_t delayFrames, double wobbleDepthSum) {

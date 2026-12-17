@@ -20,13 +20,13 @@ struct MemoryPiece {
 };
 
 // The plate: Dattorro's plate reverb (Dattorro, "Effect Design Part 1", JAES 45(9), 1997, figure 1), scaled to
-// 44.1 kHz. The input loses its DC, is darkened by the high-cut and a little more by the paper's bandwidth, and is
-// diffused by four allpasses in series, then goes into a tank of two branches that feed each other; each branch is a
-// slowly modulated allpass, a delay, damping, the decay gain, an allpass and a delay. The output is the sum of taps on
-// the tank's delays and allpasses, mono. Wet only: every tap is read after a delay, so the first output comes after the
-// shortest tap. Its lines live in two pieces of memory from outside, each line in its own slice: the input diffusers
-// with the left branch, and the right branch (on the device no block of internal RAM holds all of it). A piece missing
-// or too small: silent.
+// 44.1 kHz. The input loses its DC, is darkened a little and diffused by four allpasses in series, then goes into a
+// tank of two branches that feed each other; each branch is a slowly modulated allpass, a delay, damping, the decay
+// gain, an allpass and a delay. The output is the sum of taps on the tank's delays and allpasses, mono, through the
+// high-cut, which softens the sibilance of a voice in the reverb. Wet only: every tap is read after a delay, so the
+// first output comes after the shortest tap. Its lines live in two pieces of memory from outside, each line in its own
+// slice: the input diffusers with the left branch, and the right branch (on the device no block of internal RAM holds
+// all of it). A piece missing or too small: silent.
 class PlateReverb {
  public:
     static constexpr size_t DIFFUSER_COUNT = fx::plate::PLATE_INPUT_DIFFUSER_FRAMES.size();
@@ -85,7 +85,7 @@ class PlateReverb {
     }
 
     // Each piece may hold anything; the lines clear it once, here. A piece null or of fewer than framesNeeded(piece)
-    // frames: silent, and no piece is touched. `highCutHz` is the corner of the high-cut on the input; at
+    // frames: silent, and no piece is touched. `highCutHz` is the corner of the high-cut on the output; at
     // PLATE_HIGH_CUT_OFF_HZ or above (and NaN) the high-cut is off.
     explicit PlateReverb(const Memory& memory, float highCutHz = fx::plate::PLATE_HIGH_CUT_HZ);
     PlateReverb(const PlateReverb&) = delete;
@@ -140,7 +140,7 @@ class PlateReverb {
     PlateReverb(const std::array<float*, MEMORY_PIECES>& pieces, float highCutHz);
 
     void followDecay();
-    float highCut(float input);
+    float highCut(float plate);
     float bandLimited(float input);
     float diffused(float input);
     float modulationOffset(size_t branch);

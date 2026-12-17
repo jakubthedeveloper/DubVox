@@ -206,12 +206,12 @@ void PlateReverb::set(float level, float decaySeconds) {
 // Dattorro's plate (figure 1): the diffused input goes into both branches, each with the other's end added.
 float PlateReverb::process(float input) {
     followDecay();
-    const float diffusedInput = diffused(bandLimited(highCut(dcBlocker_.process(input))));
+    const float diffusedInput = diffused(bandLimited(dcBlocker_.process(input)));
     const float leftEnd = branches_[0].end();
     const float rightEnd = branches_[1].end();
     branches_[0].process(branchInput(diffusedInput, rightEnd), modulationOffset(0));
     branches_[1].process(branchInput(diffusedInput, leftEnd), modulationOffset(1));
-    return leveled(sumOfTaps());
+    return leveled(highCut(sumOfTaps()));
 }
 
 // The decay gain glides every frame; the diffusion that follows it steps every PLATE_DIFFUSION_UPDATE_FRAMES frames,
@@ -230,9 +230,8 @@ void PlateReverb::followDecay() {
     --framesToDiffusionUpdate_;
 }
 
-// The plate is linear and nearly time-invariant, so the high-cut on its input colours the reverb as it would on its
-// output; on the input it also keeps the highs out of the tank. Off, the input passes as it is.
-float PlateReverb::highCut(float input) { return highCutOn_ ? highCut_.process(input) : input; }
+// On the summed taps, before the level, so level 0 still gives exact zeros at once. Off, the taps pass as they are.
+float PlateReverb::highCut(float plate) { return highCutOn_ ? highCut_.process(plate) : plate; }
 
 // The paper's bandwidth, a one-pole low-pass y = b x + (1 - b) y[-1]; its state is fed back, so it is flushed.
 float PlateReverb::bandLimited(float input) {

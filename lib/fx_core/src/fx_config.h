@@ -224,8 +224,8 @@ static_assert(PLATE_DECAY_AT_SPACE_MAX_S >= 0.1f && PLATE_DECAY_AT_SPACE_MAX_S <
 static_assert(PLATE_DECAY_AT_SPACE_MAX_S >= PLATE_DECAY_AT_SPACE_MIN_S,
               "PLATE_DECAY_AT_SPACE_MAX_S must not be below PLATE_DECAY_AT_SPACE_MIN_S");
 // The level of the reverb follows SPACE on an audio taper, SPACE ^ this: exactly 0 at 0 and 1 at 1, gentle in the
-// lower half of the knob (2 gives -12 dB at half the knob, as LEVEL). 1 is a straight line. A proposal until chosen by
-// ear (T15b).
+// lower half of the knob (2 gives -12 dB at half the knob, as LEVEL). 1 is a straight line. Chosen by ear on 2026-12-17
+// (T15b) against the straight line.
 inline constexpr float SPACE_LEVEL_CURVE_EXPONENT = 2.0f;
 static_assert(SPACE_LEVEL_CURVE_EXPONENT >= 1.0f && SPACE_LEVEL_CURVE_EXPONENT <= 4.0f,
               "SPACE_LEVEL_CURVE_EXPONENT must be between 1 and 4");
@@ -268,14 +268,6 @@ static_assert(PLATE_INPUT_HIGHPASS_HZ >= 10.0f && PLATE_INPUT_HIGHPASS_HZ <= 200
 // Then a one-pole low-pass, y = b x + (1 - b) y[-1], b the paper's bandwidth (0.9995: a gentle darkening).
 inline constexpr float PLATE_BANDWIDTH = 0.9995f;
 static_assert(PLATE_BANDWIDTH > 0.0f && PLATE_BANDWIDTH <= 1.0f, "PLATE_BANDWIDTH must be above 0 and at most 1");
-// Not in the paper: the high-cut, a one-pole low-pass (6 dB per octave) after the high-pass, so the "s" and "th" of a
-// voice (4 to 9 kHz) ring a little softer in the reverb than in the plate alone (asked for by ear on the T15a plate,
-// 2026-12-17). A proposal until chosen by ear (T15b). At PLATE_HIGH_CUT_OFF_HZ it is off: the plate is then the T15a
-// plate bit for bit.
-inline constexpr float PLATE_HIGH_CUT_OFF_HZ = 20000.0f;
-inline constexpr float PLATE_HIGH_CUT_HZ = 6000.0f;
-static_assert(PLATE_HIGH_CUT_HZ >= 2000.0f && PLATE_HIGH_CUT_HZ <= PLATE_HIGH_CUT_OFF_HZ,
-              "PLATE_HIGH_CUT_HZ must be between 2000 and PLATE_HIGH_CUT_OFF_HZ (off)");
 // Then four allpass diffusers in series (paper 142, 107, 379, 277), with the paper's input diffusion 1 on the first
 // two and input diffusion 2 on the last two.
 inline constexpr std::array<size_t, 4> PLATE_INPUT_DIFFUSER_FRAMES = {210, 159, 562, 410};
@@ -383,8 +375,16 @@ static_assert([] {
     }
     return true;
 }(), "each of PLATE_OUTPUT_TAPS must read inside its line, after its input, with a sign of +1 or -1");
-// The gain of the summed taps, so the plate's level is moderate (paper: 0.6 on each output). Kept against 0.16 and 0.22
-// in T15b, a proposal until chosen by ear: a 220 Hz vowel peaking at -3 dBFS peaks at 0.56 at SPACE 1 (0.50 and 0.68
+// Not in the paper: the high-cut, a one-pole low-pass (6 dB per octave) on the summed taps, so the "s" and "th" of a
+// voice (4 to 9 kHz) ring a little softer in the reverb than in the plate alone. Chosen by ear on 2026-12-17 (T15b):
+// 6 kHz on the output, against 8 and 4.5 kHz and the input (the plate is linear, so on the input it sounds the same).
+// At PLATE_HIGH_CUT_OFF_HZ it is off: the plate is then the T15a plate bit for bit.
+inline constexpr float PLATE_HIGH_CUT_OFF_HZ = 20000.0f;
+inline constexpr float PLATE_HIGH_CUT_HZ = 6000.0f;
+static_assert(PLATE_HIGH_CUT_HZ >= 2000.0f && PLATE_HIGH_CUT_HZ <= PLATE_HIGH_CUT_OFF_HZ,
+              "PLATE_HIGH_CUT_HZ must be between 2000 and PLATE_HIGH_CUT_OFF_HZ (off)");
+// The gain of the summed taps, so the plate's level is moderate (paper: 0.6 on each output). Chosen by ear on
+// 2026-12-17 (T15b) against 0.16 and 0.22: a 220 Hz vowel peaking at -3 dBFS peaks at 0.56 at SPACE 1 (0.50 and 0.68
 // with the others). At the top of SPACE steady noise comes out about 8 dB below the input (high-cut off), so a vowel
 // peaking at -3 dBFS (the CLIP threshold) mostly peaks under the output clip's knee (0.6; median 0.58 over 98..784 Hz)
 // and a melodica note near it (median 0.63); a reverb's gain for single frequencies swings by about 8 dB around that.
