@@ -66,7 +66,7 @@ double plateDiffusedPeakBound(double inputPeak);
 
 // A margin of the test-side bound, not a tuning of the plate: the plate never reads it. The longest tank cycle is an
 // estimate, and the tank's slowest modes (near DC) fall slower than decay^2 per estimated cycle at short decays: in a
-// reference tank in double 3 % slower at 0.4 s (test_tail_bounds), by a reviewer's analysis of the poles up to 6 % at
+// reference tank in double 3 % slower at 0.4 s (test_tail_bounds), by an analysis of the tank's poles up to 6 % at
 // 0.55 s and 8 % at 0.4 s. Taking the cycle this much longer covers them with room.
 inline constexpr double PLATE_CYCLE_SAFETY_FACTOR = 1.3;
 
