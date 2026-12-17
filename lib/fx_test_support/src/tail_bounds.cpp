@@ -54,8 +54,10 @@ double plateDecayDiffusion2(double decay) {
                       static_cast<double>(fx::plate::PLATE_DECAY_DIFFUSION_2_MAX));
 }
 
-static_assert(fx::plate::PLATE_HIGH_CUT_HZ < static_cast<float>(SAMPLE_RATE_HZ_DOUBLE) / 4.0f ||
-                  !(fx::plate::PLATE_HIGH_CUT_HZ < fx::plate::PLATE_HIGH_CUT_OFF_HZ),
+// The plate's output high-cut, when on, is bounded by onePoleFramesToExactZero, which holds below a quarter of the
+// sample rate; fx_config.h allows it on only there.
+constexpr bool PLATE_HIGH_CUT_IS_ON = fx::plate::PLATE_HIGH_CUT_HZ < fx::plate::PLATE_HIGH_CUT_OFF_HZ;
+static_assert(!PLATE_HIGH_CUT_IS_ON || fx::plate::PLATE_HIGH_CUT_HZ < fx::plate::PLATE_HIGH_CUT_ON_BELOW_HZ,
               "onePoleFramesToExactZero bounds a corner below a quarter of the sample rate");
 
 // The scale of an allpass tap, back to the paper's node: 1 / (1 - d^2), largest at the highest decay diffusion 2.
@@ -173,7 +175,7 @@ double plateTapSumPeakBound(double contentPeak) {
 }
 
 size_t plateOutputFramesToExactZero(double tapSumPeak) {
-    if (!(fx::plate::PLATE_HIGH_CUT_HZ < fx::plate::PLATE_HIGH_CUT_OFF_HZ)) return 0;
+    if (!PLATE_HIGH_CUT_IS_ON) return 0;
     return onePoleFramesToExactZero(fx::plate::PLATE_HIGH_CUT_HZ, tapSumPeak);
 }
 

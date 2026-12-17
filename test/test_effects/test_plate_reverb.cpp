@@ -7,6 +7,7 @@
 #include <cstdint>
 #include <cstdio>
 #include <cstring>
+#include <initializer_list>
 #include <limits>
 #include <optional>
 #include <type_traits>
@@ -20,6 +21,7 @@
 #include "audio_signal.h"
 #include "box_memory.h"
 #include "click_detector.h"
+#include "dsp/one_pole_lowpass.h"
 #include "effects/fx_memory.h"
 #include "effects/plate_reverb.h"
 #include "failure_messages.h"
@@ -497,11 +499,11 @@ constexpr float NOISE_RMS = 0.1f;
 constexpr float UNIFORM_PEAK_PER_RMS = 1.7320508f;
 constexpr float LEVEL_SETTLE_SECONDS = 3.0f;
 constexpr float LEVEL_MEASURED_SECONDS = 2.0f;
-// The plate's level for steady noise at the top of SPACE (T15b sets the makeup by ear), measured -7.8 dB: below -6 dB,
-// so a vowel or melodica note peaking at the CLIP threshold (-3 dBFS) peaks about at the output clip's knee or under
-// it (median 0.60 over 98..784 Hz, knee 0.6, against 0.74 at -6 dB), and above -10 dB, so the reverb still sits near
-// the voice. Measured with the high-cut off: white noise has most of its power above the high-cut's corner (at 6 kHz
-// the plate gives -12 dB with it), a voice or a melodica little.
+// The plate's own level for steady noise at the top of SPACE, with the high-cut off (T15a's figures, makeup 0.18):
+// measured -7.8 dB, below -6 dB, so a vowel or melodica note peaking at the CLIP threshold (-3 dBFS) peaks about at the
+// output clip's knee or under it (median 0.60 over 98..784 Hz, knee 0.6, against 0.74 at -6 dB), and above -10 dB, so
+// the reverb still sits near the voice. As shipped, with the high-cut at 6 kHz, white noise comes out at about -12 dB:
+// it has most of its power above the corner, a voice or a melodica little (a 220 Hz vowel at -3 dBFS peaks at 0.56).
 constexpr float PLATE_NOISE_GAIN_MIN_DB = -10.0f;
 constexpr float PLATE_NOISE_GAIN_MAX_DB = -6.0f;
 // Steady sines from 50 Hz to 10 kHz, six to the octave.
@@ -715,19 +717,23 @@ std::vector<double> levelFromTheStep() {
     return levels;
 }
 
-void testALevelStepGlidesToWithinOnePercentInTheSmoothingTimeWithoutPassingIt() {
+void testALevelStepComesWithinOnePercentInTheSmoothingTime() {
     const std::vector<double> levels = levelFromTheStep();
     std::optional<size_t> arrival;
-    double highest = 0.0;
-    for (size_t n = 0; n < levels.size(); ++n) {
-        if (std::isnan(levels[n])) continue;
-        if (!arrival && levels[n] >= WITHIN_ONE_PERCENT) arrival = n;
-        highest = std::max(highest, levels[n]);
+    for (size_t n = 0; n < levels.size() && !arrival; ++n) {
+        if (!std::isnan(levels[n]) && levels[n] >= WITHIN_ONE_PERCENT) arrival = n;
     }
     TEST_ASSERT_TRUE_MESSAGE(arrival.has_value(), "the level never comes within 1 %");
     const size_t tolerance = ARRIVAL_TOLERANCE_BLOCKS * BLOCK;
     if (*arrival + tolerance < smoothingFrames() || *arrival > smoothingFrames() + tolerance) {
         fx::test::failWith("within 1 %% after %zu frames, SPACE_SMOOTHING_MS is %zu", *arrival, smoothingFrames());
+    }
+}
+
+void testALevelStepNeverPassesItsTarget() {
+    double highest = 0.0;
+    for (double level : levelFromTheStep()) {
+        if (!std::isnan(level)) highest = std::max(highest, level);
     }
     if (highest > 1.0 + OVERSHOOT_MAX_SHARE) fx::test::failWith("the level passes its target: %.7f", highest);
 }
@@ -778,6 +784,44 @@ void testALevelGlidingToZeroAsTheVoiceStopsEndsInExactZerosWithinTheTailBound() 
     if (lastNonZero >= step + bound) {
         fx::test::failWith("not 0 %zu frames after the step, bound %zu", lastNonZero - step, bound);
     }
+}
+
+// The decay glides from `fromSeconds` to `toSeconds` from the block where full-scale noise stops: the glide never
+// passes its target, so the tail ends within the bound of the longer decay, as assertTheTailEndsInExactZeros checks
+// for a held decay: the last non-zero output before the bound, and from the bound with its margin every cell of the
+// memory and the output exactly 0, for 2 s more. No output sample is a denormal.
+void assertAGlidingDecaysTailEndsInExactZeros(float fromSeconds, float toSeconds) {
+    PlateOnMemory plate(fromSeconds);
+    const Signal noise = fullScaleNoise(TAIL_NOISE_SECONDS);
+    const size_t glideFrom = noise.size() / BLOCK * BLOCK;
+    const size_t bound = fx::test::plateFramesToExactZero(static_cast<double>(std::max(fromSeconds, toSeconds)),
+                                                          static_cast<double>(fx::test::peak(noise)));
+    const size_t zeroFrom = noise.size() + fx::test::withTailMargin(bound);
+    size_t lastNonZero = 0;
+    bool subnormal = false;
+    for (size_t n = 0; n < zeroFrom + fx::test::framesFor(STAYS_SILENT_SECONDS); ++n) {
+        if (n % BLOCK == 0) plate.plate.set(FULL_LEVEL, n >= glideFrom ? toSeconds : fromSeconds);
+        const float output = plate.plate.process(n < noise.size() ? noise[n] : 0.0f);
+        subnormal = subnormal || fx::test::containsSubnormal(Signal{output});
+        if (output != 0.0f) lastNonZero = n;
+        if (n == zeroFrom) TEST_ASSERT_TRUE_MESSAGE(plate.memory.everyCellIs(0.0f), "a memory cell is not exactly 0");
+    }
+
+    TEST_ASSERT_TRUE_MESSAGE(lastNonZero >= noise.size(), "no tail");
+    if (lastNonZero >= noise.size() + bound) {
+        fx::test::failWith("decay %.2f to %.2f s: non-zero %zu frames after the noise, bound %zu",
+                           static_cast<double>(fromSeconds), static_cast<double>(toSeconds),
+                           lastNonZero - noise.size(), bound);
+    }
+    TEST_ASSERT_FALSE_MESSAGE(subnormal, "a subnormal output sample");
+}
+
+void testADecayGlidingUpAsTheNoiseStopsEndsInExactZerosWithinTheLongerDecaysBound() {
+    assertAGlidingDecaysTailEndsInExactZeros(PLATE_DECAY_AT_SPACE_MIN_S, PLATE_DECAY_AT_SPACE_MAX_S);
+}
+
+void testADecayGlidingDownAsTheNoiseStopsEndsInExactZerosWithinTheLongerDecaysBound() {
+    assertAGlidingDecaysTailEndsInExactZeros(PLATE_DECAY_AT_SPACE_MAX_S, PLATE_DECAY_AT_SPACE_MIN_S);
 }
 
 // A decay step in a tail is judged on a tone, not on noise: the click detector needs the highest frequency it may
@@ -892,6 +936,53 @@ void testANewPlateTakesItsFirstSettingsAtOnce() {
     TEST_ASSERT_FLOAT_WITHIN(FIRST_ARRIVAL_RELATIVE_TOLERANCE * std::fabs(held), held, atOnce);
 }
 
+constexpr float FIRST_BLOCK_NOISE_SECONDS = 0.5f;
+constexpr float OTHER_DECAY_S = PLATE_DECAY_AT_SPACE_MIN_S;
+
+// Noise through a new plate given `decays` (each at level 1) in its first block, as the chain would if it set the
+// plate more than once there, then the last of them every block.
+Signal noiseAfterFirstSettings(std::initializer_list<float> decays) {
+    fx::test::ReverbMemory memory{std::numeric_limits<float>::quiet_NaN()};
+    PlateReverb plate(memory.pieces());
+    const Signal noise = fullScaleNoise(FIRST_BLOCK_NOISE_SECONDS);
+    Signal output;
+    output.reserve(noise.size());
+    for (size_t n = 0; n < noise.size(); ++n) {
+        if (n == 0) {
+            for (float decay : decays) plate.set(FULL_LEVEL, decay);
+        } else if (n % BLOCK == 0) {
+            plate.set(FULL_LEVEL, *(decays.end() - 1));
+        }
+        output.push_back(plate.process(noise[n]));
+    }
+    return output;
+}
+
+size_t framesThatDiffer(const Signal& a, const Signal& b) {
+    size_t differ = 0;
+    for (size_t n = 0; n < a.size(); ++n) {
+        if (a[n] != b[n]) ++differ;
+    }
+    return differ;
+}
+
+// The first setting is taken at once, and the same setting again in the first block changes nothing, bit for bit.
+void testANewPlateSetTwiceInItsFirstBlockIsTheSameAsOneSetOnce() {
+    const Signal once = noiseAfterFirstSettings({PLATE_DECAY_AT_SPACE_MAX_S});
+    TEST_ASSERT_TRUE(fx::test::peak(once) > 0.0f);
+    TEST_ASSERT_EQUAL_size_t(0, framesThatDiffer(once, noiseAfterFirstSettings({PLATE_DECAY_AT_SPACE_MAX_S,
+                                                                                PLATE_DECAY_AT_SPACE_MAX_S})));
+}
+
+// And a second, other setting in the first block glides from the first, so the plate sounds unlike one given the
+// second alone. A plate whose first setting glided in from 0 would sound the same in both: the targets would be
+// replaced before the glide started.
+void testASecondSettingInTheFirstBlockGlidesFromTheFirst() {
+    const Signal direct = noiseAfterFirstSettings({PLATE_DECAY_AT_SPACE_MAX_S});
+    const Signal fromOther = noiseAfterFirstSettings({OTHER_DECAY_S, PLATE_DECAY_AT_SPACE_MAX_S});
+    TEST_ASSERT_TRUE_MESSAGE(framesThatDiffer(direct, fromOther) > 0, "the first setting was not taken at once");
+}
+
 // ---- T15b: the high-cut ----
 
 constexpr double CORNER_GAIN_DB = -3.0103;
@@ -948,6 +1039,34 @@ void testAnOctaveAboveItsCornerTheHighCutFallsAsAOnePole() {
 void testInTheSibilanceThePlateIsQuieterByTheHighCutsGain() {
     assertTheHighCutsGainAt(SIBILANCE_PROBE_HZ, onePoleLowpassGainDb(SIBILANCE_PROBE_HZ, PLATE_HIGH_CUT_HZ),
                             STAGE_GAIN_TOLERANCE_DB);
+}
+
+// Without the toolchain's checksum: the plate with the high-cut on is the plate with it off through the stage alone,
+// bit for bit, and any corner at or above the off value is the same pass-through. So off leaves the summed taps
+// untouched, and on adds exactly a one-pole at the corner (at level 1 the level multiplies by exactly 1).
+constexpr float ABOVE_OFF_HZ = 2.0f * PLATE_HIGH_CUT_OFF_HZ;
+
+Signal noiseThroughPlateWithHighCut(float highCutHz) {
+    PlateOnMemory plate(PLATE_DECAY_AT_SPACE_MAX_S, FULL_LEVEL, highCutHz);
+    return throughPlate(plate.plate, fullScaleNoise(FIRST_BLOCK_NOISE_SECONDS));
+}
+
+void testWithTheHighCutOnThePlateIsThePlateWithItOffThroughTheStageBitForBit() {
+    const Signal off = noiseThroughPlateWithHighCut(PLATE_HIGH_CUT_OFF_HZ);
+    fx::dsp::OnePoleLowpass stage;
+    stage.setCornerHz(PLATE_HIGH_CUT_HZ);
+    Signal throughStage;
+    throughStage.reserve(off.size());
+    for (float sample : off) throughStage.push_back(stage.process(sample));
+    TEST_ASSERT_TRUE(fx::test::peak(off) > 0.0f);
+    TEST_ASSERT_EQUAL_size_t(0, framesThatDiffer(throughStage, noiseThroughPlateWithHighCut(PLATE_HIGH_CUT_HZ)));
+}
+
+void testAnyCornerAtOrAboveTheOffValueIsTheSamePassThrough() {
+    const Signal off = noiseThroughPlateWithHighCut(PLATE_HIGH_CUT_OFF_HZ);
+    TEST_ASSERT_EQUAL_size_t(0, framesThatDiffer(off, noiseThroughPlateWithHighCut(ABOVE_OFF_HZ)));
+    TEST_ASSERT_EQUAL_size_t(0, framesThatDiffer(off, noiseThroughPlateWithHighCut(
+                                                         std::numeric_limits<float>::quiet_NaN())));
 }
 
 // ---- T15b: with the high-cut off the plate is the T15a plate, bit for bit ----
@@ -1086,16 +1205,23 @@ void runPlateReverbTests() {
     RUN_TEST(testNoSteadySineGainsMoreThanTheLimit);
     RUN_TEST(testFullScaleNoiseGivesNoNanOrInf);
     RUN_TEST(testTheLevelScalesTheOutput);
-    RUN_TEST(testALevelStepGlidesToWithinOnePercentInTheSmoothingTimeWithoutPassingIt);
+    RUN_TEST(testALevelStepComesWithinOnePercentInTheSmoothingTime);
+    RUN_TEST(testALevelStepNeverPassesItsTarget);
     RUN_TEST(testALevelStepBarelyMovesInItsFirstBlock);
     RUN_TEST(testALevelGlidingToZeroGivesExactZerosWhileTheVoiceGoesOn);
     RUN_TEST(testALevelGlidingToZeroAsTheVoiceStopsEndsInExactZerosWithinTheTailBound);
+    RUN_TEST(testADecayGlidingUpAsTheNoiseStopsEndsInExactZerosWithinTheLongerDecaysBound);
+    RUN_TEST(testADecayGlidingDownAsTheNoiseStopsEndsInExactZerosWithinTheLongerDecaysBound);
     RUN_TEST(testTheDecayStepsUpMidTailWithoutAClick);
     RUN_TEST(testTheDecayStepsDownMidTailWithoutAClick);
     RUN_TEST(testAfterADecayGlideTheMeasuredDecayTimeIsNearTheNewSetting);
     RUN_TEST(testANewPlateTakesItsFirstSettingsAtOnce);
+    RUN_TEST(testANewPlateSetTwiceInItsFirstBlockIsTheSameAsOneSetOnce);
+    RUN_TEST(testASecondSettingInTheFirstBlockGlidesFromTheFirst);
     RUN_TEST(testTheHighCutIsThreeDecibelsDownAtItsCorner);
     RUN_TEST(testAnOctaveAboveItsCornerTheHighCutFallsAsAOnePole);
     RUN_TEST(testInTheSibilanceThePlateIsQuieterByTheHighCutsGain);
+    RUN_TEST(testWithTheHighCutOnThePlateIsThePlateWithItOffThroughTheStageBitForBit);
+    RUN_TEST(testAnyCornerAtOrAboveTheOffValueIsTheSamePassThrough);
     RUN_TEST(testWithTheHighCutOffThePlateIsTheT15aPlateBitForBit);
 }
