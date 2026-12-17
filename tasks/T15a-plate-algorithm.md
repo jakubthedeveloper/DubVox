@@ -99,3 +99,12 @@ none in this task (the reverb's guide page comes with T15b, when SPACE is smooth
 
 ## Log
 
+
+### Round 1 (commit ef89402)
+
+- Implementer: DONE. `tools/check.sh --bench`: native 621 cases (617 passed, 4 skipped = T14 click tests pending until T15b), pending: exactly those 4 red, builds ok. Bench `typical` 186.8 -> 372.6 ns/frame.
+- `fx-spec-reviewer`: APPROVE, minors M1-M8. The deviations are accepted: input DC blocker, decay diffusion 2 following the decay gain, tail bound from the longest group-delay cycle, `ModulatedAllpass` at excursion 0 with `tap()`. The level (-7.8 dB against the brief's about -6) is left for T15b and Jakub's ear.
+- `fx-code-reviewer`: CHANGES_REQUESTED. B1: the tail-bound tests pin config-dependent numbers; compute them from `fx::plate` instead (chosen over the brief's "hand-computed examples", which would break on every tuning by ear). Minors M1-M9. The deferral of SPACE smoothing to T15b is confirmed.
+- `fx-dsp-reviewer`: APPROVE, minors M1-M5. M1: the allpass taps are (1-g^2) times the paper's. M2: the tail bound is an estimate, 2.4 % short at 0.55 s, so add a safety factor of about 1.05. M3-M4: comments. M5: cost.
+- `fx-architect`: CHANGES_REQUESTED. A1 (blocking): the 133,564-byte reverb buffer cannot be one block in internal RAM with the stock build, so the plate must take its memory in two pieces, or the device is built with Bluetooth compiled out. This contradicts the brief ("FxMemory unchanged"), so it goes to Jakub. A2: plan 4.5 needs the plate's CPU estimate (50-70 % of the audio core at -Os) and a fix order. A3: notes for T15b.
+- Native suite time 5-9.5 min; noted.
