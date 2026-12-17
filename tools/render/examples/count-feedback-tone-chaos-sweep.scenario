@@ -1,4 +1,5 @@
 # "One, two, three" with FEEDBACK at the top in CHAOS and TONE at 0.7 swinging up and down once a second: the loop self-oscillates, kept under the ceiling, the low end thinned by TONE.
+# SPACE at 0.25.
 # The swing starts narrow (0.7 to 0.72 and back) and widens every second until it covers the whole knob, 0 to 1.
 # The voice: docs/guide/samples/ATTRIBUTION.md
 length 22
@@ -10,6 +11,7 @@ set SEND 0.7
 set TIME 0.6
 set FEEDBACK 1
 set LEVEL 1
+set SPACE 0.25
 set TONE 0.7
 set MODE CHAOS
 move TONE to 0.721 at 0.02 over 0.96
