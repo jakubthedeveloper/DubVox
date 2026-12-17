@@ -85,3 +85,5 @@ none (tests only; the reverb's guide page comes with T15).
 
 ## Log
 
+- **Round 1** (efc20cf). Implementer DONE. check.sh: native 597 (5 skipped), builds ok; pending: exactly the five marked tests red (four click tests, DC after a noise burst: the rough plate leaves 0.002 against `DC_MAX` 0.001). Spec reviewer APPROVE (M1: the alternating case should rest at SPACE 0.5). Code reviewer CHANGES_REQUESTED: B1 (the jump-acts check and the click check were in one test, so a failure hid the other; criterion 7 asks for six to eight separate tests), minor M1 to M5 (the combined TONE 1 and pedal 0 case, bundled checks in the ring-out tests, a duplicated helper, an include, an unsourced comment).
+- **Round 2.** All fixed: eight click tests (four "ActsOn", unmarked and green, four "MakesNoClick", pending T15), the combined case added, the ring-out tests renamed instead of split (cost of extra runs), `reverbOnly(tone, space)` shared, the comment reworded as an assumption, the alternating case rests at 0.5. check.sh: native 602 (5 skipped), pending 130 with exactly the five marked red, builds ok. Not re-reviewed: only test structure and minor findings changed.

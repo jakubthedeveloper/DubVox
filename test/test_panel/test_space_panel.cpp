@@ -5,6 +5,7 @@
 
 #include <cmath>
 #include <cstddef>
+#include <cstdint>
 #include <cstdio>
 #include <functional>
 #include <optional>
@@ -34,7 +35,8 @@ constexpr float LOUDER_STEP_MIN_DB = 0.5f;
 // The burst that is left to ring out, then the time for the longest tail to fall far enough to be measured.
 constexpr float BURST_SECONDS = 0.3f;
 constexpr float TAIL_RUN_SECONDS = 8.0f;
-// Each step has to be heard as a longer room: 3 % of the time is about the smallest change of a tail an ear notices.
+// Assumption, not a measured threshold: a step of the knob should make the tail at least 3 % longer, so the steps are
+// clearly separate from the measurement's own spread.
 constexpr float LONGER_STEP_MIN_SHARE = 0.03f;
 // The knob means seconds: the measured T60 at the top is the configured one within this share. The tail is fitted
 // between -5 and -35 dB, where a comb plate's decay is not a straight line.
@@ -85,7 +87,6 @@ PanelState panelWith(float send, float space, float tone = KNOB_MIN) {
     return panel;
 }
 
-PanelState reverbOnlyAt(float space) { return panelWith(KNOB_MIN, space); }
 
 PanelState repeatAt(float space) {
     PanelState panel = panelWith(KNOB_MAX, space);
@@ -138,7 +139,7 @@ Signal burstThenSilence(float seconds) {
 
 // The tail after the burst: its decay time is T60 from the energy decay curve, so it is in seconds at any depth.
 float tailSecondsAt(float space) {
-    const Signal output = play(burstThenSilence(TAIL_RUN_SECONDS), reverbOnlyAt(space));
+    const Signal output = play(burstThenSilence(TAIL_RUN_SECONDS), reverbOnly(KNOB_MIN, space));
     const size_t from = framesOf(BURST_SECONDS);
     const std::optional<float> decay = fx::test::decayTimeSeconds(fx::test::slice(output, from, output.size() - from));
     TEST_ASSERT_TRUE_MESSAGE(decay.has_value(), "the tail does not fade or is silent");
@@ -147,7 +148,7 @@ float tailSecondsAt(float space) {
 
 float reverbLevelAtSpace(float space) {
     const Signal voice = steadySine(REVERB_SETTLE_SECONDS + MEASURED_SECONDS, VOICE_HZ, SINE_LEVEL);
-    return lastRms(play(voice, reverbOnlyAt(space)));
+    return lastRms(play(voice, reverbOnly(KNOB_MIN, space)));
 }
 
 // ---- repeats ----
@@ -187,14 +188,14 @@ Signal vowelThenSilence() {
 }
 
 void assertTailEndsInExactZeros(const Signal& voice, size_t voiceFrames, float voicePeak, const char* what) {
-    const Signal output = play(voice, reverbOnlyAt(KNOB_MAX));
+    const Signal output = play(voice, reverbOnly(KNOB_MIN));
     assertExactZeros(output, voiceFrames + framesToExactZeroAfterTheVoice(voicePeak), what);
     assertAllFinite(output);
     TEST_ASSERT_FALSE_MESSAGE(fx::test::containsSubnormal(output), "subnormal in the tail");
 }
 
 void assertNoDcOffset(const Signal& voice) {
-    const float dc = std::fabs(fx::test::dcOffset(play(voice, reverbOnlyAt(KNOB_MAX))));
+    const float dc = std::fabs(fx::test::dcOffset(play(voice, reverbOnly(KNOB_MIN))));
     if (dc >= DC_MAX) failWithValue("DC offset over the run", dc);
 }
 
@@ -229,7 +230,7 @@ size_t nextBlockBoundary(float seconds) {
 Signal playWithSpaceOver(float seconds, const std::function<float(size_t)>& spaceAt) {
     fx::test::BoxTarget box{fx::effects::TapeCharacter::none()};
     return fx::test::processInBlocks(box, steadySine(seconds, VOICE_HZ, VOICE_LEVEL), [&](size_t start) {
-        return reverbOnlyAt(spaceAt(start));
+        return reverbOnly(KNOB_MIN, spaceAt(start));
     });
 }
 
@@ -251,13 +252,16 @@ void assertJumpActed(const Signal& output, size_t jumpFrame) {
     if (changeDb < JUMP_MIN_DB) failWithValue("the jump changed the level too little (dB)", changeDb);
 }
 
-void assertSpaceJumpIsClickFree(float from, float to, const char* what) {
+Signal spaceJump(float from, float to) {
     const size_t jumpFrame = nextBlockBoundary(JUMP_AT_SECONDS);
-    const Signal output =
-        playWithSpaceOver(JUMP_RUN_SECONDS, [&](size_t start) { return start < jumpFrame ? from : to; });
-    assertJumpActed(output, jumpFrame);
-    assertNoClick(output, what);
+    return playWithSpaceOver(JUMP_RUN_SECONDS, [=](size_t start) { return start < jumpFrame ? from : to; });
 }
+
+void assertSpaceJumpActs(float from, float to) {
+    assertJumpActed(spaceJump(from, to), nextBlockBoundary(JUMP_AT_SECONDS));
+}
+
+void assertSpaceJumpIsClickFree(float from, float to, const char* what) { assertNoClick(spaceJump(from, to), what); }
 
 bool isOddBlock(size_t startFrame) { return (startFrame / fx::audio::BLOCK_FRAMES) % 2 == 1; }
 
@@ -269,7 +273,9 @@ Signal spaceAlternating() {
     const size_t from = nextBlockBoundary(REVERB_SETTLE_SECONDS);
     const size_t until = from + framesOf(ALTERNATING_SECONDS);
     return playWithSpaceOver(ALTERNATING_RUN_SECONDS, [=](size_t start) {
-        return start >= from && start < until && isOddBlock(start) ? KNOB_MAX : KNOB_MIN;
+        const bool alternate = start >= from && start < until;
+        if (!alternate) return MIDDLE_SPACE;
+        return isOddBlock(start) ? KNOB_MAX : KNOB_MIN;
     });
 }
 
@@ -291,6 +297,11 @@ void testSpaceAtMinimumAddsNothingWithToneUp() {
 void testSpaceAtMinimumAddsNothingWithThePedalDown() {
     assertBoxIsSilent(loudVowel(), noReverbPanel(KNOB_MIN, PEDAL_DOWN), "vowel, SPACE 0, pedal 0");
     assertBoxIsSilent(loudNoise(), noReverbPanel(KNOB_MIN, PEDAL_DOWN), "noise, SPACE 0, pedal 0");
+}
+
+void testSpaceAtMinimumAddsNothingWithToneUpAndThePedalDown() {
+    assertBoxIsSilent(loudVowel(), noReverbPanel(KNOB_MAX, PEDAL_DOWN), "vowel, SPACE 0, TONE 1, pedal 0");
+    assertBoxIsSilent(loudNoise(), noReverbPanel(KNOB_MAX, PEDAL_DOWN), "noise, SPACE 0, TONE 1, pedal 0");
 }
 
 void testEachStepOfSpaceMakesTheReverbLouder() {
@@ -344,7 +355,7 @@ void testPlateTailIsFarBelowTheRepeatAtTheRepeatTime() {
         failWithValue("the plate tail is too close to the repeat (dB below)", marginDb);
 }
 
-void testSpaceAtMaximumRingsOutAfterANoiseBurst() {
+void testSpaceAtMaximumTailEndsInExactZerosWithoutNanOrSubnormalAfterANoiseBurst() {
     assertTailEndsInExactZeros(noiseBurstThenSilence(), framesOf(NOISE_BURST_SECONDS), FULL_SCALE, "noise burst");
 }
 
@@ -356,7 +367,7 @@ void testSpaceAtMaximumLeavesNoDcAfterANoiseBurst() {
 
 void testSpaceAtMaximumLeavesNoDcAfterAVowel() { assertNoDcOffset(vowelThenSilence()); }
 
-void testSpaceAtMaximumRingsOutAfterAVowel() {
+void testSpaceAtMaximumTailEndsInExactZerosWithoutNanOrSubnormalAfterAVowel() {
     assertTailEndsInExactZeros(vowelThenSilence(), framesOf(VOWEL_TAIL_TEST_SECONDS), VOICE_LEVEL, "vowel");
 }
 
@@ -375,23 +386,28 @@ void testSpaceAtMaximumStaysUnderTheCeilingWithALoudVowel() {
     assertUnderCeilingForEveryWetSetting(vowel, "vowel");
 }
 
+void testSpaceJumpingUpActsOnTheReverb() { assertSpaceJumpActs(MIDDLE_SPACE, KNOB_MAX); }
+
 void testSpaceJumpingUpMakesNoClick() {
     FX_PENDING_UNTIL("T15");
     assertSpaceJumpIsClickFree(MIDDLE_SPACE, KNOB_MAX, "SPACE 0.5 to 1");
 }
+
+void testSpaceJumpingDownActsOnTheReverb() { assertSpaceJumpActs(KNOB_MAX, MIDDLE_SPACE); }
 
 void testSpaceJumpingDownMakesNoClick() {
     FX_PENDING_UNTIL("T15");
     assertSpaceJumpIsClickFree(KNOB_MAX, MIDDLE_SPACE, "SPACE 1 to 0.5");
 }
 
+void testSpaceLeavingZeroWithTheVoiceSoundingActsOnTheReverb() { assertSpaceJumpActs(KNOB_MIN, KNOB_MAX); }
+
 void testSpaceLeavingZeroWithTheVoiceSoundingMakesNoClick() {
     FX_PENDING_UNTIL("T15");
     assertSpaceJumpIsClickFree(KNOB_MIN, KNOB_MAX, "SPACE 0 to 1");
 }
 
-void testSpaceAlternatingEveryBlockMakesNoClick() {
-    FX_PENDING_UNTIL("T15");
+void testSpaceAlternatingEveryBlockActsOnTheReverb() {
     const Signal alternating = spaceAlternating();
     const Signal held = spaceHeldAt(MIDDLE_SPACE);
     const size_t from = nextBlockBoundary(REVERB_SETTLE_SECONDS);
@@ -400,7 +416,11 @@ void testSpaceAlternatingEveryBlockMakesNoClick() {
     for (size_t i = 0; i < window; ++i) difference[i] = alternating[from + i] - held[from + i];
     TEST_ASSERT_TRUE_MESSAGE(fx::test::rms(difference) > ALTERNATING_MIN_DIFFERENCE_SHARE * fx::test::rms(held),
                              "alternating SPACE changed nothing");
-    assertNoClick(alternating, "SPACE alternating");
+}
+
+void testSpaceAlternatingEveryBlockMakesNoClick() {
+    FX_PENDING_UNTIL("T15");
+    assertNoClick(spaceAlternating(), "SPACE alternating");
 }
 }  // namespace
 
@@ -409,20 +429,25 @@ void runSpacePanelTests() {
     RUN_TEST(testSpaceAtMinimumAddsNothingToLoudNoise);
     RUN_TEST(testSpaceAtMinimumAddsNothingWithToneUp);
     RUN_TEST(testSpaceAtMinimumAddsNothingWithThePedalDown);
+    RUN_TEST(testSpaceAtMinimumAddsNothingWithToneUpAndThePedalDown);
     RUN_TEST(testEachStepOfSpaceMakesTheReverbLouder);
     RUN_TEST(testEachStepOfSpaceMakesTheReverbLonger);
     RUN_TEST(testSpaceAtMaximumHasTheConfiguredDecayTime);
     RUN_TEST(testSpaceDoesNotChangeTheDelayRepeats);
     RUN_TEST(testPlateTailIsFarBelowTheRepeatAtTheRepeatTime);
-    RUN_TEST(testSpaceAtMaximumRingsOutAfterANoiseBurst);
-    RUN_TEST(testSpaceAtMaximumRingsOutAfterAVowel);
+    RUN_TEST(testSpaceAtMaximumTailEndsInExactZerosWithoutNanOrSubnormalAfterANoiseBurst);
+    RUN_TEST(testSpaceAtMaximumTailEndsInExactZerosWithoutNanOrSubnormalAfterAVowel);
     RUN_TEST(testSpaceAtMaximumLeavesNoDcAfterANoiseBurst);
     RUN_TEST(testSpaceAtMaximumLeavesNoDcAfterAVowel);
     RUN_TEST(testSpaceAtMaximumStaysUnderTheCeilingWithFullScaleNoise);
     RUN_TEST(testSpaceAtMaximumStaysUnderTheCeilingWithFullScaleSines);
     RUN_TEST(testSpaceAtMaximumStaysUnderTheCeilingWithALoudVowel);
+    RUN_TEST(testSpaceJumpingUpActsOnTheReverb);
     RUN_TEST(testSpaceJumpingUpMakesNoClick);
+    RUN_TEST(testSpaceJumpingDownActsOnTheReverb);
     RUN_TEST(testSpaceJumpingDownMakesNoClick);
+    RUN_TEST(testSpaceLeavingZeroWithTheVoiceSoundingActsOnTheReverb);
     RUN_TEST(testSpaceLeavingZeroWithTheVoiceSoundingMakesNoClick);
+    RUN_TEST(testSpaceAlternatingEveryBlockActsOnTheReverb);
     RUN_TEST(testSpaceAlternatingEveryBlockMakesNoClick);
 }

@@ -63,11 +63,11 @@ inline PanelState repeatsOnly(float tone) {
     return panel;
 }
 
-// Only the reverb reaches the output: no SEND, so no repeats, and SPACE full.
-inline PanelState reverbOnly(float tone) {
+// Only the reverb reaches the output: no SEND, so no repeats, and SPACE full unless given.
+inline PanelState reverbOnly(float tone, float space = KNOB_MAX) {
     PanelState panel;
     panel.send = KNOB_MIN;
-    panel.space = KNOB_MAX;
+    panel.space = space;
     panel.tone = tone;
     return panel;
 }
