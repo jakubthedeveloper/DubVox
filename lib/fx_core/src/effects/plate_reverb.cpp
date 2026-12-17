@@ -99,6 +99,9 @@ std::array<Allpass, sizeof...(I)> diffusersIn(const Pieces& pieces, std::index_s
                      PLATE_INPUT_DIFFUSER_FRAMES[I])...}};
 }
 
+// NaN gives 0: silent.
+float levelKeptInRange(float level) { return level > 0.0f ? std::min(level, 1.0f) : 0.0f; }
+
 // NaN fails the comparison and gets the shortest; infinity gets the longest. The decay gain then stays in [0, 1).
 float decayKeptInRange(float decaySeconds) {
     return decaySeconds > fx::plate::PLATE_SHORTEST_DECAY_S ? std::min(decaySeconds, fx::plate::PLATE_LONGEST_DECAY_S)
@@ -141,8 +144,9 @@ PlateReverb::TankBranch::TankBranch(float* memory, size_t branch)
     modulated_.setGain(-fx::plate::PLATE_DECAY_DIFFUSION_1);
 }
 
-void PlateReverb::TankBranch::setDecay(float decay) {
-    decay_ = decay;
+void PlateReverb::TankBranch::setDecay(float decay) { decay_ = decay; }
+
+void PlateReverb::TankBranch::setDiffusionFor(float decay) {
     const float diffusion = decayDiffusionFor(decay);
     allpass_.setGain(diffusion);
     allpassTapScale_ = paperNodeScale(diffusion);
@@ -177,33 +181,58 @@ float PlateReverb::TankBranch::tap(PlateTapLine line, size_t frames) const {
     return 0.0f;
 }
 
-PlateReverb::PlateReverb(const Memory& memory) : PlateReverb(usablePieces(memory)) {}
+PlateReverb::PlateReverb(const Memory& memory, float highCutHz) : PlateReverb(usablePieces(memory), highCutHz) {}
 
-PlateReverb::PlateReverb(const std::array<float*, MEMORY_PIECES>& pieces)
-    : diffusers_(diffusersIn(pieces, std::make_index_sequence<DIFFUSER_COUNT>{})),
+PlateReverb::PlateReverb(const std::array<float*, MEMORY_PIECES>& pieces, float highCutHz)
+    : highCutOn_(highCutHz < fx::plate::PLATE_HIGH_CUT_OFF_HZ),
+      diffusers_(diffusersIn(pieces, std::make_index_sequence<DIFFUSER_COUNT>{})),
       branches_{{TankBranch(branchMemory(pieces, 0), 0), TankBranch(branchMemory(pieces, 1), 1)}} {
     dcBlocker_.setCornerHz(fx::plate::PLATE_INPUT_HIGHPASS_HZ);
+    highCut_.setCornerHz(highCutHz);
     for (size_t i = 0; i < DIFFUSER_COUNT; ++i) diffusers_[i].setGain(fx::plate::PLATE_INPUT_DIFFUSER_GAINS[i]);
     for (size_t branch = 0; branch < BRANCH_COUNT; ++branch) {
         modulation_[branch].setRateHz(fx::plate::PLATE_MODULATION_RATES_HZ[branch]);
     }
+    level_.setTimeMs(fx::plate::SPACE_SMOOTHING_MS);
+    decayGain_.setTimeMs(fx::plate::SPACE_SMOOTHING_MS);
 }
 
+// The decay glides as the tank's decay gain: its pow runs here, once per block, for the target only.
 void PlateReverb::set(float level, float decaySeconds) {
-    level_ = level;
-    const float decay = decayGainFor(decayKeptInRange(decaySeconds));
-    for (TankBranch& branch : branches_) branch.setDecay(decay);
+    level_.setTarget(levelKeptInRange(level));
+    decayGain_.setTarget(decayGainFor(decayKeptInRange(decaySeconds)));
 }
 
 // Dattorro's plate (figure 1): the diffused input goes into both branches, each with the other's end added.
 float PlateReverb::process(float input) {
-    const float diffusedInput = diffused(bandLimited(dcBlocker_.process(input)));
+    followDecay();
+    const float diffusedInput = diffused(bandLimited(highCut(dcBlocker_.process(input))));
     const float leftEnd = branches_[0].end();
     const float rightEnd = branches_[1].end();
     branches_[0].process(branchInput(diffusedInput, rightEnd), modulationOffset(0));
     branches_[1].process(branchInput(diffusedInput, leftEnd), modulationOffset(1));
     return leveled(sumOfTaps());
 }
+
+// The decay gain glides every frame; the diffusion that follows it steps every PLATE_DIFFUSION_UPDATE_FRAMES frames,
+// from the gain of that frame, and is held between. The gain never leaves the range between its old and new values
+// (the glide never overshoots), each below 1, and the diffusion stays between its floor and ceiling, so the tank stays
+// stable while they move. The first frame after construction takes the diffusion too, so the first panel is heard at
+// once.
+void PlateReverb::followDecay() {
+    const float decay = decayGain_.next();
+    const bool diffusionUpdate = framesToDiffusionUpdate_ == 0;
+    for (TankBranch& branch : branches_) {
+        branch.setDecay(decay);
+        if (diffusionUpdate) branch.setDiffusionFor(decay);
+    }
+    if (diffusionUpdate) framesToDiffusionUpdate_ = fx::plate::PLATE_DIFFUSION_UPDATE_FRAMES;
+    --framesToDiffusionUpdate_;
+}
+
+// The plate is linear and nearly time-invariant, so the high-cut on its input colours the reverb as it would on its
+// output; on the input it also keeps the highs out of the tank. Off, the input passes as it is.
+float PlateReverb::highCut(float input) { return highCutOn_ ? highCut_.process(input) : input; }
 
 // The paper's bandwidth, a one-pole low-pass y = b x + (1 - b) y[-1]; its state is fed back, so it is flushed.
 float PlateReverb::bandLimited(float input) {
@@ -227,5 +256,6 @@ float PlateReverb::sumOfTaps() const {
     return fx::plate::PLATE_OUTPUT_GAIN * sum;
 }
 
-float PlateReverb::leveled(float plate) const { return level_ * plate; }
+// At level 0 the glide ends in exact 0, so the output is exact zeros (or -0) whatever the tank holds.
+float PlateReverb::leveled(float plate) { return level_.next() * plate; }
 }  // namespace fx::effects

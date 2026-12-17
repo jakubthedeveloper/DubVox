@@ -48,6 +48,9 @@ size_t toneFramesToExactZero(double inputPeak);
 size_t allpassFramesToExactZero(size_t delayFrames, double gain, double inputPeak);
 
 // The plate at a decay time (within PLATE_SHORTEST_DECAY_S..PLATE_LONGEST_DECAY_S): its input stages, then its tank.
+// The decay glides (T15b) and never passes its target, so while it moves the bound holds for the longer of the decays
+// it moves between: a decay still gliding up from a short one when the input stops ends within the long one's bound,
+// not the short one's.
 // From formulas of its own over fx::plate, not the core's code; it shares only the tank cycle's length with the core
 // (PlateReverb::tankCycleFrames, the sum of the configured lengths). The input stages are provable bounds, the tank's
 // content and fall are estimates checked against measurement (the plate's tails end at about half of the bound and a
@@ -55,7 +58,8 @@ size_t allpassFramesToExactZero(size_t delayFrames, double gain, double inputPea
 size_t plateFramesToExactZero(double decaySeconds, double inputPeak);
 
 // The plate's input stages in series, each ending its tail with zero input once all before it are silent: the
-// high-pass (a one-pole whose output is at most 2 times its input peak), the bandwidth low-pass (y = b x + (1 - b)
+// high-pass (a one-pole whose output is at most 2 times its input peak), the high-cut at PLATE_HIGH_CUT_HZ unless it is
+// off (a one-pole low-pass, no higher peak out than in), the bandwidth low-pass (y = b x + (1 - b)
 // y[-1]: its state is at most its input peak and falls by 1 - b per sample) and the four diffusers. The frames until
 // the diffused input is exact 0.
 size_t plateInputFramesToExactZero(double inputPeak);

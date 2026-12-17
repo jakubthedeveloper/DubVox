@@ -1,6 +1,6 @@
 // What the musician expects of the SPACE knob, as tests on the whole box. SPACE at 0 adds nothing, turning it up makes
 // the reverb louder and longer, the delay repeats stay as they are, at the top the tail dies out under the output
-// ceiling, and moving the knob makes no click. Tests the rough plate cannot meet wait for the final plate (T15).
+// ceiling, and moving the knob makes no click.
 #include <unity.h>
 
 #include <cmath>
@@ -17,7 +17,6 @@
 #include "generators.h"
 #include "instruments.h"
 #include "panel/panel_state.h"
-#include "pending.h"
 #include "render_target.h"
 #include "tail_bounds.h"
 #include "targets.h"
@@ -389,21 +388,18 @@ void testSpaceAtMaximumStaysUnderTheCeilingWithALoudVowel() {
 void testSpaceJumpingUpActsOnTheReverb() { assertSpaceJumpActs(MIDDLE_SPACE, KNOB_MAX); }
 
 void testSpaceJumpingUpMakesNoClick() {
-    FX_PENDING_UNTIL("T15");
     assertSpaceJumpIsClickFree(MIDDLE_SPACE, KNOB_MAX, "SPACE 0.5 to 1");
 }
 
 void testSpaceJumpingDownActsOnTheReverb() { assertSpaceJumpActs(KNOB_MAX, MIDDLE_SPACE); }
 
 void testSpaceJumpingDownMakesNoClick() {
-    FX_PENDING_UNTIL("T15");
     assertSpaceJumpIsClickFree(KNOB_MAX, MIDDLE_SPACE, "SPACE 1 to 0.5");
 }
 
 void testSpaceLeavingZeroWithTheVoiceSoundingActsOnTheReverb() { assertSpaceJumpActs(KNOB_MIN, KNOB_MAX); }
 
 void testSpaceLeavingZeroWithTheVoiceSoundingMakesNoClick() {
-    FX_PENDING_UNTIL("T15");
     assertSpaceJumpIsClickFree(KNOB_MIN, KNOB_MAX, "SPACE 0 to 1");
 }
 
@@ -419,7 +415,6 @@ void testSpaceAlternatingEveryBlockActsOnTheReverb() {
 }
 
 void testSpaceAlternatingEveryBlockMakesNoClick() {
-    FX_PENDING_UNTIL("T15");
     assertNoClick(spaceAlternating(), "SPACE alternating");
 }
 }  // namespace

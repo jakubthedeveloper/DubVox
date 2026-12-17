@@ -54,6 +54,16 @@ double plateDecayDiffusion2(double decay) {
                       static_cast<double>(fx::plate::PLATE_DECAY_DIFFUSION_2_MAX));
 }
 
+// The high-cut (a one-pole low-pass, its impulse response positive and summing to 1, so it passes no higher peak than
+// it gets), or nothing when it is off.
+static_assert(fx::plate::PLATE_HIGH_CUT_HZ < static_cast<float>(SAMPLE_RATE_HZ_DOUBLE) / 4.0f ||
+                  !(fx::plate::PLATE_HIGH_CUT_HZ < fx::plate::PLATE_HIGH_CUT_OFF_HZ),
+              "onePoleFramesToExactZero bounds a corner below a quarter of the sample rate");
+size_t plateHighCutFramesToExactZero(double inputPeak) {
+    if (!(fx::plate::PLATE_HIGH_CUT_HZ < fx::plate::PLATE_HIGH_CUT_OFF_HZ)) return 0;
+    return onePoleFramesToExactZero(fx::plate::PLATE_HIGH_CUT_HZ, inputPeak);
+}
+
 size_t modulatedAllpassLongestFrames(size_t branch) {
     return fx::plate::PLATE_MODULATED_ALLPASS_FRAMES[branch] + fx::plate::PLATE_MODULATION_EXCURSION_FRAMES;
 }
@@ -65,7 +75,8 @@ size_t plateInputFramesToExactZero(double inputPeak) {
     const double bandwidthLoss = 1.0 - static_cast<double>(fx::plate::PLATE_BANDWIDTH);
     const double highpassPeak = HIGHPASS_PEAK_GAIN_BOUND * inputPeak;
     size_t frames = onePoleFramesToExactZero(fx::plate::PLATE_INPUT_HIGHPASS_HZ, inputPeak) +
-                    framesToFallBelow(highpassPeak, bandwidthLoss, 1) + 1;
+                    plateHighCutFramesToExactZero(highpassPeak) + framesToFallBelow(highpassPeak, bandwidthLoss, 1) +
+                    1;
     double peak = highpassPeak;
     for (size_t i = 0; i < fx::plate::PLATE_INPUT_DIFFUSER_FRAMES.size(); ++i) {
         frames += allpassFramesToExactZero(fx::plate::PLATE_INPUT_DIFFUSER_FRAMES[i], diffuserGain(i), peak);

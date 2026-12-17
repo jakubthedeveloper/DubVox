@@ -135,14 +135,22 @@ double expectedDiffusedPeak(double inputPeak) {
     return peak;
 }
 
-// 132 595 frames: the 40 Hz high-pass 6062 (a fall of 0.994317 per sample, 6061 samples, and one), the bandwidth
-// low-pass from 2 by 0.0005 per sample 6 (5 and one), the diffusers 26 461 (line peak 1.75 x 2, 125 passes of 210, and
-// a round of 211), 20 512 (from 5), 45 523 and 34 031.
+// The high-cut's one-pole, from the high-pass's peak, unless it is off.
+size_t expectedHighCutFrames(double highpassPeak) {
+    if (fx::plate::PLATE_HIGH_CUT_HZ >= fx::plate::PLATE_HIGH_CUT_OFF_HZ) return 0;
+    return fx::test::onePoleFramesToExactZero(fx::plate::PLATE_HIGH_CUT_HZ, highpassPeak);
+}
+
+// 132 595 frames without the high-cut: the 40 Hz high-pass 6062 (a fall of 0.994317 per sample, 6061 samples, and
+// one), the bandwidth low-pass from 2 by 0.0005 per sample 6 (5 and one), the diffusers 26 461 (line peak 1.75 x 2, 125
+// passes of 210, and a round of 211), 20 512 (from 5), 45 523 and 34 031. The high-cut at 6 kHz adds 37 (from 2 by
+// 0.3741 per sample, 36 samples, and one).
 size_t expectedInputFrames(double inputPeak) {
     const double highpassPeak = HIGHPASS_PEAK_GAIN * inputPeak;
     const double bandwidthLoss = 1.0 - static_cast<double>(fx::plate::PLATE_BANDWIDTH);
     size_t frames = fx::test::onePoleFramesToExactZero(fx::plate::PLATE_INPUT_HIGHPASS_HZ, inputPeak) +
-                    fx::test::framesToFallBelow(highpassPeak, bandwidthLoss, 1) + OUTPUT_AFTER_FLUSH_FRAMES;
+                    expectedHighCutFrames(highpassPeak) + fx::test::framesToFallBelow(highpassPeak, bandwidthLoss, 1) +
+                    OUTPUT_AFTER_FLUSH_FRAMES;
     double peak = highpassPeak;
     for (size_t i = 0; i < fx::plate::PLATE_INPUT_DIFFUSER_FRAMES.size(); ++i) {
         frames += fx::test::allpassFramesToExactZero(fx::plate::PLATE_INPUT_DIFFUSER_FRAMES[i], diffuserGain(i), peak);
@@ -214,7 +222,7 @@ void testThePlateBoundIsItsInputStagesThenItsTank() {
                              fx::test::plateFramesToExactZero(PLATE_DECAY_S, FULL_SCALE));
 }
 
-void testThePlateInputStagesAreTheHighpassTheBandwidthAndEachDiffuserInSeries() {
+void testThePlateInputStagesAreTheHighpassTheHighCutTheBandwidthAndEachDiffuserInSeries() {
     TEST_ASSERT_EQUAL_size_t(expectedInputFrames(FULL_SCALE), fx::test::plateInputFramesToExactZero(FULL_SCALE));
 }
 
@@ -403,7 +411,7 @@ void runTailBoundsTests() {
     RUN_TEST(testTheToneBoundIsTheSmoothingAndAStepThenTheSvfAtTheLowestCorner);
     RUN_TEST(testTheAllpassBoundIsWholePassesFromItsLinePeakPlusOneRound);
     RUN_TEST(testThePlateBoundIsItsInputStagesThenItsTank);
-    RUN_TEST(testThePlateInputStagesAreTheHighpassTheBandwidthAndEachDiffuserInSeries);
+    RUN_TEST(testThePlateInputStagesAreTheHighpassTheHighCutTheBandwidthAndEachDiffuserInSeries);
     RUN_TEST(testThePlateDiffusedPeakIsTheHighpassPeakThroughEveryDiffuserBound);
     RUN_TEST(testAtTheLongestSpaceTheTankBoundFollowsItsLongestCycle);
     RUN_TEST(testAtAShortDecayTheTankFollowsTheSlowestAllpassRing);

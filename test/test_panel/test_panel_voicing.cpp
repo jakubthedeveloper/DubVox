@@ -3,6 +3,7 @@
 #include <cmath>
 #include <cstddef>
 #include <initializer_list>
+#include <limits>
 
 #include "effects/fx_parameters.h"
 #include "fx_config.h"
@@ -22,6 +23,7 @@ using fx::tone::TONE_AT_KNOB_MAX_HZ;
 using fx::tone::TONE_AT_KNOB_MIN_HZ;
 using fx::plate::PLATE_DECAY_AT_SPACE_MAX_S;
 using fx::plate::PLATE_DECAY_AT_SPACE_MIN_S;
+using fx::plate::SPACE_LEVEL_CURVE_EXPONENT;
 using fx::panel::DelayMode;
 using fx::panel::PanelState;
 
@@ -150,8 +152,28 @@ void testTheToneCornerRisesWithTheToneKnob() {
     }
 }
 
-void testTheReverbLevelIsTheSpaceKnob() {
-    for (float space : {KNOB_MIN, HALF, KNOB_MAX}) assertExactly(space, parametersAtSpace(space).reverbLevel);
+void testTheReverbLevelIsZeroAtSpaceZeroAndFullAtSpaceOne() {
+    assertExactly(0.0f, parametersAtSpace(KNOB_MIN).reverbLevel);
+    assertExactly(1.0f, parametersAtSpace(KNOB_MAX).reverbLevel);
+}
+
+void testTheReverbLevelAtHalfTheKnobFollowsTheAudioTaper() {
+    TEST_ASSERT_FLOAT_WITHIN(VALUE_TOLERANCE, std::pow(HALF, SPACE_LEVEL_CURVE_EXPONENT),
+                             parametersAtSpace(HALF).reverbLevel);
+}
+
+void testTheReverbLevelRisesStrictlyOverTheWholeKnob() {
+    for (size_t step = 0; step < KNOB_STEPS; ++step)
+        TEST_ASSERT_TRUE(parametersAtSpace(knobAtStep(step + 1, KNOB_STEPS)).reverbLevel >
+                         parametersAtSpace(knobAtStep(step, KNOB_STEPS)).reverbLevel);
+}
+
+// A knob reading outside 0..1, or NaN, still gives a reverb level the plate can take: none below, full above.
+void testASpaceOutsideTheKnobOrNanGivesAReverbLevelBetweenNoneAndFull() {
+    const float below[] = {-1.0f, -std::numeric_limits<float>::infinity(), std::numeric_limits<float>::quiet_NaN()};
+    const float above[] = {2.0f, std::numeric_limits<float>::infinity()};
+    for (float space : below) assertExactly(0.0f, parametersAtSpace(space).reverbLevel);
+    for (float space : above) assertExactly(1.0f, parametersAtSpace(space).reverbLevel);
 }
 
 void testTheReverbDecayIsExactAtBothEndsOfTheSpaceKnob() {
@@ -317,6 +339,9 @@ void runPanelVoicingTests() {
     RUN_TEST(testInChaosTheFeedbackIsContinuousAndRisesAtEveryStep);
     RUN_TEST(testTheToneIsExactlyFlatAtToneZeroAndTheHighpassAloneAtToneOne);
     RUN_TEST(testTheToneCornerRisesWithTheToneKnob);
-    RUN_TEST(testTheReverbLevelIsTheSpaceKnob);
+    RUN_TEST(testTheReverbLevelIsZeroAtSpaceZeroAndFullAtSpaceOne);
+    RUN_TEST(testTheReverbLevelAtHalfTheKnobFollowsTheAudioTaper);
+    RUN_TEST(testTheReverbLevelRisesStrictlyOverTheWholeKnob);
+    RUN_TEST(testASpaceOutsideTheKnobOrNanGivesAReverbLevelBetweenNoneAndFull);
     RUN_TEST(testTheReverbDecayIsExactAtBothEndsOfTheSpaceKnob);
 }

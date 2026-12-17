@@ -33,8 +33,14 @@ float toneHzFor(float tone) {
 // octaves; at the minimum the box is exactly flat.
 float toneAmountFor(float tone) { return tone; }
 
-// SPACE raises the level and the length of the reverb together (spec section 6); placeholder voicing.
-float reverbLevelFor(float space) { return space; }
+// SPACE raises the level and the length of the reverb together (spec section 6). The level is an audio taper, so the
+// lower half of the knob is gentle; exact at both ends. A reading outside the knob, or NaN, gives none below and full
+// above, so the plate always gets a level it can take.
+float reverbLevelFor(float space) {
+    if (!(space > 0.0f)) return 0.0f;
+    if (space >= 1.0f) return 1.0f;
+    return std::pow(space, fx::plate::SPACE_LEVEL_CURVE_EXPONENT);
+}
 
 float reverbDecaySecondsFor(float space) {
     return onStraightLine(space, fx::plate::PLATE_DECAY_AT_SPACE_MIN_S, fx::plate::PLATE_DECAY_AT_SPACE_MAX_S);
