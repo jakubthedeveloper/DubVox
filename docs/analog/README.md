@@ -179,7 +179,7 @@ Qualitative checks on the assembled board, with no instruments, so none of the c
 - GAIN and VOLUME work, each over its whole range.
 - **GAIN pot: 100 kΩ stays.** Its range of adjustment is good in use, so the value chosen in the previous section is confirmed.
 - No interference from the ESP32 in the audio path was noticed.
-- All panel potentiometers and switches are wired. The SONG/CHAOS switch is on ADS7830 CH6, to GND with a 16 kΩ pull-up to 3.3 V on the input (pedal: CH7). Not yet wired: the pedal and the CLIP LED.
+- All panel potentiometers and switches are wired. The SONG/CHAOS switch is on ADS7830 CH6, to GND with a 16 kΩ pull-up to 3.3 V on the input (pedal: CH7). The pedal is an M-Audio EX-P expression pedal; its resistance and wiring are not recorded yet. Not yet wired: the pedal and the CLIP LED.
 
 ### CLIP LED (decided 2026-12-17)
 

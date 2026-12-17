@@ -157,7 +157,7 @@ General: mono, 44.1 kHz, wet only at the output, analog bypass in the codec disa
 
 - The plate algorithm: chosen by ear from rendered candidates. (The repeat sound and the delay interpolation were chosen this way: see Delay, tape character.)
 - TONE modulation, to be considered.
-- Model and wiring of the expression pedal (the one from the EHX Blurst).
+- Wiring of the expression pedal. The model is known: M-Audio EX-P (decided 2026-12-17); its resistance and which contact carries the wiper are not recorded yet.
 
 ## Nice-to-have
 
