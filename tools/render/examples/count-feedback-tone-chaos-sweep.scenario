@@ -1,0 +1,36 @@
+# "One, two, three" with FEEDBACK at the top in CHAOS and TONE at 0.7 swinging up and down once a second: the loop self-oscillates, kept under the ceiling, the low end thinned by TONE.
+# The swing starts narrow (0.7 to 0.72 and back) and widens every second until it covers the whole knob, 0 to 1.
+# The voice: docs/guide/samples/ATTRIBUTION.md
+length 22
+target box
+input wav ../../../docs/guide/samples/count-one.wav at 0.2
+input wav ../../../docs/guide/samples/count-two.wav at 1.4
+input wav ../../../docs/guide/samples/count-three.wav at 2.6
+set SEND 0.7
+set TIME 0.6
+set FEEDBACK 1
+set LEVEL 1
+set TONE 0.7
+set MODE CHAOS
+move TONE to 0.721 at 0.02 over 0.96
+move TONE to 0.618 at 1.02 over 0.96
+move TONE to 0.749 at 2.02 over 0.96
+move TONE to 0.553 at 3.02 over 0.96
+move TONE to 0.777 at 4.02 over 0.96
+move TONE to 0.488 at 5.02 over 0.96
+move TONE to 0.805 at 6.02 over 0.96
+move TONE to 0.423 at 7.02 over 0.96
+move TONE to 0.833 at 8.02 over 0.96
+move TONE to 0.358 at 9.02 over 0.96
+move TONE to 0.860 at 10.02 over 0.96
+move TONE to 0.293 at 11.02 over 0.96
+move TONE to 0.888 at 12.02 over 0.96
+move TONE to 0.228 at 13.02 over 0.96
+move TONE to 0.916 at 14.02 over 0.96
+move TONE to 0.163 at 15.02 over 0.96
+move TONE to 0.944 at 16.02 over 0.96
+move TONE to 0.098 at 17.02 over 0.96
+move TONE to 0.972 at 18.02 over 0.96
+move TONE to 0.033 at 19.02 over 0.96
+move TONE to 1.000 at 20.02 over 0.96
+move TONE to 0.000 at 21.02 over 0.96
