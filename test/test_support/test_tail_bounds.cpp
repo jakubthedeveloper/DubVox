@@ -34,7 +34,6 @@ void testTheOnePoleAtASixthOfTheSampleRateTakesTwentyEightSamples() {
     TEST_ASSERT_EQUAL_size_t(28, fx::test::onePoleFramesToExactZero(SIXTH_OF_THE_SAMPLE_RATE_HZ, FULL_SCALE));
 }
 
-// Line peak 0.1 / (1 - 0.9) = 1; ln(1e15) / ln(1 / 0.9) = 327.8, so 328 passes of 100, plus one round of 101.
 constexpr float QUARTER_OF_THE_SAMPLE_RATE_HZ = static_cast<float>(fx::audio::SAMPLE_RATE_HZ) / 4.0f;
 constexpr double ROOT_TWO_LESS_ONE = 0.41421356237309515;
 constexpr double POLE_RADIUS_TOLERANCE = 1e-12;
@@ -89,20 +88,36 @@ void testTheToneBoundIsTheSmoothingAndAStepThenTheSvfAtTheLowestCorner() {
                              fx::test::toneFramesToExactZero(FULL_SCALE));
 }
 
-void testTheCombBoundIsWholePassesFromItsLinePeakPlusOneRound() {
-    TEST_ASSERT_EQUAL_size_t(32901, fx::test::combFramesToExactZero(100, 0.9, 0.1));
-}
-
 // Line peak (1 + 0.5) 1 = 1.5; log2(1.5e15) = 50.4, so 51 passes of 100, plus one round of 101.
 void testTheAllpassBoundIsWholePassesFromItsLinePeakPlusOneRound() {
     TEST_ASSERT_EQUAL_size_t(5201, fx::test::allpassFramesToExactZero(100, 0.5, FULL_SCALE));
 }
 
-// At 1.9 s and peak 1 the 1116-frame comb is the slowest (g = 0.9121, line peak 11.38, 402 passes: 449 749 frames);
-// the first allpass gets at most the combs' average line peak 10.39 (54 passes of 556: 30 581), the second twice
-// that (55 passes of 441: 24 697). 505 027 frames, 11.5 s.
-void testThePlateBoundIsTheSlowestCombThenTheAllpassesInSeries() {
-    TEST_ASSERT_EQUAL_size_t(505027, fx::test::plateFramesToExactZero(PLATE_DECAY_S, FULL_SCALE));
+// Worked out by hand for the configured plate (recompute when its lengths, gains or corners change), at peak 1. The
+// input stages, 132 595 frames: the 40 Hz high-pass 6062 (a fall of 0.994317 per sample, 6061 samples, and one), the
+// bandwidth low-pass from 2 by 0.0005 per sample 6 (5 and one), the diffusers 26 461 (line peak 1.75 x 2, 125 passes
+// of 210, and a round of 211), 20 512 (from 5), 45 523 and 34 031; the diffused peak is at most 2 x 2.5 x 2.5 x 2.25 x
+// 2.25 = 63.28. The tank's round of every line: 1021 + 6599 + 2668 + 5513 + 1370 + 6250 + 3937 + 4688 = 32 046.
+constexpr size_t PLATE_INPUT_STAGES_FRAMES = 132595;
+constexpr size_t PLATE_LINES_ROUND_FRAMES = 32046;
+
+// At 1.9 s the decay gain is 10^(-1.5 x 31990 / (44100 x 1.9)) = 0.267497 and decay diffusion 2 is 0.4175. The longest
+// cycle is 23 046 frames of delays, 1020 and 1369 x 1.7 / 0.3 (the modulated allpasses) and 2667 and 3936 x 1.4175 /
+// 0.5825: 52 651.8 frames, so the tank falls by ln(0.267497^2) / 52 651.8 = -5.0089e-5 per frame, slower than any
+// allpass ring. From 63.28 x 2.4 x 1.835 / 0.732503 = 380.46: ln(380.46e15) / 5.0089e-5 = 808 158.4, so 808 159 frames.
+void testAtTheLongestSpaceThePlateBoundIsTheInputStagesThenTheTankCycleThenARoundOfItsLines() {
+    TEST_ASSERT_EQUAL_size_t(PLATE_INPUT_STAGES_FRAMES + 808159 + PLATE_LINES_ROUND_FRAMES,
+                             fx::test::plateFramesToExactZero(PLATE_DECAY_S, FULL_SCALE));
+}
+
+// At 0.2 s the decay gain is 3.6e-6 (a fall of -5.26e-4 per frame over the cycle), and decay diffusion 2 its floor,
+// 0.25: the right modulated allpass's own ring, 0.7 per 1369 frames (-2.605e-4 per frame), is the slowest. From
+// 63.28 x 2.4 x 1.5 = 227.81: ln(227.81e15) / 2.605e-4 = 153 403.6, so 153 404 frames.
+constexpr double SHORT_PLATE_DECAY_S = 0.2;
+
+void testAtAShortDecayThePlateBoundFollowsTheSlowestAllpassRing() {
+    TEST_ASSERT_EQUAL_size_t(PLATE_INPUT_STAGES_FRAMES + 153404 + PLATE_LINES_ROUND_FRAMES,
+                             fx::test::plateFramesToExactZero(SHORT_PLATE_DECAY_S, FULL_SCALE));
 }
 
 // A tape at full speed spans the delay itself, plus the frame for the rounding of the offset and the positions.
@@ -131,9 +146,9 @@ void runTailBoundsTests() {
     RUN_TEST(testTheSvfBoundCoversTheTailOfTheSvfAtTheLowestToneCorner);
     RUN_TEST(testTheSvfAtFortyHertzTakesNineThousandEightyEightSamples);
     RUN_TEST(testTheToneBoundIsTheSmoothingAndAStepThenTheSvfAtTheLowestCorner);
-    RUN_TEST(testTheCombBoundIsWholePassesFromItsLinePeakPlusOneRound);
     RUN_TEST(testTheAllpassBoundIsWholePassesFromItsLinePeakPlusOneRound);
-    RUN_TEST(testThePlateBoundIsTheSlowestCombThenTheAllpassesInSeries);
+    RUN_TEST(testAtTheLongestSpaceThePlateBoundIsTheInputStagesThenTheTankCycleThenARoundOfItsLines);
+    RUN_TEST(testAtAShortDecayThePlateBoundFollowsTheSlowestAllpassRing);
     RUN_TEST(testAnUnwobblingTapeSpansTheDelayPlusTheRoundingFrame);
     RUN_TEST(testATapeAQuarterSlowerSpansAThirdMoreFramesRoundedUpPlusTheRoundingFrame);
     RUN_TEST(testTheMarginIsHalfAsLongAgainRoundedUp);

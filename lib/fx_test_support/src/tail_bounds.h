@@ -7,8 +7,9 @@ namespace fx::test {
 // test can say "exactly 0 from here on" without a magic number. Every bound is the frame count itself; a test adds
 // its margin with withTailMargin.
 
-// Float rounding (a few parts in 1e7 per step or pass) and the comb's damping low-pass reaching back into the pass
-// before (about 1 % on the time) are not in the bounds; half as long again covers both many times over.
+// Float rounding (a few parts in 1e7 per step or pass), a damping low-pass reaching back into the pass before (about
+// 1 % on the time) and the plate's modulated delays (24 frames either way of thousands) are not in the bounds; half as
+// long again covers them many times over.
 inline constexpr double TAIL_TIME_MARGIN = 1.5;
 
 // The frames of whole passes a value starting at most at `peakBound` and falling by at most `gainPerPass` (0..1)
@@ -41,21 +42,23 @@ size_t svfFramesToExactZero(float cornerHz, double inputPeak);
 // Svf bound alone would do; the smoothing time and the step are conservative headroom for a corner still gliding.
 size_t toneFramesToExactZero(double inputPeak);
 
-// DampedComb: its line holds at most peak / (1 - g). With zero input the line takes g times the damping low-pass
-// output, and that low-pass has gain 1 at DC and an all-positive response, so every M + J frames fall by at most
-// g + d^J (1 - g): about g for J around 10 at d = 0.2, so the true time is about 1 % above passes * M (covered by the
-// margin). Then one round of the line (framesToHold(M)) writes every cell as exact 0.
-size_t combFramesToExactZero(size_t delayFrames, double feedback, double inputPeak);
-
 // Allpass: its line takes (1 - g^2) x + g w[-M], so it holds at most (1 + g) peak and with zero input falls by
 // exactly g per pass of M frames. Then one round of the line writes every cell as exact 0, and the output (delayed
 // minus g times a zero input) is 0.
 size_t allpassFramesToExactZero(size_t delayFrames, double gain, double inputPeak);
 
-// The rough plate at a decay time: each comb with the Moorer feedback 10^(-3 M / (fs T60)), all in parallel (the
-// slowest counts); then the allpasses in series, each with zero input once all before it are silent. The first one
-// gets the average of the comb outputs (each at most its line peak); an allpass passes on at most (1 + 2 g) times its
-// input peak (delayed - g x). Exact zeros in every buffer cell and at the output after this.
+// The plate at a decay time (within PLATE_SHORTEST_DECAY_S..PLATE_LONGEST_DECAY_S), from formulas of its own, not the
+// core's:
+// - The input stages in series, each ending its tail with zero input once all before it are silent: the high-pass
+//   (a one-pole whose output is at most 2 times its input peak), the bandwidth low-pass (y = b x + (1 - b) y[-1]: its
+//   state is at most its input peak and falls by 1 - b per sample) and the four diffusers (an allpass passes on at
+//   most (1 + 2 g) times its input peak).
+// - Then the tank, with zero input. Its content starts at most at the diffused peak, through both allpasses of a
+//   branch ((1 + 2 g1) (1 + 2 g2)), over 1 - decay (each branch end feeds the other through the decay gain). It
+//   falls by decay^2 per tank cycle, a cycle taking at most the tank's longest group delay: both delays of each
+//   branch, and each allpass of M frames and gain g delays some frequencies by M (1 + g) / (1 - g), the modulated
+//   ones at their longest delay. Where an allpass's own ring (g per M frames) is slower, that ring counts.
+// - Then one round of every tank line writes exact zeros everywhere, and every tap reads 0.
 size_t plateFramesToExactZero(double decaySeconds, double inputPeak);
 
 // The frames between the heads of a tape delay of `delayFrames` when wow and flutter slow the tape by up to

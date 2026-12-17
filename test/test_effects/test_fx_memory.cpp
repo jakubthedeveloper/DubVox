@@ -35,10 +35,18 @@ void testTheDelayMemoryHasRoomForTheLongestDelayOnTheSlowestTape() {
     TEST_ASSERT_EQUAL_size_t(fx::dsp::DelayLine::framesToHold(readBack), fx::effects::DELAY_MEMORY_FRAMES);
 }
 
-void testTheReverbMemoryHoldsEveryCombAndAllpassLine() {
+// Every line of the plate holds its delay and the latest frame: the input diffusers, and in each tank branch the
+// modulated allpass (its centre plus the excursion), the two delays and the allpass.
+void testTheReverbMemoryHoldsEveryLineOfThePlate() {
     size_t expected = 0;
-    for (size_t frames : fx::plate::PLATE_COMB_FRAMES) expected += fx::dsp::DelayLine::framesToHold(frames);
-    for (size_t frames : fx::plate::PLATE_ALLPASS_FRAMES) expected += fx::dsp::DelayLine::framesToHold(frames);
+    for (size_t frames : fx::plate::PLATE_INPUT_DIFFUSER_FRAMES) expected += fx::dsp::DelayLine::framesToHold(frames);
+    for (size_t branch = 0; branch < fx::plate::PLATE_BRANCHES; ++branch) {
+        expected += fx::dsp::DelayLine::framesToHold(fx::plate::PLATE_MODULATED_ALLPASS_FRAMES[branch] +
+                                                     fx::plate::PLATE_MODULATION_EXCURSION_FRAMES) +
+                    fx::dsp::DelayLine::framesToHold(fx::plate::PLATE_FIRST_DELAY_FRAMES[branch]) +
+                    fx::dsp::DelayLine::framesToHold(fx::plate::PLATE_TANK_ALLPASS_FRAMES[branch]) +
+                    fx::dsp::DelayLine::framesToHold(fx::plate::PLATE_SECOND_DELAY_FRAMES[branch]);
+    }
 
     TEST_ASSERT_EQUAL_size_t(expected, fx::effects::REVERB_MEMORY_FRAMES);
 }
@@ -47,5 +55,5 @@ void testTheReverbMemoryHoldsEveryCombAndAllpassLine() {
 void runFxMemoryTests() {
     RUN_TEST(testTheDelayMemoryHoldsTheLongestDelayOfEitherTimeEndPlusOne);
     RUN_TEST(testTheDelayMemoryHasRoomForTheLongestDelayOnTheSlowestTape);
-    RUN_TEST(testTheReverbMemoryHoldsEveryCombAndAllpassLine);
+    RUN_TEST(testTheReverbMemoryHoldsEveryLineOfThePlate);
 }

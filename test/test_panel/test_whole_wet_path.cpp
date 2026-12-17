@@ -3,6 +3,7 @@
 #include <algorithm>
 #include <cmath>
 #include <cstddef>
+#include <limits>
 
 #include "analyzers.h"
 #include "audio_signal.h"
@@ -36,9 +37,13 @@ Signal throughNewBox(const Signal& input, const PanelState& panel) {
     return fx::test::processInBlocks(box, input, panel);
 }
 
-constexpr size_t shortestCombFrames() {
-    size_t shortest = fx::plate::PLATE_COMB_FRAMES[0];
-    for (size_t frames : fx::plate::PLATE_COMB_FRAMES) shortest = std::min(shortest, frames);
+// The plate's allpasses on the way in and its modulated allpasses all have a direct part, so its first output is at
+// its shortest tap on a first delay of the tank.
+constexpr size_t shortestPlatePathFrames() {
+    size_t shortest = std::numeric_limits<size_t>::max();
+    for (const fx::plate::PlateTap& tap : fx::plate::PLATE_OUTPUT_TAPS) {
+        if (tap.line == fx::plate::PlateTapLine::FirstDelay) shortest = std::min(shortest, tap.frames);
+    }
     return shortest;
 }
 
@@ -70,7 +75,7 @@ void testTheVoiceNeverComesOutDirectly() {
     const Signal wet =
         throughNewBox(fx::test::impulse(fx::test::framesFor(IMPULSE_INPUT_SECONDS), IMPULSE_FRAME, FULL_SCALE), panel);
 
-    const size_t firstPossible = IMPULSE_FRAME + std::min(shortestCombFrames(), shortestRepeatFrames());
+    const size_t firstPossible = IMPULSE_FRAME + std::min(shortestPlatePathFrames(), shortestRepeatFrames());
     for (size_t n = 0; n < firstPossible; ++n) TEST_ASSERT_TRUE_MESSAGE(wet[n] == 0.0f, "the voice came out directly");
     TEST_ASSERT_TRUE_MESSAGE(wet[firstPossible] != 0.0f, "nothing after the first reflection or repeat");
 }

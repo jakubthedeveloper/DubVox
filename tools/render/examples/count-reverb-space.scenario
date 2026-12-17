@@ -1,0 +1,19 @@
+# "One, two, three" through the reverb only (SEND 0, TONE 0), three times: at SPACE 0.3, 0.6 and 1. SPACE moves only
+# after the tail of the count before has rung out.
+# The voice: docs/guide/samples/ATTRIBUTION.md
+length 25
+target box
+set SEND 0
+set TONE 0
+set SPACE 0.3
+input wav ../../../docs/guide/samples/count-one.wav at 0.2
+input wav ../../../docs/guide/samples/count-two.wav at 2.2
+input wav ../../../docs/guide/samples/count-three.wav at 4.2
+set SPACE 0.6 at 7.6
+input wav ../../../docs/guide/samples/count-one.wav at 8.2
+input wav ../../../docs/guide/samples/count-two.wav at 10.2
+input wav ../../../docs/guide/samples/count-three.wav at 12.2
+set SPACE 1 at 15.6
+input wav ../../../docs/guide/samples/count-one.wav at 16.2
+input wav ../../../docs/guide/samples/count-two.wav at 18.2
+input wav ../../../docs/guide/samples/count-three.wav at 20.2

@@ -7,7 +7,7 @@ void runFramesTests();
 void runSoftClipTests();
 void runOnePoleLowpassTests();
 void runAllpassTests();
-void runDampedCombTests();
+void runModulatedAllpassTests();
 void runFlushToZeroTests();
 void runSmootherTests();
 void runOnePoleHighpassTests();
@@ -37,7 +37,7 @@ int main() {
     runSoftClipTests();
     runOnePoleLowpassTests();
     runAllpassTests();
-    runDampedCombTests();
+    runModulatedAllpassTests();
     runFlushToZeroTests();
     runSmootherTests();
     runOnePoleHighpassTests();

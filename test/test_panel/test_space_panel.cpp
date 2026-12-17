@@ -359,9 +359,8 @@ void testSpaceAtMaximumTailEndsInExactZerosWithoutNanOrSubnormalAfterANoiseBurst
     assertTailEndsInExactZeros(noiseBurstThenSilence(), framesOf(NOISE_BURST_SECONDS), FULL_SCALE, "noise burst");
 }
 
-// The rough plate has about +20 dB gain at DC, so a noise burst's own small mean comes out 0.002 over the run.
+// The rough plate had about +20 dB gain at DC, so a noise burst's own small mean came out 0.002 over the run.
 void testSpaceAtMaximumLeavesNoDcAfterANoiseBurst() {
-    FX_PENDING_UNTIL("T15");
     assertNoDcOffset(noiseBurstThenSilence());
 }
 
