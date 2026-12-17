@@ -1,0 +1,15 @@
+# "One, two, three" through the repeats (SEND 1, SPACE 0), TONE turned up word by word: 0, then 0.5, then 1.
+# The voice: docs/guide/samples/ATTRIBUTION.md
+length 8
+target box
+input wav ../../../docs/guide/samples/count-one.wav at 0.2
+input wav ../../../docs/guide/samples/count-two.wav at 2.7
+input wav ../../../docs/guide/samples/count-three.wav at 5.2
+set SEND 1
+set TIME 0.3
+set LEVEL 1
+set FEEDBACK 0.5
+set SPACE 0
+set TONE 0
+set TONE 0.5 at 2.5
+set TONE 1 at 5
