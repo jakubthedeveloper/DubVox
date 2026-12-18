@@ -8,8 +8,8 @@
 using namespace fx::device;
 
 namespace {
-constexpr uint32_t TARGET = bench::TARGET_CYCLES;
-constexpr uint32_t DEADLINE = bench::DEADLINE_CYCLES;
+constexpr uint32_t TARGET = audio_budget::TARGET_CYCLES;
+constexpr uint32_t DEADLINE = audio_budget::DEADLINE_CYCLES;
 
 void testCyclesBetweenIsTheDifference() { TEST_ASSERT_EQUAL_UINT32(300, cyclesBetween(1000, 1300)); }
 
@@ -17,10 +17,10 @@ void testCyclesBetweenIsRightAcrossOneWrap() {
     TEST_ASSERT_EQUAL_UINT32(300, cyclesBetween(UINT32_MAX - 99, 200));
 }
 
-void testDeadlineIsOneBlockAtTheCpuClock() { TEST_ASSERT_EQUAL_UINT32(348299, bench::DEADLINE_CYCLES); }
+void testDeadlineIsOneBlockAtTheCpuClock() { TEST_ASSERT_EQUAL_UINT32(348299, audio_budget::DEADLINE_CYCLES); }
 
 void testTargetIsSeventyPercentOfTheDeadlineRoundedDownToTheHundred() {
-    TEST_ASSERT_EQUAL_UINT32(243800, bench::TARGET_CYCLES);
+    TEST_ASSERT_EQUAL_UINT32(243800, audio_budget::TARGET_CYCLES);
 }
 
 void testNothingAddedGivesZeros() {
@@ -66,13 +66,21 @@ void testSlowestLeavesTheFirstBlockOut() {
     TEST_ASSERT_EQUAL(2, cycles.slowestBlock());
 }
 
-void testCountsAreOfBlocksAboveTheTargetAndAboveTheDeadline() {
+void testOverTargetCountsBlocksAboveTheTargetFirstOnesLeftOut() {
     BlockCycles cycles;
     cycles.add(DEADLINE * 2, 0);
     cycles.add(TARGET + 1, 1);
     cycles.add(DEADLINE + 1, 2);
     cycles.add(DEADLINE * 2, 0);
     TEST_ASSERT_EQUAL(2, cycles.overTarget());
+}
+
+void testOverDeadlineCountsBlocksAboveTheDeadlineFirstOnesLeftOut() {
+    BlockCycles cycles;
+    cycles.add(DEADLINE * 2, 0);
+    cycles.add(TARGET + 1, 1);
+    cycles.add(DEADLINE + 1, 2);
+    cycles.add(DEADLINE * 2, 0);
     TEST_ASSERT_EQUAL(1, cycles.overDeadline());
 }
 
@@ -82,6 +90,23 @@ void testBlocksExactlyAtTheTargetAndTheDeadlineAreNotOver() {
     cycles.add(DEADLINE, 2);
     TEST_ASSERT_EQUAL(1, cycles.overTarget());
     TEST_ASSERT_EQUAL(0, cycles.overDeadline());
+}
+
+void testTenthsOfPercentOfTheDeadlineAreWholeAtTheDeadline() {
+    TEST_ASSERT_EQUAL_UINT32(1000, tenthsOfPercentOfDeadline(DEADLINE));
+}
+
+void testTenthsOfPercentRoundToTheNearestTenth() {
+    // 243,800 cycles are 69.997 % of the deadline: 70.0, not 69.9.
+    TEST_ASSERT_EQUAL_UINT32(700, tenthsOfPercentOfDeadline(TARGET));
+}
+
+void testTenthsOfPercentOfZeroCyclesAreZero() { TEST_ASSERT_EQUAL_UINT32(0, tenthsOfPercentOfDeadline(0)); }
+
+void testSecondsOfBlockAreItsFramesOverTheSampleRate() {
+    // Unity is built without doubles here, so the comparison is in float.
+    constexpr float TOLERANCE_SECONDS = 1e-4f;
+    TEST_ASSERT_FLOAT_WITHIN(TOLERANCE_SECONDS, 88192.0f / 44100.0f, static_cast<float>(secondsOfBlock(1378)));
 }
 
 void testSlowestKeepsTheEarliestOfEqualBlocks() {
@@ -102,7 +127,12 @@ void runBlockCyclesTests() {
     RUN_TEST(testAverageDoesNotOverflowOnManyLongBlocks);
     RUN_TEST(testFirstBlockIsTheHighestFirstBlockOfTheRuns);
     RUN_TEST(testSlowestLeavesTheFirstBlockOut);
-    RUN_TEST(testCountsAreOfBlocksAboveTheTargetAndAboveTheDeadline);
+    RUN_TEST(testOverTargetCountsBlocksAboveTheTargetFirstOnesLeftOut);
+    RUN_TEST(testOverDeadlineCountsBlocksAboveTheDeadlineFirstOnesLeftOut);
     RUN_TEST(testBlocksExactlyAtTheTargetAndTheDeadlineAreNotOver);
     RUN_TEST(testSlowestKeepsTheEarliestOfEqualBlocks);
+    RUN_TEST(testTenthsOfPercentOfTheDeadlineAreWholeAtTheDeadline);
+    RUN_TEST(testTenthsOfPercentRoundToTheNearestTenth);
+    RUN_TEST(testTenthsOfPercentOfZeroCyclesAreZero);
+    RUN_TEST(testSecondsOfBlockAreItsFramesOverTheSampleRate);
 }

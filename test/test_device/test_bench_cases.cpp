@@ -110,6 +110,11 @@ void testGlideKeepsEveryOtherKnobOfItsPanel() {
     assertPanel(definition.panel.send, 1.0f, definition.panel.feedback, definition.panel.level, definition.panel.tone,
                 definition.panel.space, definition.panel.mode, panel);
 }
+
+void testWholeBlocksOfTwoSecondsAreOneGlideJump() { TEST_ASSERT_EQUAL(1378, blocksFor(2.0f)); }
+void testWholeBlocksOfTenSecondsDropThePartialLastBlock() { TEST_ASSERT_EQUAL(6890, blocksFor(10.0f)); }
+void testWholeBlocksOfThirtySeconds() { TEST_ASSERT_EQUAL(20671, blocksFor(30.0f)); }
+void testNoSecondsAreNoBlocks() { TEST_ASSERT_EQUAL(0, blocksFor(0.0f)); }
 }  // namespace
 
 void runBenchCasesTests() {
@@ -123,4 +128,8 @@ void runBenchCasesTests() {
     RUN_TEST(testPanelIsUnchangedInEveryCaseButGlide);
     RUN_TEST(testGlideTimeJumpsEveryTwoSecondsStartingAtZero);
     RUN_TEST(testGlideKeepsEveryOtherKnobOfItsPanel);
+    RUN_TEST(testWholeBlocksOfTwoSecondsAreOneGlideJump);
+    RUN_TEST(testWholeBlocksOfTenSecondsDropThePartialLastBlock);
+    RUN_TEST(testWholeBlocksOfThirtySeconds);
+    RUN_TEST(testNoSecondsAreNoBlocks);
 }

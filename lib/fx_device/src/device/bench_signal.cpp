@@ -2,6 +2,7 @@
 
 #include <cmath>
 
+#include "device/bench_cases.h"
 #include "fx_config.h"
 
 namespace fx::device {
@@ -14,8 +15,6 @@ constexpr float NOISE_AMPLITUDE = 1.0f;
 
 // A stand-in for the host's vowel: the box's cost depends on the level and on clipping, not on the formants or the
 // vibrato.
-constexpr float VOWEL_HZ = 220.0f;
-constexpr float VOWEL_PEAK = 0.5f;
 constexpr int VOWEL_HARMONICS = 5;
 constexpr float TWO_PI = 6.28318530717958647692f;
 constexpr size_t PEAK_SEARCH_POINTS = 16384;
@@ -39,11 +38,17 @@ float onePeriodPeak() {
     return peak;
 }
 
-float vowelPhaseStep() { return TWO_PI * VOWEL_HZ / static_cast<float>(fx::audio::SAMPLE_RATE_HZ); }
+// The normalising search is slow, so it runs once, not in every constructor.
+float vowelGain() {
+    static const float gain = BENCH_VOWEL_PEAK * PEAK_SAFETY / onePeriodPeak();
+    return gain;
+}
+
+float vowelPhaseStep() { return TWO_PI * BENCH_VOWEL_HZ / static_cast<float>(fx::audio::SAMPLE_RATE_HZ); }
 }  // namespace
 
 BenchSignal::BenchSignal(BenchInput input, uint32_t seed)
-    : input_(input), noiseState_(seed), vowelGain_(input == BenchInput::Vowel ? VOWEL_PEAK * PEAK_SAFETY / onePeriodPeak() : 0.0f) {}
+    : input_(input), noiseState_(seed), vowelGain_(input == BenchInput::Vowel ? vowelGain() : 0.0f) {}
 
 void BenchSignal::fill(float* block, size_t frames) {
     for (size_t i = 0; i < frames; ++i) {

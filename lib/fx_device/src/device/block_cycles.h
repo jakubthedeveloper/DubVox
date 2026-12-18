@@ -6,6 +6,12 @@ namespace fx::device {
 // Cycles from `start` to `end` of a 32-bit counter; right across one wrap.
 uint32_t cyclesBetween(uint32_t start, uint32_t end);
 
+// `cycles` as tenths of a percent of the audio deadline, rounded to the nearest tenth.
+uint32_t tenthsOfPercentOfDeadline(uint32_t cycles);
+
+// Where block `block` starts, in seconds from the first block. A double: for the report only.
+double secondsOfBlock(size_t block);
+
 // The statistics of the blocks of one case, over all its runs.
 class BlockCycles {
  public:

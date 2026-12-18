@@ -31,12 +31,10 @@ constexpr const char* USAGE = "usage: bench [--runs N] [--case NAME]...";
 constexpr const char* NOTE =
     "Host build with -O2: compare versions on the same computer; the ESP32 budget is measured in stage 2.";
 constexpr const char* TARGET_NAME = fx::test::BOX_TARGET_NAME;
-// The box without the tape character (T9c), so its cost shows beside `typical` in the same run.
+// The box without the tape character, so its cost shows beside `typical` in the same run.
 constexpr const char* PLAIN_TARGET_NAME = fx::test::BOX_PLAIN_TARGET_NAME;
 constexpr size_t DEFAULT_RUNS = 5;
 
-constexpr float VOWEL_HZ = 220.0f;
-constexpr float VOWEL_LEVEL = 0.5f;
 constexpr float FULL_SCALE = 1.0f;
 constexpr uint32_t NOISE_SEED = 1;
 constexpr double NANOSECONDS_PER_SECOND = 1e9;
@@ -111,7 +109,7 @@ fx::test::Signal signalFor(BenchInput input, float seconds) {
     const size_t frames = fx::test::framesFor(seconds);
     if (frames == 0) return {};
     switch (input) {
-        case BenchInput::Vowel: return fx::test::vowel(frames, VOWEL_HZ, VOWEL_LEVEL);
+        case BenchInput::Vowel: return fx::test::vowel(frames, fx::device::BENCH_VOWEL_HZ, fx::device::BENCH_VOWEL_PEAK);
         case BenchInput::Noise: return fx::test::whiteNoise(frames, FULL_SCALE, NOISE_SEED);
         case BenchInput::Silence: break;
     }

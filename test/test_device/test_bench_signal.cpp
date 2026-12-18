@@ -5,6 +5,7 @@
 #include <vector>
 
 #include "analyzers.h"
+#include "device/bench_cases.h"
 #include "device/bench_signal.h"
 #include "fx_config.h"
 #include "generators.h"
@@ -14,10 +15,8 @@ using namespace fx::device;
 namespace {
 constexpr size_t SIGNAL_FRAMES = 44100;
 constexpr uint32_t NOISE_SEED = 1;
-constexpr float VOWEL_PEAK = 0.5f;
 // The stand-in is normalised to its peak, so it must reach it almost exactly.
 constexpr float VOWEL_PEAK_MARGIN = 0.1f;
-constexpr float VOWEL_HZ = 220.0f;
 // The pitch is measured from zero crossings over one second.
 constexpr float PITCH_TOLERANCE = 0.01f;
 
@@ -56,8 +55,8 @@ void testVowelPeaksAtHalfScaleAndNeverAbove() {
     BenchSignal vowel(BenchInput::Vowel, NOISE_SEED);
     const auto device = filledInBlocksOf(vowel, fx::audio::BLOCK_FRAMES, SIGNAL_FRAMES);
     const float peak = fx::test::peak(device);
-    TEST_ASSERT_TRUE(peak <= VOWEL_PEAK);
-    TEST_ASSERT_TRUE(peak > VOWEL_PEAK - VOWEL_PEAK_MARGIN);
+    TEST_ASSERT_TRUE(peak <= BENCH_VOWEL_PEAK);
+    TEST_ASSERT_TRUE(peak > BENCH_VOWEL_PEAK - VOWEL_PEAK_MARGIN);
 }
 
 void testVowelPitchIsTwoHundredTwentyHertz() {
@@ -65,14 +64,22 @@ void testVowelPitchIsTwoHundredTwentyHertz() {
     const auto device = filledInBlocksOf(vowel, fx::audio::BLOCK_FRAMES, SIGNAL_FRAMES);
     const auto pitch = fx::test::pitchHz(device);
     TEST_ASSERT_TRUE(pitch.has_value());
-    TEST_ASSERT_FLOAT_WITHIN(VOWEL_HZ * PITCH_TOLERANCE, VOWEL_HZ, *pitch);
+    TEST_ASSERT_FLOAT_WITHIN(BENCH_VOWEL_HZ * PITCH_TOLERANCE, BENCH_VOWEL_HZ, *pitch);
 }
 
-void testVowelStartsAgainFromPhaseZeroInEachNewSignal() {
-    BenchSignal first(BenchInput::Vowel, NOISE_SEED);
-    BenchSignal second(BenchInput::Vowel, NOISE_SEED);
-    assertSameBits(filledInBlocksOf(first, fx::audio::BLOCK_FRAMES, SIGNAL_FRAMES),
-                   filledInBlocksOf(second, 37, SIGNAL_FRAMES));
+void testVowelStartsAtPhaseZeroAndRises() {
+    BenchSignal vowel(BenchInput::Vowel, NOISE_SEED);
+    float first[2];
+    vowel.fill(first, 2);
+    TEST_ASSERT_EQUAL_FLOAT(0.0f, first[0]);
+    TEST_ASSERT_TRUE(first[1] > 0.0f);
+}
+
+void testVowelDoesNotDependOnTheBlockSize() {
+    BenchSignal inBoxBlocks(BenchInput::Vowel, NOISE_SEED);
+    BenchSignal inOddBlocks(BenchInput::Vowel, NOISE_SEED);
+    assertSameBits(filledInBlocksOf(inBoxBlocks, fx::audio::BLOCK_FRAMES, SIGNAL_FRAMES),
+                   filledInBlocksOf(inOddBlocks, 37, SIGNAL_FRAMES));
 }
 }  // namespace
 
@@ -82,5 +89,6 @@ void runBenchSignalTests() {
     RUN_TEST(testSilenceIsExactZeros);
     RUN_TEST(testVowelPeaksAtHalfScaleAndNeverAbove);
     RUN_TEST(testVowelPitchIsTwoHundredTwentyHertz);
-    RUN_TEST(testVowelStartsAgainFromPhaseZeroInEachNewSignal);
+    RUN_TEST(testVowelStartsAtPhaseZeroAndRises);
+    RUN_TEST(testVowelDoesNotDependOnTheBlockSize);
 }

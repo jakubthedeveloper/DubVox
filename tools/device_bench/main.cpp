@@ -31,7 +31,7 @@ constexpr const char* BUILD_NAME = "O2";
 constexpr const char* BUILD_NAME = "Os";
 #endif
 
-// The state below lives as long as the firmware, by design: the core memory is never freed.
+// Namespace-level state lives as long as the firmware by design: the core memory is never freed, as in src/main.cpp.
 fx::device::CoreMemory coreMemory;
 alignas(VocalFxBox) unsigned char boxStorage[sizeof(VocalFxBox)];
 VocalFxBox* box = nullptr;
@@ -48,16 +48,11 @@ void buildFreshBox(bool tapeCharacter) {
                                       tapeCharacter ? TapeCharacter::configured() : TapeCharacter::none());
 }
 
-// Whole blocks only: the last partial block of a part is dropped.
-size_t blocksIn(float seconds) {
-    return static_cast<size_t>(seconds * static_cast<float>(fx::audio::SAMPLE_RATE_HZ)) / BLOCK_FRAMES;
-}
-
 void playUntimed(const BenchCaseDefinition& definition, BenchInput input, float seconds, size_t& blockInCase) {
     BenchSignal signal(input, NOISE_SEED);
     float in[BLOCK_FRAMES];
     float out[BLOCK_FRAMES];
-    for (size_t i = 0; i < blocksIn(seconds); ++i, ++blockInCase) {
+    for (size_t i = 0; i < fx::device::blocksFor(seconds); ++i, ++blockInCase) {
         signal.fill(in, BLOCK_FRAMES);
         box->setPanel(fx::device::panelForBlock(definition, blockInCase));
         box->process(in, out, BLOCK_FRAMES);
@@ -76,7 +71,7 @@ void playTimed(const BenchCaseDefinition& definition, size_t& blockInCase, Block
     BenchSignal signal(definition.timedInput, NOISE_SEED);
     float in[BLOCK_FRAMES];
     float out[BLOCK_FRAMES];
-    for (size_t i = 0; i < blocksIn(definition.timedSeconds); ++i, ++blockInCase) {
+    for (size_t i = 0; i < fx::device::blocksFor(definition.timedSeconds); ++i, ++blockInCase) {
         signal.fill(in, BLOCK_FRAMES);
         const auto panel = fx::device::panelForBlock(definition, blockInCase);
         cycles.add(timedBlock(panel, in, out), i);
@@ -99,7 +94,7 @@ void runAllCases() {
 
 void printReport() {
     const auto& cases = fx::device::benchCases();
-    fx::device::printBenchHeader(BUILD_NAME, getCpuFrequencyMhz());
+    fx::device::printBenchHeader(BUILD_NAME, getCpuFrequencyMhz(), uxTaskGetStackHighWaterMark(nullptr));
     for (size_t c = 0; c < cases.size(); ++c) fx::device::printBenchCase(cases[c].name, results[c]);
     fx::device::printBenchDone();
 }
@@ -110,9 +105,10 @@ void benchTask(void*) {
     vTaskDelete(nullptr);
 }
 
-void startBenchTask() {
-    xTaskCreatePinnedToCore(benchTask, "bench", fx::device::bench::TASK_STACK_BYTES, nullptr,
-                            fx::device::bench::TASK_PRIORITY, nullptr, fx::device::bench::TASK_CORE);
+bool startBenchTask() {
+    return xTaskCreatePinnedToCore(benchTask, "bench", fx::device::bench::TASK_STACK_BYTES, nullptr,
+                                   fx::device::bench::TASK_PRIORITY, nullptr,
+                                   fx::device::bench::TASK_CORE) == pdPASS;
 }
 }  // namespace
 
@@ -126,7 +122,10 @@ void setup() {
         halt();
     }
     Serial.println("bench start");
-    startBenchTask();
+    if (!startBenchTask()) {
+        Serial.println("error task bench");
+        halt();
+    }
 }
 
 void loop() { delay(fx::device::IDLE_PERIOD_MS); }

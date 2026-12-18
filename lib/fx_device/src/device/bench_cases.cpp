@@ -12,7 +12,7 @@ constexpr float SILENT_SECONDS = 10.0f;
 constexpr float TYPICAL_SECONDS = 10.0f;
 constexpr float LOUD_SECONDS = 10.0f;
 constexpr float TAIL_WARM_UP_SECONDS = 2.0f;
-// The plate's tail reaches the denormal range after about 24 s at the longest decay.
+// The plate's tail is estimated (not measured) to reach the denormal range after about 24 s at the longest decay.
 constexpr float TAIL_SECONDS = 30.0f;
 constexpr float NO_WARM_UP_SECONDS = 0.0f;
 
@@ -52,7 +52,7 @@ PanelState typicalPanel() {
     return panel;
 }
 
-// CHAOS at FEEDBACK 1: from T9a the loop self-oscillates under its clip, the worst case of the loop.
+// CHAOS at FEEDBACK 1: the loop self-oscillates under its clip, the worst case of the loop.
 PanelState loudPanel() {
     PanelState panel;
     panel.send = LOUD_SEND;
@@ -103,11 +103,13 @@ std::array<BenchCaseDefinition, BENCH_CASE_COUNT> makeCases() {
     }};
 }
 
-size_t blocksPerJump() {
-    const auto jumpFrames = static_cast<size_t>(GLIDE_JUMP_EVERY_SECONDS * fx::audio::SAMPLE_RATE_HZ);
-    return jumpFrames / static_cast<size_t>(fx::audio::BLOCK_FRAMES);
-}
+size_t blocksPerJump() { return blocksFor(GLIDE_JUMP_EVERY_SECONDS); }
 }  // namespace
+
+size_t blocksFor(float seconds) {
+    const auto frames = static_cast<size_t>(seconds * static_cast<float>(fx::audio::SAMPLE_RATE_HZ));
+    return frames / static_cast<size_t>(fx::audio::BLOCK_FRAMES);
+}
 
 const std::array<BenchCaseDefinition, BENCH_CASE_COUNT>& benchCases() {
     static const std::array<BenchCaseDefinition, BENCH_CASE_COUNT> cases = makeCases();
