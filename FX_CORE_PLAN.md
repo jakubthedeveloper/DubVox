@@ -227,7 +227,7 @@ T17 built: `ClipMeter` (level 2, `effects/clip_meter.{h,cpp}`) is owned by `Voca
 
 ### Pedal (moved to the end by Jakub on 2026-12-15)
 
-**T18. Pedal channel.** The pedal formula, its smoothing and its click tests are done (T7, T8, T9a). What is left, level 3 tests on the pedal channel of `PanelReader` and `KnobConditioner`: the pedal channel at full scale reads as 1.0 (pedal unplugged, spec section 7 proposal); a pedal at rest with ±1 LSB of noise does not move; a fast sweep reaches its target within the configured time. The model and wiring of the pedal (spec section 12) come first.
+**T18. Pedal channel.** The pedal formula, its smoothing and its click tests are done (T7, T8, T9a). What is left, level 3 tests on the pedal channel of `PanelReader` and `KnobConditioner`: the pedal channel at full scale reads as 1.0 (pedal unplugged, spec section 7 proposal); a pedal at rest with ±1 LSB of noise does not move; a fast sweep reaches its target within the configured time. The model and wiring of the pedal (spec section 12) come first. Not started (2026-12-18, the overnight run stopped here): the M-Audio EX-P's resistance and which contact of its plug carries the wiper are still not recorded (SPEC section 12, `docs/analog/README.md`); they decide whether the pedal reaches full scale on CH7 and reads 0 at heel down. Jakub measures them first.
 
 ## 7. Decisions
 
