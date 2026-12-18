@@ -33,7 +33,75 @@ inline constexpr uint32_t SERIAL_BAUD = 115200;
 inline constexpr uint32_t SELF_CHECK_SILENCE_MS = 2000;
 static_assert(SELF_CHECK_SILENCE_MS >= 100 && SELF_CHECK_SILENCE_MS <= 10000,
               "the self check needs 100 to 10000 ms of silence");
+
+// The console: commands in, one status line per report period out. With it off the audio runs and nothing is printed.
+inline constexpr bool CONSOLE = true;
+inline constexpr int CONSOLE_TASK_CORE = 0;
+inline constexpr unsigned CONSOLE_TASK_PRIORITY = 2;
+static_assert(CONSOLE_TASK_PRIORITY >= 1 && CONSOLE_TASK_PRIORITY <= 5, "the console stays a low priority task");
+inline constexpr uint32_t CONSOLE_TASK_STACK_BYTES = 4096;
+static_assert(CONSOLE_TASK_STACK_BYTES >= 2048 && CONSOLE_TASK_STACK_BYTES <= 16384,
+              "the console stack holds printf with floats: 2048 to 16384 bytes");
+// How long the console waits for a report before it looks at the serial input; it blocks, so the idle task runs.
+inline constexpr uint32_t CONSOLE_POLL_MS = 10;
+static_assert(CONSOLE_POLL_MS >= 1 && CONSOLE_POLL_MS <= 100, "the console polls every 1 to 100 ms");
+inline constexpr uint32_t REPORT_PERIOD_MS = 500;
+static_assert(REPORT_PERIOD_MS >= 100 && REPORT_PERIOD_MS <= 5000, "a report period is 100 to 5000 ms");
+// The nearest whole number of blocks to REPORT_PERIOD_MS (500.7 ms).
+inline constexpr uint32_t REPORT_PERIOD_BLOCKS =
+    (REPORT_PERIOD_MS * fx::audio::SAMPLE_RATE_HZ / 1000 + fx::audio::BLOCK_FRAMES / 2) / fx::audio::BLOCK_FRAMES;
+static_assert(REPORT_PERIOD_BLOCKS == 345, "500 ms is 345 blocks of 64 frames");
 }  // namespace diagnostics
+
+// The board's wiring (this board is wired as RudeBox's, not as the module's specification) and the ES8388's address.
+namespace board {
+inline constexpr int MCLK_PIN = 0;
+inline constexpr int BCLK_PIN = 27;
+inline constexpr int LRCK_PIN = 25;
+inline constexpr int DATA_OUT_PIN = 26;  // to the codec's DSDIN
+inline constexpr int DATA_IN_PIN = 35;   // from the codec's ASDOUT
+inline constexpr int CODEC_SDA_PIN = 33;
+inline constexpr int CODEC_SCL_PIN = 32;
+inline constexpr uint32_t CODEC_I2C_FREQUENCY_HZ = 400000;
+static_assert(CODEC_I2C_FREQUENCY_HZ >= 100000 && CODEC_I2C_FREQUENCY_HZ <= 400000,
+              "the codec's I2C runs at 100 to 400 kHz");
+inline constexpr uint8_t CODEC_ADDRESS = 0x10;
+// The on-board power amplifier stays off.
+inline constexpr int POWER_AMPLIFIER_PIN = 21;
+}  // namespace board
+
+// The audio path through the codec: I2S buffers, the audio task.
+namespace audio_io {
+inline constexpr uint32_t DMA_DESCRIPTORS = 4;
+static_assert(DMA_DESCRIPTORS >= 2 && DMA_DESCRIPTORS <= 8, "the I2S driver takes 2 to 8 DMA descriptors");
+// Equal to BLOCK_FRAMES on purpose: every read and write is exactly one DMA buffer, so a call that times out moves 0
+// bytes and never leaves the driver part-way through a buffer.
+inline constexpr uint32_t DMA_FRAMES = 64;
+static_assert(DMA_FRAMES == fx::audio::BLOCK_FRAMES, "a read or write is one DMA buffer: DMA_FRAMES == BLOCK_FRAMES");
+inline constexpr size_t SLOTS = 2;
+// Slot 1 is the codec's right ADC: LINE IN on RINPUT2.
+inline constexpr size_t INPUT_SLOT = 1;
+static_assert(INPUT_SLOT < SLOTS, "the input slot is one of the frame's slots");
+// Above one block's 1.45 ms; in milliseconds, as the I2S driver takes it.
+inline constexpr uint32_t I2S_TIMEOUT_MS = 10;
+static_assert(I2S_TIMEOUT_MS >= 2 && I2S_TIMEOUT_MS <= 100, "the I2S timeout is 2 to 100 ms");
+inline constexpr int TASK_CORE = 1;
+// Below the 24 of the ESP-IDF timer and system tasks.
+inline constexpr unsigned TASK_PRIORITY = 20;
+static_assert(TASK_PRIORITY < 24, "the audio task stays below the system tasks");
+inline constexpr uint32_t TASK_STACK_BYTES = 8192;
+// The I2S part of the round trip, in frames.
+inline constexpr uint32_t PIPELINE_FRAMES = DMA_DESCRIPTORS * DMA_FRAMES;
+static_assert(PIPELINE_FRAMES == 256, "4 buffers of 64 frames are 256 frames, 5.80 ms");
+}  // namespace audio_io
+
+// The bypass: a fixed delay standing in for the FX core.
+namespace bypass {
+inline constexpr uint32_t DELAY_MS = 250;
+static_assert(DELAY_MS >= 10 && DELAY_MS <= 1000, "the bypass delay is 10 to 1000 ms");
+inline constexpr uint32_t DELAY_FRAMES = fx::audio::SAMPLE_RATE_HZ * DELAY_MS / 1000;
+static_assert(DELAY_FRAMES == 11025, "250 ms at 44,100 Hz is 11,025 frames");
+}  // namespace bypass
 // What the audio core has to finish in one block; the bench measures against it, the I2S task will too.
 namespace audio_budget {
 inline constexpr uint32_t CPU_MHZ = 240;
