@@ -117,6 +117,8 @@ Decided by Jakub on 2026-12-18 (from D1): with the boot report on, the box the f
 
 Rig test (Claude), with the preflight first: the box runs, the panel override reaches the audio core, `esp_intr_dump()` shows the I2C interrupt on core 0, each task's stack is in internal RAM (`pxTaskGetStackStart`), and the codec check through the box at a known panel shows the delay and the reverb.
 
+D6 and D7 done 2026-12-18 as one task (tasks/D06-controls-and-the-box.md, docs/device/stage-2.md), in the lighter mode Jakub chose: the box plays the core with the knobs read on core 0; no errors or dropouts in two minutes; worst block 94 % of the deadline. Moved to D8: the panel override (through `ControlStep`, which applies it before it posts; the console never posts to the inbox, which allows one writer), the `BenchCases` input source, the output meters, `Serial.begin` off the audio core, `delay_ms` out of the console lines, a start that waits for the first panel instead of gliding to it at every boot, and the review minors in both briefs' logs.
+
 **D8. Soak and the digital checks.** Uses the D7 console; measured on the box's own meters, not through the analog output, because the rig cannot reach or resolve these levels (section 5):
 
 - the clip flag comes on for a generated input above -3 dBFS and not below it;
