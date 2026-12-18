@@ -4,7 +4,7 @@
 - **Reviewers:** `fx-spec-reviewer`, `fx-code-reviewer` (tests only, no audio code: no `fx-dsp-reviewer`, no `fx-architect`)
 - **Level:** 1 panel (tests)
 - **Branch:** `firmware/fx-core-safety`
-- **Base:** `<commit after T16 closes>` (the orchestrator fills it in before dispatch)
+- **Base:** `f099a4c` (T16 and T16a closed; the brief and the plan entry are on the branch)
 
 ## Goal
 
