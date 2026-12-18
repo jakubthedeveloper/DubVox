@@ -43,13 +43,13 @@ A scenario is a text file, one statement per line. `#` starts a comment. Times a
 - Controls: `SEND`, `TIME`, `FEEDBACK`, `LEVEL`, `TONE`, `SPACE`, `PEDAL` (0 to 1) and `MODE` (`SONG` or `CHAOS`, set only).
 
 ```
-# A sung "ah" at 220 Hz, TIME turned up while the repeats play.
+# A sung "ah" at 220 Hz, TIME turned down (a longer delay) while the repeats play.
 length 6
 target bypass
 input vowel 220 at 0.2 for 1.5
 set SEND 0.7
-set TIME 0.3
-move TIME to 0.8 at 2.5 over 1.0
+set TIME 0.7
+move TIME to 0.2 at 2.5 over 1.0
 set MODE CHAOS at 4.5
 ```
 

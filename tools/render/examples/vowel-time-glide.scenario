@@ -6,9 +6,9 @@ length 18
 target box
 input vowel 220 at 0.2 for 14
 set SEND 0.7
-set TIME 0.3
+set TIME 0.7
 set LEVEL 0.8
 set FEEDBACK 0.5
-move TIME to 0.6 at 3 over 2
-set TIME 0.9 at 8
-set TIME 0.3 at 12
+move TIME to 0.4 at 3 over 2
+set TIME 0.1 at 8
+set TIME 0.7 at 12

@@ -7,9 +7,10 @@
 
 namespace fx::panel {
 namespace {
-// Equal ratio per turn of the knob, so a musical ratio of times is the same turn anywhere on it.
+// Equal ratio per turn of the knob, so a musical ratio of times is the same turn anywhere on it. Since 2026-12-18 the
+// knob is a speed: the delay shortens as it turns up, so the knob's minimum gives the longer end of the two.
 FX_HOT float delayMsFor(float time) {
-    return onExponentialCurve(time, fx::delay::TIME_AT_KNOB_MIN_MS, fx::delay::TIME_AT_KNOB_MAX_MS);
+    return onExponentialCurve(time, fx::delay::TIME_AT_KNOB_MAX_MS, fx::delay::TIME_AT_KNOB_MIN_MS);
 }
 
 // An audio taper: most of the useful range is not in the bottom quarter of the knob. Exact at both ends.

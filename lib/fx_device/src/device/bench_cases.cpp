@@ -17,19 +17,19 @@ constexpr float TAIL_SECONDS = 30.0f;
 constexpr float NO_WARM_UP_SECONDS = 0.0f;
 
 constexpr float TYPICAL_SEND = 0.7f;
-constexpr float TYPICAL_TIME = 0.6f;
+constexpr float TYPICAL_TIME = 0.4f;
 constexpr float TYPICAL_LEVEL = 0.8f;
 constexpr float TYPICAL_TONE = 0.5f;
 constexpr float TYPICAL_SPACE = 0.6f;
 constexpr float LOUD_SEND = 1.0f;
-constexpr float LOUD_TIME = 0.3f;
+constexpr float LOUD_TIME = 0.7f;
 constexpr float LOUD_FEEDBACK = 1.0f;
 constexpr float LOUD_LEVEL = 1.0f;
 // Both TONE filters cutting: the worst case.
 constexpr float LOUD_TONE = 1.0f;
 constexpr float LOUD_SPACE = 1.0f;
 constexpr float TAIL_SEND = 1.0f;
-constexpr float TAIL_TIME = 0.6f;
+constexpr float TAIL_TIME = 0.4f;
 constexpr float TAIL_LEVEL = 1.0f;
 constexpr float TAIL_TONE = 0.0f;
 constexpr float TAIL_SPACE = 1.0f;

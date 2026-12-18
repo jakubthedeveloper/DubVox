@@ -3,4 +3,4 @@ length 3
 target bypass
 input vowel 220 at 0.2 for 1.5
 set SEND 0.7
-move TIME to 0.8 at 1.0 over 1.0
+move TIME to 0.2 at 1.0 over 1.0

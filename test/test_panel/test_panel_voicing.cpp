@@ -216,17 +216,18 @@ void testTheSendHelperLetsThePedalWorkInReverseWhenSendIsBelowThePedalMinimum() 
 // ================= TIME (criterion 2) =================
 
 void testTheDelayTimeIsExactAtBothEndsOfTheTimeKnob() {
-    assertExactly(TIME_AT_KNOB_MIN_MS, parametersAtTime(KNOB_MIN).delayMs);
-    assertExactly(TIME_AT_KNOB_MAX_MS, parametersAtTime(KNOB_MAX).delayMs);
+    // The knob is a speed: its minimum is the longer delay.
+    assertExactly(TIME_AT_KNOB_MAX_MS, parametersAtTime(KNOB_MIN).delayMs);
+    assertExactly(TIME_AT_KNOB_MIN_MS, parametersAtTime(KNOB_MAX).delayMs);
 }
 
 void testTheDelayTimeAtHalfTheKnobIsTheGeometricMeanOfTheEnds() {
     assertWithinRelativeTolerance(geometricMeanOfTheTimeEnds(), parametersAtTime(HALF).delayMs);
 }
 
-void testTheDelayTimeRisesStrictlyOverTheWholeKnob() {
+void testTheDelayTimeFallsStrictlyOverTheWholeKnob() {
     for (size_t step = 0; step < KNOB_STEPS; ++step)
-        TEST_ASSERT_TRUE(parametersAtTime(knobAtStep(step + 1, KNOB_STEPS)).delayMs >
+        TEST_ASSERT_TRUE(parametersAtTime(knobAtStep(step + 1, KNOB_STEPS)).delayMs <
                          parametersAtTime(knobAtStep(step, KNOB_STEPS)).delayMs);
 }
 
@@ -409,7 +410,7 @@ void runPanelVoicingTests() {
     RUN_TEST(testTheSendHelperLetsThePedalWorkInReverseWhenSendIsBelowThePedalMinimum);
     RUN_TEST(testTheDelayTimeIsExactAtBothEndsOfTheTimeKnob);
     RUN_TEST(testTheDelayTimeAtHalfTheKnobIsTheGeometricMeanOfTheEnds);
-    RUN_TEST(testTheDelayTimeRisesStrictlyOverTheWholeKnob);
+    RUN_TEST(testTheDelayTimeFallsStrictlyOverTheWholeKnob);
     RUN_TEST(testTheSpeedDirectionIsExactAtBothEndsOfTheKnob);
     RUN_TEST(testTheSpeedDirectionAtHalfTheKnobIsTheGeometricMeanOfTheEnds);
     RUN_TEST(testTheSpeedDirectionFallsStrictlyOverTheWholeKnob);

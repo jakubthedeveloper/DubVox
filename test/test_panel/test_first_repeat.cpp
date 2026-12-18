@@ -33,13 +33,15 @@ constexpr float AFTER_REPEAT_SECONDS = 0.5f;
 constexpr float FULL_SEND = 1.0f;
 constexpr float HALF_SEND = 0.5f;
 constexpr float QUARTER_TIME = 0.25f;
+// The TIME knob is a speed: the delay is shortest with it turned all the way up.
+constexpr float SHORTEST_TIME = 1.0f;
 constexpr float NOISE_SECONDS = 1.0f;
 constexpr uint32_t NOISE_SEED = 17;
 
-// The exponential TIME mapping, computed independently of the core, in double: 117.017 ms at TIME 0.25.
+// The exponential TIME mapping, computed independently of the core, in double.
 double delayMsAt(float time) {
-    const double atMin = static_cast<double>(TIME_AT_KNOB_MIN_MS);
-    const double atMax = static_cast<double>(TIME_AT_KNOB_MAX_MS);
+    const double atMin = static_cast<double>(TIME_AT_KNOB_MAX_MS);  // the knob is a speed: long at 0
+    const double atMax = static_cast<double>(TIME_AT_KNOB_MIN_MS);
     return atMin * std::pow(atMax / atMin, static_cast<double>(time));
 }
 
@@ -107,7 +109,7 @@ void assertOneRepeatOfAnImpulse(float send, float time) {
 Signal noiseAt(float level) { return fx::test::whiteNoise(fx::test::framesFor(NOISE_SECONDS), level, NOISE_SEED); }
 
 void testWithTimeAtZeroTheVoiceComesBackOnceAfterTheShortestTime() {
-    assertOneRepeatOfAnImpulse(FULL_SEND, 0.0f);
+    assertOneRepeatOfAnImpulse(FULL_SEND, SHORTEST_TIME);
 }
 
 void testWithTimeAtOneTheVoiceComesBackOnceAfterTheLongestTime() {
@@ -119,20 +121,20 @@ void testWithTimeAtAQuarterTheVoiceComesBackOnTheExponentialCurveBetweenTheEnds(
 }
 
 void testTheRepeatFollowsSend() {
-    assertOneRepeatOfAnImpulse(HALF_SEND, 0.0f);
+    assertOneRepeatOfAnImpulse(HALF_SEND, SHORTEST_TIME);
 }
 
 void testNothingOfTheVoiceComesOutBeforeTheRepeat() {
-    const Signal wet = throughNewBox(noiseAt(FULL_SCALE), panelWith(FULL_SEND, 0.0f));
-    const size_t delayFrames = delayFramesAt(0.0f);
+    const Signal wet = throughNewBox(noiseAt(FULL_SCALE), panelWith(FULL_SEND, SHORTEST_TIME));
+    const size_t delayFrames = delayFramesAt(SHORTEST_TIME);
 
     for (size_t n = 0; n < delayFrames; ++n) TEST_ASSERT_TRUE_MESSAGE(wet[n] == 0.0f, "direct sound before the repeat");
 }
 
 void testTheRepeatIsTheVoiceDelayedSampleForSample() {
     const Signal voice = noiseAt(TEST_LEVEL_BELOW_KNEE / SEND_HIGHPASS_PEAK_GAIN_BOUND);
-    assertSameSamples(delayedBy(sentIntoTheDelay(voice, FULL_SEND), delayFramesAt(0.0f)),
-                      throughNewBox(voice, panelWith(FULL_SEND, 0.0f)));
+    assertSameSamples(delayedBy(sentIntoTheDelay(voice, FULL_SEND), delayFramesAt(SHORTEST_TIME)),
+                      throughNewBox(voice, panelWith(FULL_SEND, SHORTEST_TIME)));
 }
 }  // namespace
 

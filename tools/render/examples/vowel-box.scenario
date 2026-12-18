@@ -3,5 +3,5 @@ length 3
 target box
 input vowel 220 at 0.2 for 1.5
 set SEND 0.7
-set TIME 0.25
+set TIME 0.75
 set LEVEL 1

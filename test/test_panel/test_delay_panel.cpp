@@ -123,7 +123,7 @@ constexpr float SHARED_RANGE_RUN_SECONDS = 1.5f;
 constexpr float TO_CHAOS_AT_SECONDS = 0.3f;
 constexpr float BACK_TO_SONG_AT_SECONDS = 0.6f;
 
-constexpr float CHAOS_TIME = 0.25f;
+constexpr float CHAOS_TIME = 0.75f;
 constexpr float CHAOS_SECONDS_BEFORE_CHANGE = 8.0f;
 constexpr float CHAOS_STEADY_WINDOW_SECONDS = 1.0f;
 constexpr float OSCILLATION_WINDOW_SECONDS = 0.01f;
@@ -301,8 +301,8 @@ constexpr float PEDAL_HALF = 0.5f;
 constexpr float TIME_HALF = 0.5f;
 
 void testRepeatLevelIsProportionalToSendWithThePedalUnplugged() {
-    const float low = repeatLevelOf(delayOnly(SEND_LOW, KNOB_MIN));
-    const float high = repeatLevelOf(delayOnly(SEND_HIGH, KNOB_MIN));
+    const float low = repeatLevelOf(delayOnly(SEND_LOW, KNOB_MAX));
+    const float high = repeatLevelOf(delayOnly(SEND_HIGH, KNOB_MAX));
     assertRatioWithin("level at SEND 0.6 over level at SEND 0.3", 2.0, asDouble(high / low), LEVEL_RATIO_TOLERANCE);
 }
 
@@ -311,12 +311,12 @@ Signal levelBurstThrough(const PanelState& panel) {
 }
 
 void testSendAtZeroGivesExactZeros() {
-    const Signal output = levelBurstThrough(delayOnly(KNOB_MIN, KNOB_MIN));
+    const Signal output = levelBurstThrough(delayOnly(KNOB_MIN, KNOB_MAX));
     TEST_ASSERT_TRUE_MESSAGE(allExactZeros(output), "SEND 0 must give an output of exact zeros");
 }
 
 void testPedalAtZeroGivesTheSendOfPedalMin() {
-    const PanelState panel = delayOnly(SEND_FOR_PEDAL, KNOB_MIN);
+    const PanelState panel = delayOnly(SEND_FOR_PEDAL, KNOB_MAX);
     if constexpr (PEDAL_MIN == 0.0f) {
         TEST_ASSERT_TRUE_MESSAGE(allExactZeros(levelBurstThrough(withPedal(panel, KNOB_MIN))),
                                  "pedal at 0 with PEDAL_MIN 0 must give exact zeros");
@@ -328,7 +328,7 @@ void testPedalAtZeroGivesTheSendOfPedalMin() {
 }
 
 void testPedalInBetweenFollowsTheFormula() {
-    const PanelState panel = delayOnly(SEND_FOR_PEDAL, KNOB_MIN);
+    const PanelState panel = delayOnly(SEND_FOR_PEDAL, KNOB_MAX);
     const double expectedShare = asDouble((PEDAL_MIN + PEDAL_HALF * (SEND_FOR_PEDAL - PEDAL_MIN)) / SEND_FOR_PEDAL);
     const double unplugged = asDouble(repeatLevelOf(panel));
     assertRatioWithin("level with the pedal half down", unplugged * expectedShare,
@@ -354,17 +354,17 @@ void assertFirstRepeatArrivesAfter(float time, float expectedMs) {
 }
 
 void testAfterSettlingAtTimeZeroTheFirstRepeatComesAfterTheShortestTime() {
-    assertFirstRepeatArrivesAfter(KNOB_MIN, fx::delay::TIME_AT_KNOB_MIN_MS);
+    assertFirstRepeatArrivesAfter(KNOB_MAX, fx::delay::TIME_AT_KNOB_MIN_MS);
 }
 
 void testAfterSettlingAtTimeOneTheFirstRepeatComesAfterTheLongestTime() {
-    assertFirstRepeatArrivesAfter(KNOB_MAX, fx::delay::TIME_AT_KNOB_MAX_MS);
+    assertFirstRepeatArrivesAfter(KNOB_MIN, fx::delay::TIME_AT_KNOB_MAX_MS);
 }
 
 void testANewBoxTakesItsFirstPanelAtOnce() {
     const size_t delay = framesOfMs(fx::delay::TIME_AT_KNOB_MAX_MS);
     const size_t frames = delay + framesOf(AFTER_REPEAT_SECONDS);
-    const Signal output = play(fx::test::impulse(frames, 0, IMPULSE_LEVEL), delayOnly(KNOB_MAX, KNOB_MAX));
+    const Signal output = play(fx::test::impulse(frames, 0, IMPULSE_LEVEL), delayOnly(KNOB_MAX, KNOB_MIN));
 
     const std::optional<size_t> arrival = fx::test::firstArrival(output, 0.0f);
     if (!arrival) failWith("no repeat arrived; expected frame %zu", delay);
@@ -451,21 +451,21 @@ float pitchAfterTheGlide(const TimeMoveRun& run) {
 }
 
 void testLongerTimeLowersThePitchOfTheRepeatsDuringTheGlide() {
-    const TimeMoveRun run = runTimeJump(TIME_LOW, TIME_MID);
+    const TimeMoveRun run = runTimeJump(TIME_MID, TIME_LOW);  // TIME is a speed: the delay is longer at the lower knob
     const float pitch = pitchDuringTheGlide(run);
     const float limit = VOICE_TONE_HZ * (1.0f - PITCH_SHIFT_MIN_SHARE);
     if (!(pitch < limit))
         failWith("pitch during the glide is %.1f Hz, expected below %.1f Hz", asDouble(pitch), asDouble(limit));
-    assertPitchWithinTheTape(run.output, run.moveFrame, run.glideFrames, TIME_LOW, TIME_MID);
+    assertPitchWithinTheTape(run.output, run.moveFrame, run.glideFrames, TIME_MID, TIME_LOW);
 }
 
 void testShorterTimeRaisesThePitchOfTheRepeatsDuringTheGlide() {
-    const TimeMoveRun run = runTimeJump(TIME_HIGH, TIME_LOW);
+    const TimeMoveRun run = runTimeJump(TIME_LOW, TIME_HIGH);  // the delay is shorter at the higher knob
     const float pitch = pitchDuringTheGlide(run);
     const float limit = VOICE_TONE_HZ * (1.0f + PITCH_SHIFT_MIN_SHARE);
     if (!(pitch > limit))
         failWith("pitch during the glide is %.1f Hz, expected above %.1f Hz", asDouble(pitch), asDouble(limit));
-    assertPitchWithinTheTape(run.output, run.moveFrame, run.glideFrames, TIME_HIGH, TIME_LOW);
+    assertPitchWithinTheTape(run.output, run.moveFrame, run.glideFrames, TIME_LOW, TIME_HIGH);
 }
 
 void assertPitchReturnsAfterTheGlide(float from, float to) {
@@ -511,14 +511,14 @@ void assertLevelRatioAcrossTheMove(const Signal& output, size_t moveFrame, doubl
 void testSendJumpingInOneBlockMakesNoClick() {
     const size_t moveFrame = blockAligned(framesOf(MOVE_AT_SECONDS));
     const Signal output =
-        toneThroughAMoveAt(delayOnly(SEND_BEFORE_JUMP, KNOB_MIN), delayOnly(SEND_AFTER_JUMP, KNOB_MIN), moveFrame);
+        toneThroughAMoveAt(delayOnly(SEND_BEFORE_JUMP, KNOB_MAX), delayOnly(SEND_AFTER_JUMP, KNOB_MAX), moveFrame);
     assertLevelRatioAcrossTheMove(output, moveFrame, asDouble(SEND_AFTER_JUMP / SEND_BEFORE_JUMP));
     assertNoClick(output, VOICE_TONE_HZ * fx::test::CLICK_FMAX_PER_TONE);
 }
 
 void testPedalJumpingDownInOneBlockMakesNoClick() {
     const size_t moveFrame = blockAligned(framesOf(MOVE_AT_SECONDS));
-    const PanelState up = delayOnly(SEND_AFTER_JUMP, KNOB_MIN);
+    const PanelState up = delayOnly(SEND_AFTER_JUMP, KNOB_MAX);
     const Signal output = toneThroughAMoveAt(up, withPedal(up, KNOB_MIN), moveFrame);
     assertLevelRatioAcrossTheMove(output, moveFrame, asDouble(PEDAL_MIN / SEND_AFTER_JUMP));
     assertNoClick(output, VOICE_TONE_HZ * fx::test::CLICK_FMAX_PER_TONE);
@@ -553,9 +553,9 @@ void assertSongRepeatsDieOutToExactZeros(float time) {
     assertEndedInExactZerosBefore(run, zeroFrom);
 }
 
-void testSongRepeatsDieOutAtTheShortestTime() { assertSongRepeatsDieOutToExactZeros(KNOB_MIN); }
+void testSongRepeatsDieOutAtTheShortestTime() { assertSongRepeatsDieOutToExactZeros(KNOB_MAX); }
 void testSongRepeatsDieOutAtHalfTime() { assertSongRepeatsDieOutToExactZeros(TIME_HALF); }
-void testSongRepeatsDieOutAtTheLongestTime() { assertSongRepeatsDieOutToExactZeros(KNOB_MAX); }
+void testSongRepeatsDieOutAtTheLongestTime() { assertSongRepeatsDieOutToExactZeros(KNOB_MIN); }
 
 void testSongRepeatsFallByAtMostTheFeedbackEveryPass() {
     const size_t burstFrames = framesOf(BURST_SECONDS);
@@ -582,11 +582,11 @@ void testBelowTheSharedRangeTheSwitchChangesNothing() {
     static_assert(FEEDBACK_BELOW_SHARED_RANGE < fx::delay::FEEDBACK_SHARED_KNOB_RANGE,
                   "this test is about the shared part of the knob");
     const size_t burstFrames = framesOf(BURST_SECONDS);
-    const size_t delay = delayFramesAt(KNOB_MIN);
+    const size_t delay = delayFramesAt(KNOB_MAX);
     const size_t toChaosAt = blockAligned(framesOf(TO_CHAOS_AT_SECONDS));
     const size_t backToSongAt = blockAligned(framesOf(BACK_TO_SONG_AT_SECONDS));
     const Signal input = shortBurst(framesOf(SHARED_RANGE_RUN_SECONDS));
-    const PanelState song = withFeedback(delayOnly(KNOB_MAX, KNOB_MIN), FEEDBACK_BELOW_SHARED_RANGE, DelayMode::Song);
+    const PanelState song = withFeedback(delayOnly(KNOB_MAX, KNOB_MAX), FEEDBACK_BELOW_SHARED_RANGE, DelayMode::Song);
     PanelState chaos = song;
     chaos.mode = DelayMode::Chaos;
 
@@ -670,11 +670,11 @@ void testChaosNeverGoesOverTheCeilingWithTheConfiguredTapeCharacter() {
 // A loop that gained 1.1 per pass without its clip would pass float range after ln(FLT_MAX / burst) / ln(1.1) passes
 // and give Inf, then NaN (about 70 s of audio, streamed).
 void testChaosAtTheShortestTimeNeverOverflowsToNanOrInf() {
-    const size_t delay = delayFramesAt(KNOB_MIN);
+    const size_t delay = delayFramesAt(KNOB_MAX);
     const double passes = std::ceil(std::log(asDouble(std::numeric_limits<float>::max()) / asDouble(BURST_LEVEL)) /
                                     std::log(asDouble(CHAOS_FEEDBACK_MAX)));
     const size_t total = fx::test::withTailMargin(static_cast<size_t>(passes) * delay);
-    const PanelState panel = withFeedback(delayOnly(KNOB_MAX, KNOB_MIN), KNOB_MAX, DelayMode::Chaos);
+    const PanelState panel = withFeedback(delayOnly(KNOB_MAX, KNOB_MAX), KNOB_MAX, DelayMode::Chaos);
 
     const StreamPlan plan{0, total, total, delay};
     const StreamedRun run = streamThroughNewBox(shortBurst(BURST_START + framesOf(BURST_SECONDS)),
@@ -753,7 +753,7 @@ void testSwitchingToSongWhileOscillatingBringsTheTailsDownWithoutAClick() {
 // The repeat gain at one frequency, in dB, of a settled sine: a whole number of periods, at least 2 s. The send
 // smoothing and the send high-pass (a time constant of 1 / (2 pi fc)) settle within 10 of their times.
 float repeatGainDbAt(float hz) {
-    const size_t delay = delayFramesAt(KNOB_MIN);
+    const size_t delay = delayFramesAt(KNOB_MAX);
     const float highpassTimeConstant = 1.0f / (2.0f * static_cast<float>(fx::test::PI) * fx::delay::SEND_HIGHPASS_HZ);
     const size_t settle = framesOf(fx::delay::SEND_SMOOTHING_MS / 1000.0f * SETTLE_TIMES_OF_CONFIGURED_TIME +
                                    SETTLE_TIMES_OF_CONFIGURED_TIME * highpassTimeConstant);
@@ -762,7 +762,7 @@ float repeatGainDbAt(float hz) {
         static_cast<size_t>(std::lround(periods * fx::test::SAMPLE_RATE_HZ_DOUBLE / asDouble(hz)));
     const size_t frames = settle + delay + measured;
     const Signal input = fx::test::sine(frames, hz, BURST_LEVEL);
-    const Signal output = play(input, delayOnly(KNOB_MAX, KNOB_MIN));
+    const Signal output = play(input, delayOnly(KNOB_MAX, KNOB_MAX));
     return fx::test::gainDbAt(fx::test::slice(input, settle, measured),
                               fx::test::slice(output, settle + delay, measured), hz);
 }

@@ -6,7 +6,7 @@ length 16
 target box
 input melodica 392 at 0.2 for 0.5
 set SEND 0.8
-set TIME 0.4
+set TIME 0.6
 set LEVEL 0.8
 set MODE CHAOS
 set FEEDBACK 1

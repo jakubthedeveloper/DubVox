@@ -71,7 +71,7 @@ General: mono, 44.1 kHz, wet only at the output, analog bypass in the codec disa
 - TIME works like tape: while the time changes, the repeats change pitch, and the change glides with inertia. No sudden jumps. It is modelled on a tape motor: the tape speed glides with inertia and the delay time follows from it, so the pitch of the repeats moves by the ratio of the speeds, whatever the absolute time. The glide time is a constant in the firmware configuration.
 - Time range 50 ms to 1.5 s to start with, set in the firmware configuration.
 - The time you hear is the time that is set: the latency of the codec and the audio buffers is subtracted from the internal delay.
-- The TIME knob has an exponential curve to start with. Planned: the knob becomes SPEED, with long times at the minimum and short times at the maximum.
+- The TIME knob has an exponential curve to start with. Since 2026-12-18 (trial) it is a SPEED knob: long times at the minimum and short times at the maximum.
 - FEEDBACK in two modes:
   - SONG: maximum 0.95 to start with.
   - The lower part of the FEEDBACK knob (0.8 of its travel to start with) works the same in both modes. Only the top part differs: it goes up to 0.95 in SONG and above 1 in CHAOS. So the switch matters only at high feedback, and no part of the knob is dead.

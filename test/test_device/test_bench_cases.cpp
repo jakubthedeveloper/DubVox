@@ -55,31 +55,31 @@ void testSilentCaseIsTheDefaultPanelOverTenSecondsOfSilence() {
 
 void testTypicalCaseIsAVowelThroughTheTypicalPanel() {
     const auto& definition = caseNamed("typical");
-    assertPanel(0.7f, 0.6f, 0, 0.8f, 0.5f, 0.6f, DelayMode::Song, definition.panel);
+    assertPanel(0.7f, 0.4f, 0, 0.8f, 0.5f, 0.6f, DelayMode::Song, definition.panel);
     assertParts(definition, BenchInput::Silence, 0, BenchInput::Vowel, 10, true, false);
 }
 
 void testPlainCaseIsTypicalWithoutTheTapeCharacter() {
     const auto& definition = caseNamed("plain");
-    assertPanel(0.7f, 0.6f, 0, 0.8f, 0.5f, 0.6f, DelayMode::Song, definition.panel);
+    assertPanel(0.7f, 0.4f, 0, 0.8f, 0.5f, 0.6f, DelayMode::Song, definition.panel);
     assertParts(definition, BenchInput::Silence, 0, BenchInput::Vowel, 10, false, false);
 }
 
 void testLoudCaseIsNoiseThroughChaosAtFullFeedback() {
     const auto& definition = caseNamed("loud");
-    assertPanel(1, 0.3f, 1, 1, 1, 1, DelayMode::Chaos, definition.panel);
+    assertPanel(1, 0.7f, 1, 1, 1, 1, DelayMode::Chaos, definition.panel);
     assertParts(definition, BenchInput::Silence, 0, BenchInput::Noise, 10, true, false);
 }
 
 void testTailCaseIsThirtySecondsOfSilenceAfterAVowelWarmUp() {
     const auto& definition = caseNamed("tail");
-    assertPanel(1, 0.6f, 0, 1, 0, 1, DelayMode::Song, definition.panel);
+    assertPanel(1, 0.4f, 0, 1, 0, 1, DelayMode::Song, definition.panel);
     assertParts(definition, BenchInput::Vowel, 2, BenchInput::Silence, 30, true, false);
 }
 
 void testGlideCaseIsTypicalWithHalfFeedbackAndJumpingTime() {
     const auto& definition = caseNamed("glide");
-    assertPanel(0.7f, 0.6f, 0.5f, 0.8f, 0.5f, 0.6f, DelayMode::Song, definition.panel);
+    assertPanel(0.7f, 0.4f, 0.5f, 0.8f, 0.5f, 0.6f, DelayMode::Song, definition.panel);
     assertParts(definition, BenchInput::Vowel, 2, BenchInput::Vowel, 10, true, true);
 }
 

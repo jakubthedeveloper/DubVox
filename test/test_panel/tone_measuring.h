@@ -58,7 +58,7 @@ inline float dbOf(float amplitudeRatio) { return DB_PER_AMPLITUDE_DECADE * std::
 inline PanelState repeatsOnly(float tone) {
     PanelState panel;
     panel.send = KNOB_MAX;
-    panel.time = KNOB_MIN;
+    panel.time = KNOB_MAX;  // the shortest delay: TIME is a speed
     panel.level = KNOB_MAX;
     panel.tone = tone;
     return panel;

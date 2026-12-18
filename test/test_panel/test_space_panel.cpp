@@ -87,7 +87,7 @@ PanelState panelWith(float send, float space, float tone = KNOB_MIN) {
 
 PanelState repeatAt(float space) {
     PanelState panel = panelWith(KNOB_MAX, space);
-    panel.time = KNOB_MAX;
+    panel.time = KNOB_MIN;  // the longest delay: TIME is a speed
     panel.level = KNOB_MAX;
     return panel;
 }

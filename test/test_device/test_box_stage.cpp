@@ -23,7 +23,7 @@ constexpr size_t SECOND_IN_BLOCKS = fx::audio::SAMPLE_RATE_HZ / BLOCK;
 PanelState audiblePanel() {
     PanelState panel;
     panel.send = 1.0f;
-    panel.time = 0.1f;
+    panel.time = 0.9f;  // a short delay: TIME is a speed
     panel.feedback = 0.0f;
     panel.level = 1.0f;
     panel.tone = 0.5f;
