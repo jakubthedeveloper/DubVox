@@ -7,7 +7,7 @@ RENDER := .pio/build/render/program
 RUNS ?= 3
 
 .DEFAULT_GOAL := help
-.PHONY: help build pot-check upload-pot-check monitor test test-pending check bench \
+.PHONY: help build pot-check upload-pot-check upload-codec-check codec-check monitor test test-pending check bench \
         render-tool renders render candidates clean
 
 help: ## List the targets
@@ -24,6 +24,12 @@ pot-check: ## Build the potentiometer check firmware
 
 upload-pot-check: ## Build and upload the potentiometer check to the board
 	pio run -e pot_check -t upload
+
+upload-codec-check: ## Build and upload the codec path check to the board
+	pio run -e codec_check -t upload
+
+codec-check: ## Measure the codec path through a USB mixer (tools/codec_check.py --help)
+	python3 tools/codec_check.py
 
 monitor: ## Open the serial monitor (115200 baud)
 	pio device monitor -b 115200
