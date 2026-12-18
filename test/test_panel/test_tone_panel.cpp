@@ -25,7 +25,8 @@ using LevelAt = float (*)(float hz, float tone);
 
 constexpr float PROBE_HZ[] = {50.0f, 100.0f, 220.0f, 500.0f, 1000.0f, 2000.0f, 5000.0f, 10000.0f};
 constexpr float LOW_PROBE_HZ[] = {100.0f, 220.0f};
-constexpr float HIGH_PROBE_HZ = 10000.0f;
+// 5 kHz is the nearer to the corner (2 kHz at most), so the stricter of the two.
+constexpr float HIGH_PROBE_HZ[] = {5000.0f, 10000.0f};
 
 // A delay of unity gain should not colour the voice; half a dB is well under what an ear notices on a steady tone.
 constexpr float FLAT_TOLERANCE_DB = 0.5f;
@@ -38,6 +39,13 @@ constexpr float TINY_TONE_MAX_CHANGE_DB = 1.0f;
 // Each step of the knob must be audible as a step: 0.3 dB is a clear margin over the measurement error.
 constexpr float MONOTONIC_STEP_MIN_DB = 0.3f;
 constexpr float TONE_STEPS[] = {0.0f, 0.25f, 0.5f, 0.75f, 1.0f};
+constexpr size_t STEP_COUNT = sizeof TONE_STEPS / sizeof TONE_STEPS[0];
+constexpr size_t HALF_TONE_STEP = 2;
+constexpr size_t FULL_TONE_STEP = STEP_COUNT - 1;
+// The steps alone could add up to little: at the lowest probe the knob has to cut this much in all, at half and at full.
+constexpr float TOTAL_CUT_PROBE_HZ = 100.0f;
+constexpr float HALF_TONE_MIN_CUT_DB = 3.0f;
+constexpr float FULL_TONE_MIN_CUT_DB = 15.0f;
 constexpr float TONES_THAT_MUST_NOT_BOOST[] = {0.0f, 0.1f, 0.25f, 0.5f, 0.75f, 0.9f, 1.0f};
 // An RMS over a finite time has this much error on a steady sine.
 constexpr float NO_BOOST_TOLERANCE_DB = 0.1f;
@@ -84,20 +92,28 @@ float repeatGainDb(float hz, float tone) {
     return dbOf(repeatLevelAt(hz, tone) / lastRms(steadySine(REPEATS_RUN_SECONDS, hz, SINE_LEVEL)));
 }
 
+void assertTotalCutAtLeast(const char* what, float hz, const float (&levels)[STEP_COUNT], size_t step, float cutDb) {
+    const float changeDb = dbOf(levels[step] / levels[0]);
+    if (changeDb > -cutDb) failWith(what, hz, changeDb);
+}
+
 void assertEachStepCutsMore(const char* what, LevelAt levelAt) {
     for (const float hz : LOW_PROBE_HZ) {
-        float before = levelAt(hz, TONE_STEPS[0]);
-        for (size_t step = 1; step < sizeof TONE_STEPS / sizeof TONE_STEPS[0]; ++step) {
-            const float now = levelAt(hz, TONE_STEPS[step]);
-            const float stepDb = dbOf(now / before);
+        float levels[STEP_COUNT];
+        for (size_t step = 0; step < STEP_COUNT; ++step) levels[step] = levelAt(hz, TONE_STEPS[step]);
+        for (size_t step = 1; step < STEP_COUNT; ++step) {
+            const float stepDb = dbOf(levels[step] / levels[step - 1]);
             if (stepDb > -MONOTONIC_STEP_MIN_DB) failWith(what, hz, stepDb);
-            before = now;
         }
+        if (hz != TOTAL_CUT_PROBE_HZ) continue;
+        assertTotalCutAtLeast(what, hz, levels, HALF_TONE_STEP, HALF_TONE_MIN_CUT_DB);
+        assertTotalCutAtLeast(what, hz, levels, FULL_TONE_STEP, FULL_TONE_MIN_CUT_DB);
     }
 }
 
 void assertHighsStay(const char* what, LevelAt levelAt) {
-    assertWithin(what, HIGH_PROBE_HZ, changeDb(levelAt, HIGH_PROBE_HZ, KNOB_MAX), HIGHS_MAX_CHANGE_DB);
+    for (const float hz : HIGH_PROBE_HZ)
+        assertWithin(what, hz, changeDb(levelAt, hz, KNOB_MAX), HIGHS_MAX_CHANGE_DB);
 }
 
 void assertAllFinite(const Signal& output) {

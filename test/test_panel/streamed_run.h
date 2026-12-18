@@ -18,7 +18,7 @@ namespace fx::test_panel {
 inline constexpr float EXACT_ZERO_CHECK_SECONDS = 2.0f;
 
 // For runs of many minutes of audio: the output is not kept, only its first frames, its last non-zero sample, its
-// peak and whether a NaN or Inf came out. The run stops early, at the end of a chunk, once it is past `mayStopFrom`
+// peak and whether a NaN, an Inf or a subnormal came out. The run stops early, at the end of a chunk, once it is past `mayStopFrom`
 // and the output has been exact zeros for EXACT_ZERO_CHECK_SECONDS.
 // A whole number of blocks per chunk, so the result is bit for bit that of one long run.
 inline constexpr size_t STREAM_CHUNK_FRAMES = fx::audio::BLOCK_FRAMES * 512;
@@ -38,6 +38,7 @@ struct StreamedRun {
     fx::test::Signal head;
     std::optional<size_t> lastNonZero;  // a NaN counts as non-zero
     bool sawNanOrInf = false;
+    bool sawSubnormal = false;  // a sample that is not 0 and below the smallest normal float
     float peak = 0.0f;  // of the finite samples, over the whole run
     size_t framesRun = 0;
 };
@@ -53,6 +54,7 @@ inline void takeChunk(StreamedRun& run, const fx::test::Signal& chunk, size_t st
         const size_t frame = start + n;
         if (frame < plan.headFrames) run.head.push_back(chunk[n]);
         if (!std::isfinite(chunk[n])) run.sawNanOrInf = true;
+        if (std::fpclassify(chunk[n]) == FP_SUBNORMAL) run.sawSubnormal = true;
         if (std::fabs(chunk[n]) > run.peak) run.peak = std::fabs(chunk[n]);
         if (!(chunk[n] == 0.0f)) run.lastNonZero = frame;
     }

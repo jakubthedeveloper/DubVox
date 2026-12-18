@@ -4,7 +4,7 @@
 - **Reviewers:** `fx-spec-reviewer`, `fx-code-reviewer` (tests only, no audio code: no `fx-dsp-reviewer`, no `fx-architect`)
 - **Level:** 1 panel (tests)
 - **Branch:** `firmware/fx-core-safety`
-- **Base:** `f099a4c` (T16 and T16a closed; the brief and the plan entry are on the branch)
+- **Base:** `34af951` (T16 and T16a closed; the brief and the plan entry are on the branch)
 
 ## Goal
 
@@ -63,3 +63,4 @@ none.
 - Removing tests outside the three groups above (list any further duplicate you notice in the report, do not remove it).
 
 ## Log
+- **Round 1.** Implementer DONE. Removed `test_level_and_tone.cpp` (4 tests), four SPACE-minimum tests, the SPACE-maximum noise-burst tail test; added `testNoCornerOfThePanelGivesASubnormalSample` on the sweep runs (red under a test-side 1e-40 sample: "corner 0 (...), full-scale noise: a subnormal sample in the output"). The compare-before-delete step found two things the keepers missed, moved into them (a deviation the orchestrator accepts, it is what the step is for): the total TONE cut at 100 Hz (3 dB at TONE 0.5, 15 dB at TONE 1; five steps of 0.3 dB had allowed 1.2 dB in all) and a 5 kHz highs probe beside 10 kHz. The LEVEL jump's keeper on the delay uses the same jump (0.2 to 0.9, `SETTING_BEFORE_JUMP` and `SETTING_AFTER_JUMP`), checked by the orchestrator. The vowel test covers TONE 0 and 1, pedal up and down. `test_panel`: 149 tests in 4:04.8 before, 141 in 4:01.5 after (the removed tests were cheap; the new highs probe adds runs).

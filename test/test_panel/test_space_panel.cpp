@@ -55,7 +55,6 @@ constexpr float TAIL_BELOW_REPEAT_MIN_DB = 30.0f;
 constexpr float REPEAT_TOLERANCE_DB = 0.5f;
 
 constexpr float LOUD_VOICE_SECONDS = 2.0f;
-constexpr float LOUD_NOISE_SECONDS = 0.5f;
 constexpr uint32_t NOISE_SEED = 14;
 constexpr float FULL_SCALE = 1.0f;
 constexpr float VOWEL_AT_CEILING_LEVEL = 0.9f;
@@ -117,7 +116,6 @@ void assertExactZeros(const Signal& output, size_t from, const char* what) {
 // ---- SPACE 0 ----
 
 Signal loudVowel() { return fx::test::vowel(framesOf(LOUD_VOICE_SECONDS), VOICE_HZ, VOICE_LEVEL); }
-Signal loudNoise() { return fx::test::whiteNoise(framesOf(LOUD_NOISE_SECONDS), FULL_SCALE, NOISE_SEED); }
 
 void assertBoxIsSilent(const Signal& voice, const PanelState& panel, const char* what) {
     assertExactZeros(play(voice, panel), 0, what);
@@ -280,27 +278,17 @@ Signal spaceAlternating() {
 
 // ---- the tests ----
 
+// Full-scale noise at every corner is the silent-box tests' (test_silent_box.cpp); the vowel is only here.
 void testSpaceAtMinimumAddsNothingToALoudVowel() {
-    assertBoxIsSilent(loudVowel(), noReverbPanel(KNOB_MIN, PEDAL_UP), "vowel, SPACE 0");
-}
-
-void testSpaceAtMinimumAddsNothingToLoudNoise() {
-    assertBoxIsSilent(loudNoise(), noReverbPanel(KNOB_MIN, PEDAL_UP), "noise, SPACE 0");
-}
-
-void testSpaceAtMinimumAddsNothingWithToneUp() {
-    assertBoxIsSilent(loudVowel(), noReverbPanel(KNOB_MAX, PEDAL_UP), "vowel, SPACE 0, TONE 1");
-    assertBoxIsSilent(loudNoise(), noReverbPanel(KNOB_MAX, PEDAL_UP), "noise, SPACE 0, TONE 1");
-}
-
-void testSpaceAtMinimumAddsNothingWithThePedalDown() {
-    assertBoxIsSilent(loudVowel(), noReverbPanel(KNOB_MIN, PEDAL_DOWN), "vowel, SPACE 0, pedal 0");
-    assertBoxIsSilent(loudNoise(), noReverbPanel(KNOB_MIN, PEDAL_DOWN), "noise, SPACE 0, pedal 0");
-}
-
-void testSpaceAtMinimumAddsNothingWithToneUpAndThePedalDown() {
-    assertBoxIsSilent(loudVowel(), noReverbPanel(KNOB_MAX, PEDAL_DOWN), "vowel, SPACE 0, TONE 1, pedal 0");
-    assertBoxIsSilent(loudNoise(), noReverbPanel(KNOB_MAX, PEDAL_DOWN), "noise, SPACE 0, TONE 1, pedal 0");
+    const float tones[] = {KNOB_MIN, KNOB_MAX};
+    const float pedals[] = {PEDAL_UP, PEDAL_DOWN};
+    for (const float tone : tones)
+        for (const float pedal : pedals) {
+            char what[64];
+            std::snprintf(what, sizeof what, "vowel, SPACE 0, TONE %g, pedal %g", static_cast<double>(tone),
+                          static_cast<double>(pedal));
+            assertBoxIsSilent(loudVowel(), noReverbPanel(tone, pedal), what);
+        }
 }
 
 void testEachStepOfSpaceMakesTheReverbLouder() {
@@ -352,10 +340,6 @@ void testPlateTailIsFarBelowTheRepeatAtTheRepeatTime() {
     const float marginDb = dbOf(repeatPeakAt(KNOB_MAX) / tail);
     if (marginDb < TAIL_BELOW_REPEAT_MIN_DB)
         failWithValue("the plate tail is too close to the repeat (dB below)", marginDb);
-}
-
-void testSpaceAtMaximumTailEndsInExactZerosWithoutNanOrSubnormalAfterANoiseBurst() {
-    assertTailEndsInExactZeros(noiseBurstThenSilence(), framesOf(NOISE_BURST_SECONDS), FULL_SCALE, "noise burst");
 }
 
 // A reverb tank can hold DC for as long as its tail: a noise burst's own small mean, gained by a tank that passes DC,
@@ -421,16 +405,11 @@ void testSpaceAlternatingEveryBlockMakesNoClick() {
 
 void runSpacePanelTests() {
     RUN_TEST(testSpaceAtMinimumAddsNothingToALoudVowel);
-    RUN_TEST(testSpaceAtMinimumAddsNothingToLoudNoise);
-    RUN_TEST(testSpaceAtMinimumAddsNothingWithToneUp);
-    RUN_TEST(testSpaceAtMinimumAddsNothingWithThePedalDown);
-    RUN_TEST(testSpaceAtMinimumAddsNothingWithToneUpAndThePedalDown);
     RUN_TEST(testEachStepOfSpaceMakesTheReverbLouder);
     RUN_TEST(testEachStepOfSpaceMakesTheReverbLonger);
     RUN_TEST(testSpaceAtMaximumHasTheConfiguredDecayTime);
     RUN_TEST(testSpaceDoesNotChangeTheDelayRepeats);
     RUN_TEST(testPlateTailIsFarBelowTheRepeatAtTheRepeatTime);
-    RUN_TEST(testSpaceAtMaximumTailEndsInExactZerosWithoutNanOrSubnormalAfterANoiseBurst);
     RUN_TEST(testSpaceAtMaximumTailEndsInExactZerosWithoutNanOrSubnormalAfterAVowel);
     RUN_TEST(testSpaceAtMaximumLeavesNoDcAfterANoiseBurst);
     RUN_TEST(testSpaceAtMaximumLeavesNoDcAfterAVowel);

@@ -208,6 +208,10 @@ void assertNoNanOrInf(const DrainedRun& drained, const std::string& what) {
     if (drained.run.sawNanOrInf) fx::test::failWith("%s: NaN or Inf in the output", what.c_str());
 }
 
+void assertNoSubnormal(const DrainedRun& drained, const std::string& what) {
+    if (drained.run.sawSubnormal) fx::test::failWith("%s: a subnormal sample in the output", what.c_str());
+}
+
 void assertUnderTheCeiling(const DrainedRun& drained, const std::string& what) {
     if (drained.run.peak > fx::output::OUTPUT_CEILING)
         fx::test::failWith("%s: peak %.9g, ceiling %.9g", what.c_str(), static_cast<double>(drained.run.peak),
@@ -291,6 +295,10 @@ const std::vector<SweepRun>& theSweep() {
 void testNoCornerOfThePanelGivesNanOrInf() {
     TEST_ASSERT_EQUAL_size_t(cornersOfTheSweep().size() * sweepVoices().size(), theSweep().size());
     for (const SweepRun& run : theSweep()) assertNoNanOrInf(run.drained, run.what());
+}
+
+void testNoCornerOfThePanelGivesASubnormalSample() {
+    for (const SweepRun& run : theSweep()) assertNoSubnormal(run.drained, run.what());
 }
 
 void testNoCornerOfThePanelGoesAboveTheOutputCeiling() {
@@ -579,6 +587,7 @@ void testJumpingBetweenRandomCornersWithTimeTooStaysUnderTheOutputCeiling() {
 
 void runEverySettingTests() {
     RUN_TEST(testNoCornerOfThePanelGivesNanOrInf);
+    RUN_TEST(testNoCornerOfThePanelGivesASubnormalSample);
     RUN_TEST(testNoCornerOfThePanelGoesAboveTheOutputCeiling);
     RUN_TEST(testNoCornerOfThePanelLeavesADcOffset);
     RUN_TEST(testEveryCornerEndsInExactZerosAfterTheVoiceStopsAndFeedbackGoesDown);

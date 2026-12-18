@@ -219,6 +219,8 @@ T16a built: `TapeDelay`'s `sendGain_`, `feedback_` and `level_` are `TwoStageSmo
 
 **T16b. Remove redundant panel tests.** (Asked for by Jakub on 2026-12-18.) Removes whole-box tests that only repeat a stricter test: `test_level_and_tone.cpp` (T7a, written for the placeholder TONE; kept by the T12 TONE tests and the delay's LEVEL jump test), four of the five "SPACE at minimum adds nothing" tests (kept by the T3 corner tests; the vowel test covers TONE and pedal), and the SPACE-maximum noise-burst tail test (kept by the T16 sweep, once the sweep checks for subnormal output). Nothing in `lib/` changes. Done when every removed test's keeper is named and checks at least as much, and `tools/check.sh` passes.
 
+T16b built: `test_level_and_tone.cpp` and the other six tests are gone. Two checks moved into the T12 tests first (the total TONE cut at 100 Hz, and the highs at 5 kHz), and the sweep now checks for subnormal output.
+
 **T17. Clip indicator.** `ClipMeter` tests: the flag comes on when the input peak passes -3 dBFS, stays on for 150 ms so a short peak is visible, and goes off after it.
 
 ### Pedal (moved to the end by Jakub on 2026-12-15)

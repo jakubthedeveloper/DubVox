@@ -10,7 +10,6 @@ void runFirstRepeatTests();
 void runWholeWetPathTests();
 void runSilentTailsTests();
 void runDelayPanelTests();
-void runLevelAndToneTests();
 void runTonePanelTests();
 void runSpacePanelTests();
 void runEverySettingTests();
@@ -33,7 +32,6 @@ int main() {
     runWholeWetPathTests();
     runSilentTailsTests();
     runDelayPanelTests();
-    runLevelAndToneTests();
     runTonePanelTests();
     runSpacePanelTests();
     runEverySettingTests();
