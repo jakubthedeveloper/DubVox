@@ -56,7 +56,7 @@ float withinTheKnob(float reading) {
 
 // Every knob and the pedal kept within 0..1, and a mode that is not CHAOS is SONG, the one that never self-oscillates.
 // A reading in range is unchanged, bit for bit.
-PanelState withinTheKnobs(const PanelState& reading) {
+PanelState panelWithinTheKnobs(const PanelState& reading) {
     PanelState panel;
     panel.send = withinTheKnob(reading.send);
     panel.time = withinTheKnob(reading.time);
@@ -84,7 +84,7 @@ float onExponentialCurve(float knob, float atKnobMin, float atKnobMax) {
 float sendFor(float send, float pedal, float pedalMin) { return onStraightLine(pedal, pedalMin, send); }
 
 fx::effects::FxParameters parametersFor(const PanelState& reading) {
-    const PanelState panel = withinTheKnobs(reading);
+    const PanelState panel = panelWithinTheKnobs(reading);
     fx::effects::FxParameters parameters;
     parameters.sendGain = sendFor(panel.send, panel.pedal, fx::delay::PEDAL_MIN);
     parameters.delayMs = delayMsFor(panel.time);

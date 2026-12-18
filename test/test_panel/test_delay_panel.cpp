@@ -22,8 +22,8 @@
 #include "pending.h"
 #include "render_target.h"
 #include "streamed_run.h"
-#include "tail_pieces.h"
 #include "tail_bounds.h"
+#include "tail_pieces.h"
 #include "targets.h"
 
 using fx::delay::CHAOS_FEEDBACK_MAX;
@@ -32,14 +32,14 @@ using fx::delay::SONG_FEEDBACK_MAX;
 using fx::panel::DelayMode;
 using fx::panel::PanelState;
 using fx::test::PanelForFrame;
+using fx::test::Signal;
 using fx::test_panel::assertEndedInExactZerosBefore;
-using fx::test_panel::LOOP_TRANSIENT_ALLOWANCE;
-using fx::test_panel::TIMES_OF_CONFIGURED_TIME_TO_EXACT_ZERO;
 using fx::test_panel::EXACT_ZERO_CHECK_SECONDS;
+using fx::test_panel::LOOP_TRANSIENT_ALLOWANCE;
 using fx::test_panel::StreamedRun;
 using fx::test_panel::StreamPlan;
 using fx::test_panel::streamThroughNewBox;
-using fx::test::Signal;
+using fx::test_panel::TIMES_OF_CONFIGURED_TIME_TO_EXACT_ZERO;
 
 namespace {
 // ---- What the tests agree on, with the reason for each number.
@@ -109,7 +109,6 @@ constexpr float PITCH_BOUND_WINDOW_SECONDS = 0.04f;
 // What the loop holds at most when a test switches from CHAOS: the voice stopped long before, so the line holds only
 // the clipped feedback, never above the loop clip ceiling.
 constexpr double LOOP_PEAK_AT_SWITCH = static_cast<double>(fx::delay::DELAY_LOOP_CLIP_CEILING);
-// Silence that must follow the last non-zero sample, for a tail to count as ended in exact zeros.
 // The RMS ratio of two passes through the linear loop filters is exact to well under 0.1 %. The loop filters cut about
 // 1.9 % at 1 kHz, so a SONG maximum up to about 0.965 would still pass; T8 pins the value through parametersFor.
 constexpr double DECAY_RATE_TOLERANCE = 0.005;

@@ -16,6 +16,7 @@
 #include "audio_signal.h"
 #include "click_detector.h"
 #include "corner_panels.h"
+#include "effects/tape_character.h"
 #include "failure_messages.h"
 #include "fx_config.h"
 #include "generators.h"
@@ -36,7 +37,9 @@ using fx::test::PanelForFrame;
 using fx::test::Signal;
 using fx::test_panel::ALL_CORNER_COUNT;
 using fx::test_panel::cornerPanel;
+using fx::test_panel::assertEndedInExactZerosBefore;
 using fx::test_panel::EXACT_ZERO_CHECK_SECONDS;
+using fx::test_panel::framesOfMs;
 using fx::test_panel::LOOP_TRANSIENT_ALLOWANCE;
 using fx::test_panel::StreamedRun;
 using fx::test_panel::StreamPlan;
@@ -45,7 +48,6 @@ using fx::test_panel::TONE_PEAK_GAIN_BOUND;
 
 namespace {
 constexpr size_t BLOCK = fx::audio::BLOCK_FRAMES;
-constexpr double MS_PER_SECOND = 1000.0;
 constexpr float FULL_SCALE = 1.0f;
 constexpr float KNOB_MIN = 0.0f;
 constexpr float KNOB_MAX = 1.0f;
@@ -61,10 +63,6 @@ Signal throughTheConfiguredBox(const Signal& input, const PanelState& panel) {
 }
 
 size_t blockAligned(size_t frame) { return (frame + BLOCK - 1) / BLOCK * BLOCK; }
-
-size_t framesOfMs(double ms) {
-    return static_cast<size_t>(std::lround(ms * fx::test::SAMPLE_RATE_HZ_DOUBLE / MS_PER_SECOND));
-}
 
 std::string describe(const PanelState& panel) {
     char text[160];
@@ -100,7 +98,8 @@ constexpr float HOLD_AT_LEAST_SECONDS = 0.5f;
 struct Voice {
     const char* name;
     Signal signal;
-    // Only the noise is followed by the drain: it gives the largest peak, so the tail bound is the loosest to meet.
+    // Only the noise is followed to the drain, for run time: it is the strongest and the longest input, and a tail is
+    // long (the plate's alone is seconds), so following the two bursts as well would cost about as much again.
     bool checksTheTail;
     size_t holdPasses;
 };
@@ -147,9 +146,12 @@ PanelState withFeedbackDown(PanelState panel) {
 //      later, 10.4 T in all; TIMES_OF_CONFIGURED_TIME_TO_EXACT_ZERO times that time is far more. Until then the loop
 //      may still go round.
 //   2. Then the last pass: what the line holds is read once more, one delay on the slowest tape (wobbling).
-//   3. What the line holds is at most the loop clip ceiling (the loop clip is the last thing before the line), and the
-//      loop filters can overshoot it by LOOP_TRANSIENT_ALLOWANCE (their impulse responses sum in magnitude below 2);
-//      call that the repeat peak. The loop low-pass and high-pass, each a one-pole, then ring out from it.
+//   3. The line takes the sent voice plus the saturated feedback. After the voice and the send high-pass tail have
+//      ended (during the hold) it takes only the clipped feedback, at most the loop clip ceiling; the loop filters can
+//      overshoot it by LOOP_TRANSIENT_ALLOWANCE (their impulse responses sum in magnitude below 2); call that the
+//      repeat peak. The loop low-pass and high-pass, each a one-pole, then ring out from it. These two filter terms
+//      are margin kept from the brief: the loop filters are inside the pass that term 2 counts, and the TONE filter
+//      of term 4 rings out after them anyway.
 //   4. The repeat TONE filter rings out from the same peak (LEVEL at most 1, so it never boosts the repeat).
 //   5. The plate, at the decay of this corner's SPACE, from its input peak: the repeat through TONE
 //      (TONE_PEAK_GAIN_BOUND times the repeat peak) plus the voice through TONE (TONE_PEAK_GAIN_BOUND times the voice
@@ -181,7 +183,9 @@ struct DrainedRun {
 
 // `before` is the panel for the frames up to the drop (a function of the block's start frame), `loud` the panel at the
 // hold, from which the drop and the bound follow. A run is followed past the drop only when `followsTheDrain`; it
-// stops once the output has been exact zeros for EXACT_ZERO_CHECK_SECONDS plus a pass.
+// stops once the output has been exact zeros for EXACT_ZERO_CHECK_SECONDS plus a pass (the tail ends well before the
+// bound, so running every corner to the bound and 2 s more would cost several times the run time); the check then
+// asserts that this much exact zeros was watched.
 DrainedRun runThroughTheDrop(const Signal& voice, const PanelState& loud, const PanelForFrame& before,
                              bool followsTheDrain, size_t holdPasses = HOLD_PASSES_AFTER_NOISE) {
     const size_t dropFrame = blockAligned(voice.size() + holdFramesOf(loud, holdPasses));
@@ -200,30 +204,31 @@ DrainedRun runThroughTheDrop(const Signal& voice, const PanelState& panel, bool 
     return runThroughTheDrop(voice, panel, [panel](size_t) { return panel; }, followsTheDrain, holdPasses);
 }
 
-void assertNoNanOrInfAndUnderTheCeiling(const DrainedRun& drained, const std::string& what) {
+void assertNoNanOrInf(const DrainedRun& drained, const std::string& what) {
     if (drained.run.sawNanOrInf) fx::test::failWith("%s: NaN or Inf in the output", what.c_str());
+}
+
+void assertUnderTheCeiling(const DrainedRun& drained, const std::string& what) {
     if (drained.run.peak > fx::output::OUTPUT_CEILING)
         fx::test::failWith("%s: peak %.9g, ceiling %.9g", what.c_str(), static_cast<double>(drained.run.peak),
                            static_cast<double>(fx::output::OUTPUT_CEILING));
 }
 
 void assertEndedInExactZeros(const DrainedRun& drained, const std::string& what) {
-    const auto& lastNonZero = drained.run.lastNonZero;
-    if (!lastNonZero || *lastNonZero < drained.zeroFrom) return;
-    fx::test::failWith("%s: not exact zeros from frame %zu (bound, %zu after the drop): a non-zero sample at frame %zu",
-                       what.c_str(), drained.zeroFrom, drained.zeroFrom - drained.dropFrame, *lastNonZero);
+    assertEndedInExactZerosBefore(drained.run, drained.zeroFrom, what.c_str());
 }
 
 // ================= The corner sweep (criteria 4, 5, 6) =================
 
-// The DC offset of the output over a run, from the start to the drop, may be at most this share of what a signal can
-// show as a mean: the wet path has no DC of its own (the send, the loop and the TONE high-pass block it and the soft
-// clip is odd), so what a run shows is the mean of a band-limited signal over a finite stretch. A component at f of
-// amplitude A has a mean of at most A / (pi f T) over T seconds, and the loop passes a component below its high-pass
-// corner (DELAY_LOOP_HIGHPASS_HZ) at about f / corner of its gain, so the bound for every component below the corner
-// is the same, A / (pi corner T), and above it smaller. A is at most OUTPUT_CEILING (the ceiling). A DC offset of that
-// size in the speaker is a few millivolts at line level, far below a click; a real offset (a constant) would not
-// fall with T, so it fails on the longer runs first.
+// The limit on the DC offset of the output over a run, from the start to the drop. It is a justification, not a proof
+// of a bound. The output has no DC of its own: a one-pole high-pass output has a mean over T seconds of at most
+// A / (pi fc T) (its integral is a bounded multiple of the signal's), and in a self-oscillating loop only components
+// above DELAY_LOOP_HIGHPASS_HZ keep a loop gain of 1 or more, so the oscillation is not a near-DC one. The voice
+// paths have their own high-passes (SEND_HIGHPASS_HZ on the send, a high-pass at the plate's input; TONE 0 is flat
+// and the loop high-pass is in the feedback path only), and their response lies inside the run except the tail still
+// in flight at the drop. So a run of T seconds is allowed the mean of a component at the loop high-pass corner with the
+// largest amplitude the output has, OUTPUT_CEILING: OUTPUT_CEILING / (pi corner T). A real offset (a constant) does
+// not fall with T, so it fails on the longer runs first.
 double dcLimitFor(size_t runFrames) {
     const double seconds = static_cast<double>(runFrames) / fx::test::SAMPLE_RATE_HZ_DOUBLE;
     return static_cast<double>(fx::output::OUTPUT_CEILING) /
@@ -283,15 +288,19 @@ const std::vector<SweepRun>& theSweep() {
     return sweep;
 }
 
-void testNoCornerOfThePanelGivesNanInfOrAPeakOverTheCeiling() {
+void testNoCornerOfThePanelGivesNanOrInf() {
     TEST_ASSERT_EQUAL_size_t(cornersOfTheSweep().size() * sweepVoices().size(), theSweep().size());
-    for (const SweepRun& run : theSweep()) assertNoNanOrInfAndUnderTheCeiling(run.drained, run.what());
+    for (const SweepRun& run : theSweep()) assertNoNanOrInf(run.drained, run.what());
+}
+
+void testNoCornerOfThePanelGoesAboveTheOutputCeiling() {
+    for (const SweepRun& run : theSweep()) assertUnderTheCeiling(run.drained, run.what());
 }
 
 void testNoCornerOfThePanelLeavesADcOffset() {
     for (const SweepRun& run : theSweep()) {
         const double limit = dcLimitFor(run.drained.dropFrame);
-        if (std::fabs(static_cast<double>(run.drained.dcOffset)) > limit)
+        if (!(std::fabs(static_cast<double>(run.drained.dcOffset)) <= limit))
             fx::test::failWith("%s: DC offset %.9g, limit %.9g", run.what().c_str(),
                                static_cast<double>(run.drained.dcOffset), limit);
     }
@@ -413,7 +422,8 @@ void testABoxThatGotOneBrokenPanelInTheMiddleOfARunStillEndsInExactZeros() {
         return start == brokenBlockStart ? allControlsAt(NOT_A_NUMBER) : loud;
     };
     const DrainedRun drained = runThroughTheDrop(voice, loud, beforeTheDrop, true);
-    assertNoNanOrInfAndUnderTheCeiling(drained, "one broken block in the middle");
+    assertNoNanOrInf(drained, "one broken block in the middle");
+    assertUnderTheCeiling(drained, "one broken block in the middle");
     assertEndedInExactZeros(drained, "one broken block in the middle");
 }
 
@@ -449,13 +459,15 @@ Signal steadyJumpTone() {
 }
 
 
-// The wobble can speed the tape up by its depth sum or slow it by the same share; a repeat's pitch is the tape's speed,
-// so no tone is moved by more than the ratio 1 / (1 - depth sum), the larger of the two.
+// A repeat's pitch is the tape's speed when it is played over its speed when it was recorded. The wobble moves the
+// speed between 1 - s and 1 + s (s the depth sum), so the pitch of a repeat is moved by at most (1 + s) / (1 - s).
+// The plate's modulation (a ratio of about 1.0038) is not included.
 float largestWobblePitchRatio() {
-    return 1.0f / (1.0f - fx::effects::TapeCharacter::configured().wobbleDepthSum());
+    const float depthSum = fx::effects::TapeCharacter::configured().wobbleDepthSum();
+    return (1.0f + depthSum) / (1.0f - depthSum);
 }
 
-// fMax of a run with TIME held: the tone, moved by the wobble, times the headroom of the detector.
+// fMax of a run with TIME held: the tone, moved by the wobble, times the headroom of the detector (about 443 Hz).
 float fMaxWithTimeHeld() { return JUMP_TONE_HZ * largestWobblePitchRatio() * fx::test::CLICK_FMAX_PER_TONE; }
 
 void assertNoClick(const Signal& output, float fMaxHz, const char* what) {
@@ -489,26 +501,25 @@ void testJumpingBetweenRandomCornersWithTimeAtItsMaximumMakesNoClick() {
     assertJumpingWithTimeHeldAtMakesNoClick(KNOB_MAX, "random corners, TIME 1");
 }
 
-// The panel held at one corner for the whole run: the jumps must make the output differ from it.
-PanelState heldCorner(float time) {
-    PanelState panel = loudCorner();
-    panel.time = time;
-    panel.mode = DelayMode::Song;
-    return panel;
+// The corner the jumping run starts with, held for the whole run: the jumps must make the output differ from it. A box
+// that took the first panel and ignored the later ones would give a difference of exactly 0.
+PanelState firstCornerOfTheJumps(float time) {
+    std::mt19937 random(JUMP_SEED);
+    return randomCorner(random, time);
 }
 
 // A named share of the held run's RMS that the difference has to reach: the jumps change SEND, the pedal, LEVEL, TONE,
-// SPACE and FEEDBACK between 0 and 1 every block, so the output is a different signal, not a slightly different one;
-// a box that ignored the panel after the first block would give a difference of 0.
+// SPACE and FEEDBACK between 0 and 1 every block, so the output is a different signal, not a slightly different one.
 constexpr float JUMPS_ACT_MIN_SHARE_OF_HELD_RMS = 0.1f;
 
 void assertTheJumpsAct(float time) {
     const Signal tone = steadyJumpTone();
     const Signal jumping = throughTheConfiguredBox(tone, jumpingEveryBlock(time));
-    const PanelState held = heldCorner(time);
+    const PanelState held = firstCornerOfTheJumps(time);
     const Signal heldOutput = throughTheConfiguredBox(tone, [held](size_t) { return held; });
     Signal difference(jumping.size());
     for (size_t n = 0; n < difference.size(); ++n) difference[n] = jumping[n] - heldOutput[n];
+    TEST_ASSERT_TRUE_MESSAGE(fx::test::rms(heldOutput) > 0.0f, "the held corner is silent, so it shows nothing");
     const float needed = JUMPS_ACT_MIN_SHARE_OF_HELD_RMS * fx::test::rms(heldOutput);
     if (!(fx::test::rms(difference) >= needed))
         fx::test::failWith("the jumps differ from the held corner by RMS %.6f, needed %.6f (%.0f %% of the held RMS)",
@@ -522,12 +533,16 @@ void testTheJumpsActOnTheOutput() {
 }
 
 // A step of this size at a block boundary, on top of the jumping output, is what the detector has to flag at this fMax
-// and level: it is a few times the smallest step the detector can flag at fMax 450 Hz on a 0.15 tone (about
-// CLICK_RATIO_LIMIT * (2 sin(pi fMax / fs))^2 * 0.15 = 0.002), and well under a hundredth of full scale.
+// and level. The smallest step it flags at fMax (about 443 Hz) is CLICK_RATIO_LIMIT * (2 sin(pi fMax / fs))^2 times the
+// local level, and the local level at the knee is about 0.6 (the output stays under it), so a step of 0.01 is only
+// about 1.04 times that at the loudest; at the quieter places it is far above. A step at a quiet block boundary is the
+// case that matters, so the step is planted at the middle of the run, and the test first asserts that the unplanted
+// output has no click.
 constexpr float PLANTED_STEP = 0.01f;
 
 void assertADetectorStepIsFlagged(float time) {
     Signal output = throughTheConfiguredBox(steadyJumpTone(), jumpingEveryBlock(time));
+    assertNoClick(output, fMaxWithTimeHeld(), "the output before the step is planted");
     const size_t atBlockBoundary = blockAligned(output.size() / 2);
     for (size_t n = atBlockBoundary; n < output.size(); ++n) output[n] += PLANTED_STEP;
     if (!fx::test::detectClicks(output, fMaxWithTimeHeld()).found)
@@ -540,26 +555,31 @@ void testTheClickCheckIsNotBlindToAStepAtTheJumpLevel() {
     assertADetectorStepIsFlagged(KNOB_MAX);
 }
 
-// A coarse guard: with TIME random too each jump moves the pitch by up to the ratio of the TIME ends, so fMax goes to
-// the Nyquist frequency (the detector clamps it there) and only gross steps, a few hundredths at this level, are
-// caught. It guards against a click of the whole box, not against TIME's own small ones.
-float fMaxWithTimeJumping() {
-    const float timeEndsRatio = std::max(fx::delay::TIME_AT_KNOB_MIN_MS, fx::delay::TIME_AT_KNOB_MAX_MS) /
-                                std::min(fx::delay::TIME_AT_KNOB_MIN_MS, fx::delay::TIME_AT_KNOB_MAX_MS);
-    return JUMP_TONE_HZ * timeEndsRatio * largestWobblePitchRatio() * fx::test::CLICK_FMAX_PER_TONE;
+// With TIME random too each jump moves the pitch by up to the ratio of the TIME ends (30), so fMax would be about 13 kHz
+// and no finite signal can be flagged there: the second difference of a signal is at most 4 times its local peak, a
+// ratio of about 1.5 against the bound at that fMax, below CLICK_RATIO_LIMIT. So there is no click check here, only the
+// guards that need no detector: no NaN or Inf and the output ceiling. TIME's own clicks and pitch are covered by T7 and
+// T9b.
+Signal outputOfJumpingWithTimeRandomToo() {
+    return throughTheConfiguredBox(steadyJumpTone(), jumpingEveryBlock(std::nullopt));
 }
 
-void testJumpingBetweenRandomCornersWithTimeTooIsSafeAndMakesNoGrossClick() {
-    const Signal output = throughTheConfiguredBox(steadyJumpTone(), jumpingEveryBlock(std::nullopt));
-    TEST_ASSERT_FALSE_MESSAGE(fx::test::containsNanOrInf(output), "NaN or Inf in the output");
-    TEST_ASSERT_TRUE_MESSAGE(fx::test::peak(output) <= fx::output::OUTPUT_CEILING, "over the output ceiling");
-    assertNoClick(output, fMaxWithTimeJumping(), "random corners, TIME random");
+void testJumpingBetweenRandomCornersWithTimeTooGivesNoNanOrInf() {
+    TEST_ASSERT_FALSE_MESSAGE(fx::test::containsNanOrInf(outputOfJumpingWithTimeRandomToo()),
+                              "NaN or Inf in the output");
 }
 
+void testJumpingBetweenRandomCornersWithTimeTooStaysUnderTheOutputCeiling() {
+    const float peak = fx::test::peak(outputOfJumpingWithTimeRandomToo());
+    if (!(peak <= fx::output::OUTPUT_CEILING))
+        fx::test::failWith("peak %.9g, ceiling %.9g", static_cast<double>(peak),
+                           static_cast<double>(fx::output::OUTPUT_CEILING));
+}
 }  // namespace
 
 void runEverySettingTests() {
-    RUN_TEST(testNoCornerOfThePanelGivesNanInfOrAPeakOverTheCeiling);
+    RUN_TEST(testNoCornerOfThePanelGivesNanOrInf);
+    RUN_TEST(testNoCornerOfThePanelGoesAboveTheOutputCeiling);
     RUN_TEST(testNoCornerOfThePanelLeavesADcOffset);
     RUN_TEST(testEveryCornerEndsInExactZerosAfterTheVoiceStopsAndFeedbackGoesDown);
     RUN_TEST(testWhereTheDelayDoesNotReachTheOutputTheOutputIsThatOfOneCorner);
@@ -572,5 +592,6 @@ void runEverySettingTests() {
     RUN_TEST(testJumpingBetweenRandomCornersWithTimeAtItsMaximumMakesNoClick);
     RUN_TEST(testTheJumpsActOnTheOutput);
     RUN_TEST(testTheClickCheckIsNotBlindToAStepAtTheJumpLevel);
-    RUN_TEST(testJumpingBetweenRandomCornersWithTimeTooIsSafeAndMakesNoGrossClick);
+    RUN_TEST(testJumpingBetweenRandomCornersWithTimeTooGivesNoNanOrInf);
+    RUN_TEST(testJumpingBetweenRandomCornersWithTimeTooStaysUnderTheOutputCeiling);
 }

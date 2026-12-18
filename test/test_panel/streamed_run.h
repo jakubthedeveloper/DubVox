@@ -5,6 +5,7 @@
 #include <optional>
 
 #include "audio_signal.h"
+#include "effects/tape_character.h"
 #include "failure_messages.h"
 #include "fx_config.h"
 #include "render_target.h"
@@ -38,6 +39,7 @@ struct StreamedRun {
     std::optional<size_t> lastNonZero;  // a NaN counts as non-zero
     bool sawNanOrInf = false;
     float peak = 0.0f;  // of the finite samples, over the whole run
+    size_t framesRun = 0;
 };
 
 inline bool isQuietLongEnough(const StreamedRun& run, size_t framesDone, const StreamPlan& plan) {
@@ -69,15 +71,28 @@ inline StreamedRun streamThroughNewBox(const fx::test::Signal& input, const fx::
         fx::test::processInBlocks(box, chunkIn.data(), chunkOut.data(), frames,
                                   [&](size_t inChunk) { return panelAt(start + inChunk); });
         takeChunk(run, chunkOut, start, plan);
+        run.framesRun = start + frames;
         if (isQuietLongEnough(run, start + frames, plan)) break;
     }
     return run;
 }
 
-inline void assertEndedInExactZerosBefore(const StreamedRun& run, size_t zeroFrom) {
-    if (!run.lastNonZero || *run.lastNonZero < zeroFrom) return;
-    fx::test::failWith("not exact zeros from frame %zu: a non-zero sample at frame %zu (%.2f s late)", zeroFrom,
-                       *run.lastNonZero,
-                       static_cast<double>(*run.lastNonZero - zeroFrom) / fx::test::SAMPLE_RATE_HZ_DOUBLE);
+// The frames the box makes from `ms` of time.
+inline size_t framesOfMs(double ms) {
+    return static_cast<size_t>(std::lround(ms * fx::test::SAMPLE_RATE_HZ_DOUBLE / 1000.0));
+}
+
+// Fails when the output is not exact zeros from `zeroFrom`, or when the run did not watch exact zeros for
+// EXACT_ZERO_CHECK_SECONDS (a run stops early once it has seen that much quiet, so it may end before the bound).
+// `context` names the run in the message.
+inline void assertEndedInExactZerosBefore(const StreamedRun& run, size_t zeroFrom, const char* context = "") {
+    if (run.lastNonZero && *run.lastNonZero >= zeroFrom)
+        fx::test::failWith("%s: not exact zeros from frame %zu: a non-zero sample at frame %zu (%.2f s late)", context,
+                           zeroFrom, *run.lastNonZero,
+                           static_cast<double>(*run.lastNonZero - zeroFrom) / fx::test::SAMPLE_RATE_HZ_DOUBLE);
+    const size_t quietSince = run.lastNonZero ? *run.lastNonZero + 1 : 0;
+    if (run.framesRun < quietSince + fx::test::framesFor(EXACT_ZERO_CHECK_SECONDS))
+        fx::test::failWith("%s: only %zu frames of exact zeros watched, wanted %zu", context,
+                           run.framesRun - quietSince, fx::test::framesFor(EXACT_ZERO_CHECK_SECONDS));
 }
 }  // namespace fx::test_panel

@@ -1,8 +1,8 @@
 #include <unity.h>
 
+#include <algorithm>
 #include <cmath>
 #include <cstddef>
-#include <algorithm>
 #include <initializer_list>
 #include <iterator>
 #include <limits>
@@ -22,13 +22,13 @@ using fx::delay::PEDAL_MIN;
 using fx::delay::SONG_FEEDBACK_MAX;
 using fx::delay::TIME_AT_KNOB_MAX_MS;
 using fx::delay::TIME_AT_KNOB_MIN_MS;
-using fx::tone::TONE_AT_KNOB_MAX_HZ;
-using fx::tone::TONE_AT_KNOB_MIN_HZ;
+using fx::panel::DelayMode;
+using fx::panel::PanelState;
 using fx::plate::PLATE_DECAY_AT_SPACE_MAX_S;
 using fx::plate::PLATE_DECAY_AT_SPACE_MIN_S;
 using fx::plate::SPACE_LEVEL_CURVE_EXPONENT;
-using fx::panel::DelayMode;
-using fx::panel::PanelState;
+using fx::tone::TONE_AT_KNOB_MAX_HZ;
+using fx::tone::TONE_AT_KNOB_MIN_HZ;
 
 namespace {
 constexpr float KNOB_MIN = 0.0f;
