@@ -179,9 +179,10 @@ void testASpaceOutsideTheKnobOrNanGivesAReverbLevelBetweenNoneAndFull() {
     for (float space : above) assertExactly(1.0f, parametersAtSpace(space).reverbLevel);
 }
 
-void testTheReverbDecayIsExactAtBothEndsOfTheSpaceKnob() {
-    assertExactly(PLATE_DECAY_AT_SPACE_MIN_S, parametersAtSpace(KNOB_MIN).reverbDecaySeconds);
-    assertExactly(PLATE_DECAY_AT_SPACE_MAX_S, parametersAtSpace(KNOB_MAX).reverbDecaySeconds);
+// Trial (2026-12-18): SPACE sets only the level of the reverb; its length is always the longest.
+void testTheReverbDecayIsTheLongestAtEverySpace() {
+    for (float space : {KNOB_MIN, 0.25f, 0.5f, 0.75f, KNOB_MAX, -1.0f, 2.0f, std::numeric_limits<float>::quiet_NaN()})
+        assertExactly(PLATE_DECAY_AT_SPACE_MAX_S, parametersAtSpace(space).reverbDecaySeconds);
 }
 
 // ================= SEND and the pedal (criterion 1) =================
@@ -429,7 +430,7 @@ void runPanelVoicingTests() {
     RUN_TEST(testTheReverbLevelAtHalfTheKnobFollowsTheAudioTaper);
     RUN_TEST(testTheReverbLevelRisesStrictlyOverTheWholeKnob);
     RUN_TEST(testASpaceOutsideTheKnobOrNanGivesAReverbLevelBetweenNoneAndFull);
-    RUN_TEST(testTheReverbDecayIsExactAtBothEndsOfTheSpaceKnob);
+    RUN_TEST(testTheReverbDecayIsTheLongestAtEverySpace);
     RUN_TEST(testAReadingBelowTheKnobOrNanGivesTheControlAtZero);
     RUN_TEST(testAReadingAboveTheKnobGivesTheControlAtOne);
     RUN_TEST(testABrokenTimeAlwaysGivesADelayBetweenTheTimeEnds);

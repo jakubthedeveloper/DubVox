@@ -34,8 +34,9 @@ FX_HOT float toneHzFor(float tone) {
 // octaves; at the minimum the box is exactly flat.
 FX_HOT float toneAmountFor(float tone) { return tone; }
 
-// SPACE raises the level and the length of the reverb together (spec section 6). The level is an audio taper, so the
-// lower half of the knob is gentle; exact at both ends. A reading outside the knob, or NaN, gives none below and full
+// Trial (2026-12-18): SPACE sets only the level of the reverb; its length is always the longest. (The spec, section 6,
+// has SPACE raise the level and the length together; the straight line from PLATE_DECAY_AT_SPACE_MIN_S is the way back.)
+// The level is an audio taper, so the lower half of the knob is gentle; exact at both ends. A reading outside the knob, or NaN, gives none below and full
 // above, so the plate always gets a level it can take.
 FX_HOT float reverbLevelFor(float space) {
     if (!(space > 0.0f)) return 0.0f;
@@ -43,9 +44,7 @@ FX_HOT float reverbLevelFor(float space) {
     return std::pow(space, fx::plate::SPACE_LEVEL_CURVE_EXPONENT);
 }
 
-FX_HOT float reverbDecaySecondsFor(float space) {
-    return onStraightLine(space, fx::plate::PLATE_DECAY_AT_SPACE_MIN_S, fx::plate::PLATE_DECAY_AT_SPACE_MAX_S);
-}
+FX_HOT float reverbDecaySecondsFor() { return fx::plate::PLATE_DECAY_AT_SPACE_MAX_S; }
 
 // A knob reading kept in 0..1: NaN and anything below 0 give 0 (the knob at its minimum, the pedal down, which sends
 // least), anything above 1 gives 1. The core does not trust the panel it is given.
@@ -94,7 +93,7 @@ FX_HOT fx::effects::FxParameters parametersFor(const PanelState& reading) {
     parameters.toneHz = toneHzFor(panel.tone);
     parameters.toneAmount = toneAmountFor(panel.tone);
     parameters.reverbLevel = reverbLevelFor(panel.space);
-    parameters.reverbDecaySeconds = reverbDecaySecondsFor(panel.space);
+    parameters.reverbDecaySeconds = reverbDecaySecondsFor();
     return parameters;
 }
 }  // namespace fx::panel
