@@ -4,7 +4,7 @@
 - **Reviewers:** `fx-spec-reviewer`, `fx-code-reviewer`, `fx-dsp-reviewer` (the sample conversion, the bypass delay and the meters process every sample), and `fx-architect` (the I2S and codec seam, the audio task and the console task that D07 builds on, memory placement, the CPU cost of the conversion)
 - **Level:** device: hardware-free logic in `lib/fx_device/`, thin drivers in `lib/fx_device_drivers/`, orchestration in `src/main.cpp`
 - **Branch:** `firmware/stage-2-device`
-- **Base:** `<filled in when the brief is committed>`
+- **Base:** `d7ba368`
 
 ## Goal
 
