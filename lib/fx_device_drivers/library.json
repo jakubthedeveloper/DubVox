@@ -1,0 +1,6 @@
+{
+  "name": "fx_device_drivers",
+  "version": "0.1.0",
+  "description": "Thin ESP32-only drivers of the VocalFxBox firmware",
+  "platforms": "espressif32"
+}

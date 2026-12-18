@@ -1,7 +1,7 @@
 #!/usr/bin/env bash
 # Runs every check of the project and prints a short summary, from any folder:
 #
-#   tools/check.sh            native tests, pending panel tests, the render, bench, esp32dev and pot_check builds
+#   tools/check.sh            no hardware headers in the core and device logic, native tests, pending panel tests, the render, bench, esp32dev and pot_check builds
 #   tools/check.sh --bench    the same, then one run of the host performance check
 #   tools/check.sh --native   only the native tests (quick check during a task)
 #
@@ -55,6 +55,21 @@ runBuild() {
     return 1
 }
 
+# The core and the device logic are hardware-free: a hardware header there fails the check, with file and line.
+runHardwareHeaderCheck() {
+    local found
+    found="$(grep -rnE '^[[:space:]]*#[[:space:]]*include[[:space:]]*[<"](Arduino\.h|Wire\.h|esp_[^>"]*|freertos/[^>"]*|driver/[^>"]*|soc/[^>"]*)[>"]' \
+        lib/fx_core lib/fx_device 2>/dev/null)"
+    if [[ -z "$found" ]]; then
+        echo "hardware headers in lib/fx_core and lib/fx_device: none"
+        return 0
+    fi
+    echo "hardware headers in lib/fx_core and lib/fx_device: FOUND"
+    echo "$found" | sed 's/^/  /'
+    return 1
+}
+
+runHardwareHeaderCheck || status=1
 runTests native -e native || status=1
 [[ "$mode" == native ]] && exit "$status"
 

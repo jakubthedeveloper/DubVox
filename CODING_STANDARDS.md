@@ -23,6 +23,16 @@ The code reads top-down. Each level uses only the level directly below it, and l
 
 Tests mirror the levels: `test/test_panel/`, `test/test_effects/`, `test/test_dsp/`, `test/test_controls/`.
 
+The device code sits beside the core, not inside it:
+
+| Code | Folder | Holds |
+|---|---|---|
+| Device logic | `lib/fx_device/` | hardware-free device logic (memory plan, address regions); native tests in `test/test_device/` |
+| Device drivers | `lib/fx_device_drivers/` | thin esp32-only drivers that call the platform and calculate nothing; built for `esp32dev` only |
+| Orchestration | `src/main.cpp` | the order of the steps and nothing else |
+
+Dependencies go one way: `src/main.cpp` to `fx_device_drivers` to `fx_device` to `fx_core`. The core and `fx_device` are hardware-free (no Arduino, ESP-IDF, FreeRTOS or driver headers); `tools/check.sh` fails when one is included. Device constants (address ranges, diagnostics switches, the self check) live in `lib/fx_device/src/device_config.h`, not in `fx_config.h`, with a unit in the name and a `static_assert` on the range where one makes sense. Serial diagnostics are off by default and switched on per category there.
+
 `lib/fx_test_support/` and `test/test_support/` hold the test tools and their own tests.
 
 One exception: `PanelReader` and `PanelInbox` (controls, level 3) may include `panel/panel_state.h`, the plain data type that crosses the hardware seam (FX_CORE_PLAN.md section 4.5), and nothing else from higher levels. `PanelState` stays a plain struct with no behaviour and no includes of its own.
