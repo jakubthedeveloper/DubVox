@@ -9,7 +9,9 @@ constexpr size_t DELAY_POSITIONS = 1;
 constexpr size_t FIRST_PLATE_PIECE = 2;
 
 // The names are literals: the plate pieces are named by hand to keep the request table free of string building.
-constexpr const char* PLATE_PIECE_NAMES[fx::effects::PlateReverb::MEMORY_PIECES] = {"plate-piece-0", "plate-piece-1"};
+constexpr const char* PLATE_PIECE_NAMES[] = {"plate-piece-0", "plate-piece-1"};
+static_assert(sizeof(PLATE_PIECE_NAMES) / sizeof(PLATE_PIECE_NAMES[0]) == fx::effects::PlateReverb::MEMORY_PIECES,
+              "every plate piece needs a name");
 
 bool isIn(uintptr_t address, uintptr_t start, uintptr_t end) { return address >= start && address < end; }
 }  // namespace

@@ -87,6 +87,8 @@ Rig test (Claude): the codec check on the codec check firmware and on the D4 fir
 - meters on the `float` output of the box: peak, and the count of exact-zero frames;
 - the clip flag.
 
+Decided by Jakub on 2026-12-18 (from D1): with the boot report on, the box the firmware keeps has already run the self check with every knob at 1, so its first real panel glides from TIME at its maximum (about 300 ms) instead of starting at once, as it does with the report off. Accepted while the report is on for testing (the memory is silent by then); D7 records it, and it goes when the shipped build turns the report off (D4's decision on diagnostics).
+
 Rig test (Claude), with the preflight first: the box runs, the panel override reaches the audio core, `esp_intr_dump()` shows the I2C interrupt on core 0, and the codec check through the box at a known panel shows the delay and the reverb.
 
 **D8. Soak and the digital checks.** Uses the D7 console; measured on the box's own meters, not through the analog output, because the rig cannot reach or resolve these levels (section 5):

@@ -14,6 +14,8 @@ HeapSnapshot internalHeap() {
     return {heap_caps_get_free_size(INTERNAL_CAPS), heap_caps_get_largest_free_block(INTERNAL_CAPS)};
 }
 
+PsramSnapshot psramHeap() { return {heap_caps_get_total_size(EXTERNAL_CAPS), heap_caps_get_free_size(EXTERNAL_CAPS)}; }
+
 bool CoreMemory::allocate() {
     const auto requests = coreMemoryRequests();
     for (size_t i = 0; i < requests.size(); ++i) {

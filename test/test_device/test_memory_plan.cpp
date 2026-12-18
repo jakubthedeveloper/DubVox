@@ -8,8 +8,6 @@
 
 #include "device/memory_plan.h"
 #include "device_config.h"
-#include "fx_config.h"
-#include "panel/vocal_fx_box.h"
 
 using namespace fx::device;
 using fx::effects::DELAY_MEMORY_FRAMES;
@@ -69,26 +67,6 @@ void testFxMemoryPutsEachBlockWhereTheBoxExpectsIt() {
     }
 }
 
-void testBoxOnGarbageMemoryTurnsSilenceIntoExactZeros() {
-    HostBlocks blocks(0xFF);
-    fx::panel::VocalFxBox box(fxMemoryFrom(blocks.pointers));
-    fx::panel::PanelState panel;
-    panel.send = panel.time = panel.feedback = panel.level = panel.tone = panel.space = 1.0f;
-    panel.mode = fx::panel::DelayMode::Song;
-    box.setPanel(panel);
-
-    const size_t blocksToRun = fx::audio::SAMPLE_RATE_HZ * diagnostics::SELF_CHECK_SILENCE_MS / 1000 /
-                               fx::audio::BLOCK_FRAMES;
-    std::array<float, fx::audio::BLOCK_FRAMES> silence{};
-    std::array<float, fx::audio::BLOCK_FRAMES> wet{};
-    size_t nonzero = 0;
-    for (size_t block = 0; block < blocksToRun; ++block) {
-        box.process(silence.data(), wet.data(), wet.size());
-        for (float sample : wet) nonzero += (sample == 0.0f) ? 0 : 1;
-    }
-    TEST_ASSERT_EQUAL_UINT32(0, nonzero);
-}
-
 void testRegionOfTheExternalWindow() {
     TEST_ASSERT_TRUE(regionOf(EXTERNAL_RAM_START) == MemoryRegion::External);
     TEST_ASSERT_TRUE(regionOf(EXTERNAL_RAM_END - 1) == MemoryRegion::External);
@@ -117,7 +95,6 @@ void runMemoryPlanTests() {
     RUN_TEST(testRequestSizesComeFromTheCoreConstants);
     RUN_TEST(testDelayGoesToExternalRamAndPlateToInternal);
     RUN_TEST(testFxMemoryPutsEachBlockWhereTheBoxExpectsIt);
-    RUN_TEST(testBoxOnGarbageMemoryTurnsSilenceIntoExactZeros);
     RUN_TEST(testRegionOfTheExternalWindow);
     RUN_TEST(testRegionOfInternalRam);
     RUN_TEST(testRegionOfZeroIsOther);

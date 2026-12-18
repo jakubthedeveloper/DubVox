@@ -11,6 +11,14 @@ struct HeapSnapshot {
     size_t internalLargest;
 };
 
+struct PsramSnapshot {
+    size_t total;
+    size_t free;
+};
+
+// The PSRAM in the heap; both 0 when the chip was not detected at startup.
+PsramSnapshot psramHeap();
+
 // The internal RAM the plate is allocated from (MALLOC_CAP_INTERNAL | MALLOC_CAP_8BIT).
 HeapSnapshot internalHeap();
 
@@ -22,6 +30,7 @@ class CoreMemory {
     // The name of the request that failed, or nullptr.
     const char* failedRequest() const;
     void* block(size_t index) const;
+    const std::array<void*, CORE_MEMORY_BLOCKS>& blocks() const { return blocks_; }
     fx::effects::FxMemory fxMemory() const;
 
  private:

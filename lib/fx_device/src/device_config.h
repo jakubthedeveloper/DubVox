@@ -16,6 +16,12 @@ static_assert(EXTERNAL_RAM_START < EXTERNAL_RAM_END, "the external RAM window mu
 static_assert(INTERNAL_RAM_START < INTERNAL_RAM_END, "the internal RAM window must not be empty");
 static_assert(EXTERNAL_RAM_END <= INTERNAL_RAM_START, "the external and internal windows must not overlap");
 
+// The byte the self check fills the core memory with before building the box: 0xFF bytes read as NaN floats and as
+// 0xFFFFFFFF tape positions.
+inline constexpr unsigned char GARBAGE_BYTE = 0xFF;
+// How long a halted or idle firmware sleeps between wake-ups.
+inline constexpr uint32_t IDLE_PERIOD_MS = 1000;
+
 // Serial diagnostics are off unless a category is switched on here.
 namespace diagnostics {
 // The report of the memory at boot and the self check that goes with it.

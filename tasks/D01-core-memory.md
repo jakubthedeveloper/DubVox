@@ -113,6 +113,9 @@ The box and the inbox in `src/main.cpp`: the inbox as a static object (internal 
 - **Read:** `lib/fx_core/src/effects/fx_memory.h`, `lib/fx_core/src/effects/plate_reverb.h` (first 40 lines), `lib/fx_core/src/panel/vocal_fx_box.h`, `lib/fx_core/src/panel/panel_state.h`, `lib/fx_core/src/controls/panel_inbox.h`, `platformio.ini`, `tools/check.sh`, `CODING_STANDARDS.md`, `test/test_controls/test_main.cpp` (the pattern of a suite's `main`), `tools/pot_check/main.cpp` (an existing esp32 program, for style).
 - **Create or change:**
   - `lib/fx_device/library.json` (`"name": "fx_device"`, no `"platforms"` key, or the native tests lose it), `lib/fx_device/src/device_config.h`, `lib/fx_device/src/device/memory_plan.{h,cpp}`;
+  - `lib/fx_device/src/device/self_check.{h,cpp}` (added in round 1: the self check, shared by the device and the native test);
+  - `lib/fx_device_drivers/src/boot_report.{h,cpp}` (added in round 1: printing the report from the data it is given);
+  - `test/test_device/test_self_check.cpp` (added in round 1);
   - `lib/fx_device_drivers/library.json` (`"name": "fx_device_drivers"`, `"platforms": "espressif32"`; `lib_ignore` matches this name), `lib/fx_device_drivers/src/core_memory.{h,cpp}`;
   - `src/main.cpp`;
   - `test/test_device/test_main.cpp`, `test/test_device/test_memory_plan.cpp`;
@@ -156,3 +159,4 @@ None.
 ## Log
 
 - Brief pre-check by `fx-architect`: CHANGES (datasheet page of the PSRAM window, heap caps of the snapshots, what Arduino takes before `setup()`, the tape positions not cleared by design, library names for `lib_ignore`, placement-new pointer, box built with the report off, PSRAM line in the report, no watchdog on core 1). All applied.
+- Round 1 (`49daad2`): implementer DONE; `tools/check.sh` native 721 passed, pending 148 passed, builds ok. `fx-spec-reviewer` APPROVE (M1-M3; ran criterion 2's test red by disabling the delay line clear). `fx-code-reviewer` CHANGES_REQUESTED (B1 self check and report in `main.cpp`, B2 the test copies the self check; M1-M7). `fx-architect` CHANGES_REQUESTED (A1 = B1; A2 heap calls in `main.cpp`; A3 two `Serial.begin` sites; confirmed by `nm` that the box storage and the inbox are in internal RAM; one FACTS row). Nothing dropped. Deviations accepted: `Serial` started before printing an allocation error; "heap after" taken right after `allocate()`. Brief file list extended with `self_check`, `boot_report` and their test. The glide of the kept box after the self check goes to D7 as a question for Jakub (DEVICE_PLAN).
