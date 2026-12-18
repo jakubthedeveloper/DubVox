@@ -4,7 +4,7 @@
 - **Reviewers:** `fx-spec-reviewer`, `fx-code-reviewer`, `fx-dsp-reviewer` (it reads every input sample on the audio core), and `fx-architect` (a hardware seam: the indicator going out of the audio core to the LED on the control core, an interface stage 2 builds on; the level of `ClipMeter`)
 - **Level:** 2 effects and routing (`ClipMeter`), 1 panel (`VocalFxBox::clipIndicator`)
 - **Branch:** `firmware/fx-core-safety`
-- **Base:** `TBD`
+- **Base:** `9af9d00` (T16, T16a and T16b closed)
 
 ## Goal
 
