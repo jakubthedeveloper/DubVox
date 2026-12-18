@@ -7,7 +7,7 @@ RENDER := .pio/build/render/program
 RUNS ?= 3
 
 .DEFAULT_GOAL := help
-.PHONY: help build pot-check upload-pot-check upload-codec-check codec-check monitor test test-pending check bench \
+.PHONY: help build pot-check upload-pot-check upload-codec-check codec-check device-bench device-bench-o2 monitor test test-pending check bench \
         render-tool renders render candidates clean
 
 help: ## List the targets
@@ -21,6 +21,12 @@ build: ## Build the device firmware (esp32dev)
 
 pot-check: ## Build the potentiometer check firmware
 	pio run -e pot_check
+
+device-bench: ## Build and upload the on-device CPU bench (-Os)
+	pio run -e device_bench -t upload
+
+device-bench-o2: ## Build and upload the on-device CPU bench with the core at -O2
+	pio run -e device_bench_o2 -t upload
 
 upload-pot-check: ## Build and upload the potentiometer check to the board
 	pio run -e pot_check -t upload

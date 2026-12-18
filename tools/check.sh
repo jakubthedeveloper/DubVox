@@ -1,7 +1,7 @@
 #!/usr/bin/env bash
 # Runs every check of the project and prints a short summary, from any folder:
 #
-#   tools/check.sh            no hardware headers in the core and device logic, native tests, pending panel tests, the render, bench, esp32dev and pot_check builds
+#   tools/check.sh            no hardware headers in the core and device logic, native tests, pending panel tests, the render, bench, esp32dev, pot_check and device bench builds
 #   tools/check.sh --bench    the same, then one run of the host performance check
 #   tools/check.sh --native   only the native tests (quick check during a task)
 #
@@ -80,7 +80,7 @@ else
     echo "pending (failures expected while FX_PENDING_UNTIL marks are left): $(testSummary "$logs/pending.log")"
 fi
 
-for env in render bench esp32dev pot_check; do
+for env in render bench esp32dev pot_check device_bench device_bench_o2; do
     runBuild "$env" || status=1
 done
 

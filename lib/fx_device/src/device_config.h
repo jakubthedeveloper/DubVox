@@ -2,6 +2,8 @@
 #include <cstddef>
 #include <cstdint>
 
+#include "fx_config.h"
+
 // Constants of the device build. The tuning of the sound is in fx_config.h; this file holds the platform and the
 // diagnostics only.
 namespace fx::device {
@@ -32,4 +34,26 @@ inline constexpr uint32_t SELF_CHECK_SILENCE_MS = 2000;
 static_assert(SELF_CHECK_SILENCE_MS >= 100 && SELF_CHECK_SILENCE_MS <= 10000,
               "the self check needs 100 to 10000 ms of silence");
 }  // namespace diagnostics
+// The on-device CPU bench (tools/device_bench).
+namespace bench {
+inline constexpr uint32_t CPU_MHZ = 240;
+// One block of BLOCK_FRAMES at SAMPLE_RATE_HZ, in CPU cycles, rounded down. 64-bit: the product does not fit in 32.
+inline constexpr uint32_t DEADLINE_CYCLES = static_cast<uint32_t>(
+    static_cast<uint64_t>(fx::audio::BLOCK_FRAMES) * CPU_MHZ * 1000000ULL / fx::audio::SAMPLE_RATE_HZ);
+static_assert(DEADLINE_CYCLES == 348299, "one block at 240 MHz is 348,299 cycles");
+// The slowest block should stay under 70 % of the deadline, rounded down to the hundred.
+inline constexpr uint32_t TARGET_PERCENT_OF_DEADLINE = 70;
+inline constexpr uint32_t TARGET_ROUNDING_CYCLES = 100;
+inline constexpr uint32_t TARGET_CYCLES =
+    DEADLINE_CYCLES * TARGET_PERCENT_OF_DEADLINE / 100 / TARGET_ROUNDING_CYCLES * TARGET_ROUNDING_CYCLES;
+static_assert(TARGET_CYCLES == 243800, "70 % of the deadline, rounded down to the hundred, is 243,800 cycles");
+// Each case runs this many times, each time on a fresh box.
+inline constexpr uint32_t RUNS = 3;
+static_assert(RUNS >= 1 && RUNS <= 10, "the bench runs each case 1 to 10 times");
+inline constexpr int TASK_CORE = 1;
+// Below the 24 of the ESP-IDF timer and system tasks.
+inline constexpr unsigned TASK_PRIORITY = 20;
+static_assert(TASK_PRIORITY < 24, "the bench task stays below the system tasks");
+inline constexpr uint32_t TASK_STACK_BYTES = 8192;
+}  // namespace bench
 }  // namespace fx::device
