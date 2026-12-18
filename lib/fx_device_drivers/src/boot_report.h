@@ -26,8 +26,8 @@ struct BootReport {
 // Starts the serial diagnostics at the configured speed.
 void startDiagnostics();
 
-// Prints `error memory <name>`.
-void printMemoryError(const char* requestName);
+// Prints the heap before and the PSRAM lines, then `error memory <name>`, so the cause of a failed allocation shows.
+void printMemoryError(const char* requestName, HeapSnapshot heapBefore, PsramSnapshot psram);
 
 // Prints the boot report, one fact per line, key=value pairs.
 void printBootReport(const BootReport& report);

@@ -39,7 +39,9 @@ void printSelfCheck(const SilenceCheck& check) {
 
 void startDiagnostics() { Serial.begin(diagnostics::SERIAL_BAUD); }
 
-void printMemoryError(const char* requestName) {
+void printMemoryError(const char* requestName, HeapSnapshot heapBefore, PsramSnapshot psram) {
+    printHeap("before", heapBefore);
+    printPsram(psram);
     Serial.print("error memory ");
     Serial.println(requestName);
 }

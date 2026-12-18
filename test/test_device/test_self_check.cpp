@@ -59,13 +59,12 @@ void testFramesAreWholeBlocksOfTheSilenceLength() {
     HostBlocks blocks(0);
     fx::panel::VocalFxBox box(fxMemoryFrom(blocks.pointers));
     const auto check = feedSilence(box, diagnostics::SELF_CHECK_SILENCE_MS);
-    const size_t expected = fx::audio::SAMPLE_RATE_HZ * diagnostics::SELF_CHECK_SILENCE_MS / 1000 /
-                            fx::audio::BLOCK_FRAMES * fx::audio::BLOCK_FRAMES;
-    TEST_ASSERT_EQUAL_UINT32(expected, check.frames);
+    // 2000 ms is 1378 whole blocks of 64 frames.
+    TEST_ASSERT_EQUAL_UINT32(88192, check.frames);
 }
 
-// The check must see a box that leaves something in its output: an uncleared delay buffer feeds NaN into it.
-void testNonzeroOutputFailsTheCheck() {
+// Pins only that any non-zero count fails the check; the real guard is the garbage-memory test above.
+void testAnyNonzeroOutputFailsTheCheck() {
     const SilenceCheck failing{100, 1};
     TEST_ASSERT_FALSE(failing.passed());
 }
@@ -76,5 +75,5 @@ void runSelfCheckTests() {
     RUN_TEST(testAllKnobsAtMaximumIsSongModeWithEveryKnobAtOne);
     RUN_TEST(testSilenceOnGarbageMemoryComesOutAsExactZeros);
     RUN_TEST(testFramesAreWholeBlocksOfTheSilenceLength);
-    RUN_TEST(testNonzeroOutputFailsTheCheck);
+    RUN_TEST(testAnyNonzeroOutputFailsTheCheck);
 }
