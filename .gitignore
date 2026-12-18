@@ -15,3 +15,4 @@ test/artifacts/
 
 # Output of the listening render tool (tools/render.sh)
 renders/
+__pycache__/

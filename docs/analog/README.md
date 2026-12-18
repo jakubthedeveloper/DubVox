@@ -12,6 +12,7 @@ Every number is marked as **calculated** or **measured**. A calculated number ha
 | Test input: direct connection through a reversed DI box | Chosen, not built | [Test input](#test-input-direct-through-a-reversed-di) |
 | Gain stage with a GAIN knob, dry path, DRY switch, summing, VOLUME, output buffer (SPEC section 5) | Assembled; dry path, GAIN and VOLUME checked by ear and by hand (2026-12-16); numbers not measured yet | [Analog board](#analog-board-one-tl074) |
 | CLIP LED | Decided: driven from an ESP32 GPIO by the firmware, not wired yet | [CLIP LED](#clip-led-decided-2026-12-17) |
+| Wet path through the codec | Measured 2026-12-18: works, but returns about 35 dB below the dry path at 1 kHz, with a low-frequency tilt; cause not found | [Codec path check](#codec-path-check-2026-12-18) |
 
 ## Test input: direct through a reversed DI
 
@@ -199,9 +200,28 @@ Not decided yet (all untested until measured):
 - The series resistor: about 1 kΩ for a red LED from 3.3 V gives a few mA (calculated); check the real current and brightness in the box.
 - The LED already in the box (SPEC section 7): its wiring is not recorded yet.
 
+### Codec path check (2026-12-18)
+
+**Measured** with the codec check firmware and script ([tools/codec_check.py](../../tools/codec_check.py), `pio run -e codec_check -t upload`). The firmware passes LINE IN right to the codec output with a fixed 250 ms delay, so in a recording of the box output the wet copy stands apart from the dry path and is measured against it; the mixer's gain and response cancel out. Setup: Allen & Heath ZEDi-10, USB outputs 1-2 into mixer channel 3, its aux send to the box input; box output on mixer channel 1, recorded over USB. The mixer levels were set roughly, so absolute levels below say little.
+
+| Quantity | Result |
+|---|---|
+| Codec input, test sine | −41.2 dBFS RMS, no clipped samples, no I2S errors |
+| Codec input, no signal | −74 dBFS RMS (analog noise ahead of the codec, mixer send included) |
+| Latency of the wet path beyond the 250 ms delay | 46.9 ms, almost all of it the I2S DMA buffers of the check firmware (8 × 256 frames = 46.4 ms) |
+| Wet relative to dry, by frequency | −25.4 dB at 31 Hz, −26.8 at 125 Hz, −31.7 at 500 Hz, **−35.2 at 1 kHz**, −37.2 at 2 kHz, −38 dB from 4 to 16 kHz |
+| Wet path, 2nd and 3rd harmonic | about −42 dB re fundamental (approximate; the wet level is low) |
+| Box output noise, wet on and off | the same within 1.2 dB: the wet path adds nothing measurable at this wet level |
+
+Expected, calculated: about −7.5 dB at all frequencies (the send divider, with the codec's DAC full scale about equal to its ADC full scale). So about 28 dB at 1 kHz is missing, more at high frequencies than at low ones: the wet signal looks as if it reaches SUM through a low-pass network or a weak coupling, not from a line output.
+
+What was ruled out: with both DACs and all four outputs (LOUT1, ROUT1, LOUT2, ROUT2) powered, the result did not change, so the board takes the left side and the channel choice is not the cause. VOLUME at maximum raised the output and the noise together and left the ratio unchanged, as expected for a control after SUM. The on-board power amplifier stayed off throughout.
+
+To check next, on the hardware: which pad or jack the wire to the analog board's wet input is soldered to (earphone jack J2, or the output of the on-board power amplifier, which this firmware keeps off), and the 1 µF and 22 kΩ at the SUM input.
+
 ### Not verified
 
-- Which connector carries the codec output the firmware uses. The schematic shows HPOUTL reaching the earphone jack J2 through R21 (esp32-audio-kit-v2.2-schematic p2); RudeBox powers the left DAC output.
+- Which connector carries the codec output the firmware uses. The schematic shows HPOUTL reaching the earphone jack J2 through R21 (esp32-audio-kit-v2.2-schematic p2); RudeBox powers the left DAC output. Measured 2026-12-18: the board takes the left side, at a level far below the expected one (see [Codec path check](#codec-path-check-2026-12-18)).
 - The value of the existing VOLUME pot. 10 kΩ to 50 kΩ works here.
 - Behaviour at switch-on: the output may thump while VREF rises. Bring the mixer channel up after the box.
 
