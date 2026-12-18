@@ -15,5 +15,5 @@ FX_HOT void VocalFxBox::process(const float* voice, float* wet, size_t frames) {
     clipMeter_.observe(voice, frames);
 }
 
-bool VocalFxBox::clipIndicator() const { return clipMeter_.isLit(); }
+FX_HOT bool VocalFxBox::clipIndicator() const { return clipMeter_.isLit(); }
 }  // namespace fx::panel

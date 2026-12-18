@@ -36,10 +36,6 @@ void test_build_name_follows_the_flags_of_this_build() {
     TEST_ASSERT_EQUAL_STRING(expectedNameOnThisBuild(), fx::buildName());
 }
 
-void test_build_name_on_the_host_is_the_unoptimised_one() {
-    TEST_ASSERT_EQUAL_STRING("O0", fx::buildName());
-}
-
 void test_the_hot_marker_is_empty_on_the_host() {
     TEST_ASSERT_EQUAL_STRING("", TEXT_OF(FX_HOT));
 }
@@ -48,6 +44,5 @@ int main() {
     UNITY_BEGIN();
     RUN_TEST(test_build_name_follows_the_flags_of_this_build);
     RUN_TEST(test_the_hot_marker_is_empty_on_the_host);
-    RUN_TEST(test_build_name_on_the_host_is_the_unoptimised_one);
     return UNITY_END();
 }

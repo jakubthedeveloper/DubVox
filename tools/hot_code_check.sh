@@ -42,15 +42,15 @@ allowList=(
     '^fx::dsp::TwoStageSmoother::setTimeMs\( ## called from constructors only'
     '^fx::dsp::onePoleKeepPerFrame\( ## called from the smoothers setTimeMs, in constructors only'
     '^fx::dsp::\(anonymous namespace\)::(driftScaleFor|onePoleNoiseGain)\( ## set-up of the tape wobble, in its constructor'
-    '^fx::effects::TapeCharacter:: ## the tape character is configuration, read when the delay is built'
+    '^fx::effects::TapeCharacter::configured\( ## configuration, read once when the delay is built'
+    '^fx::effects::TapeCharacter::none\( ## configuration, read once when the delay is built'
+    '^fx::effects::TapeCharacter::withWobbleAtMaximum\( ## called from keptInRange, in the TapeDelay constructor only'
+    '^fx::effects::TapeCharacter::wobbleDepthSum\( ## called from the TapeDelay constructor only'
+    '^fx::effects::TapeCharacter::wobble\( ## called from the TapeDelay constructor only'
     '^fx::effects::TapeDelay::(usable|longestDelayOf)\( ## memory checks and a bisection, in the TapeDelay constructor only'
     '^fx::effects::\(anonymous namespace\)::(rateKeptInRange|keptInRange|wobbles)\( ## checks of the tape character, in the TapeDelay constructor only'
     '^fx::effects::\(anonymous namespace\)::(usablePieces|slice|branchMemory|diffusersIn|diffuserSliceStart|branchSliceStart|modulatedFrames|firstDelayFrames|allpassFrames|secondDelayFrames) ## slicing of the reverb memory, in the PlateReverb constructor only'
     '^fx::dsp::\(anonymous namespace\)::(below|delayKeptInLine|isEmpty)\( ## checks in constructors only'
-    '^fx::effects::\(anonymous namespace\)::isEmpty\( ## checks in constructors only'
-    # Read by the firmware outside the audio block (the clip LED), not by setPanel or process.
-    '^fx::effects::ClipMeter::isLit\( ## read for the clip LED, not by process'
-    '^fx::panel::VocalFxBox::clipIndicator\( ## read for the clip LED, not by process'
 )
 
 # Functions that must be found in IRAM (a check that found nothing must not pass).
@@ -59,8 +59,10 @@ mustBeInIram=(
     'fx::panel::VocalFxBox::setPanel(fx::panel::PanelState const&)'
 )
 # Functions in IRAM when the firmware uses them. The linker drops a function nothing calls, so they are absent from a
-# firmware that does not use the PanelInbox yet; in flash they fail the check like any other.
+# firmware that does not use the PanelInbox yet (D07, the audio task, is the first to call them: it moves them into
+# mustBeInIram); in flash they fail the check like any other.
 iramWhenLinked=(
+    'fx::panel::VocalFxBox::clipIndicator() const'
     'fx::controls::PanelInbox::latest()'
     'fx::controls::PanelInbox::reportClip()'
 )
@@ -77,10 +79,11 @@ isAllowed() {
     return 1
 }
 
-# symbols.tsv: address, type, name with the LTO suffix stripped (mangled), demangled name; code symbols only.
+# symbols.tsv: address, type, name with the LTO suffix stripped (mangled), the full symbol, demangled name; code symbols
+# only.
 listFunctions() {
     local elf="$1"
-    "$nm" "$elf" | awk '$2 ~ /^[tTwW]$/ { name = $3; sub(/\$[A-Za-z_]+\$[0-9]+$/, "", name); print $1 "\t" $2 "\t" name }' \
+    "$nm" "$elf" | awk '$2 ~ /^[tTwW]$/ { name = $3; sub(/\$[A-Za-z_]+\$[0-9]+$/, "", name); print $1 "\t" $2 "\t" name "\t" $3 }' \
         >"$workDir/raw.tsv"
     cut -f3 "$workDir/raw.tsv" | "$cppfilt" >"$workDir/demangled.txt"
     paste "$workDir/raw.tsv" "$workDir/demangled.txt" >"$workDir/symbols.tsv"
@@ -90,16 +93,38 @@ listFunctions() {
 CORE_PATTERN='^(fx::(panel|effects|dsp)::|fx::controls::PanelInbox::(latest|reportClip)[(])'
 isCoreFunction() { [[ "$1" =~ $CORE_PATTERN ]]; }
 
-# "caller<TAB>callee" for every direct call in the firmware's IRAM text, with both names in the stripped mangled form.
+# "caller<TAB>callee" (full symbol names) for every call in the firmware's IRAM text: call8, callx8 (through the symbol of
+# the l32r that loaded its register, as -mlongcalls makes every call that is out of reach of call8) and a `j` to the
+# entry of another function (a tail call). A target that is not a function entry (+0x offset) is literal data read as
+# code, or a part of a function, and is ignored.
 directCalls() {
     local elf="$1"
     "$objdump" -d "$elf" --start-address=0x$IRAM_FIRST --stop-address=0x$IRAM_LAST 2>/dev/null | awk '
-        /^[0-9a-f]+ <.*>:$/ { caller = $2; sub(/^</, "", caller); sub(/>:$/, "", caller); sub(/\$[A-Za-z_]+\$[0-9]+$/, "", caller); next }
-        /call(0|4|8|12)[ \t]/ {
-            callee = $NF; sub(/^</, "", callee); sub(/>$/, "", callee)
-            if (callee ~ /\+0x[0-9a-f]+$/) next   # not a function entry: literal data read as code, or a part of a function
-            sub(/\$[A-Za-z_]+\$[0-9]+$/, "", callee)
-            print caller "\t" callee
+        function entryOf(text,    name) {
+            if (text !~ /^<.*>$/) return ""
+            name = substr(text, 2, length(text) - 2)
+            return name ~ /\+0x[0-9a-f]+$/ ? "" : name
+        }
+        /^[0-9a-f]+ <.*>:$/ { caller = entryOf(substr($2, 1, length($2) - 1)); delete loaded; next }
+        $1 ~ /:$/ && caller != "" {
+            op = $3
+            if (op == "l32r") {
+                register = $4; sub(/,$/, "", register)
+                loaded[register] = ""
+                if (match($0, /\([0-9a-f]+ <[^>]*>\)$/)) {
+                    text = substr($0, RSTART + 1, RLENGTH - 2); sub(/^[0-9a-f]+ /, "", text)
+                    loaded[register] = entryOf(text)
+                }
+            } else if (op == "call8") {
+                callee = entryOf($NF)
+                if (callee != "") print caller "\t" callee
+            } else if (op == "callx8") {
+                callee = loaded[$NF]
+                if (callee != "") print caller "\t" callee
+            } else if (op == "j") {
+                callee = entryOf($NF)
+                if (callee != "" && callee != caller) print caller "\t" callee
+            }
         }' | sort -u
 }
 
@@ -114,7 +139,7 @@ checkFirmware() {
 
     local inIram=0 inFlash=0 allowed=0 address type mangled name
     : >"$workDir/iram-names.txt"
-    while IFS=$'\t' read -r address type mangled name; do
+    while IFS=$'\t' read -r address type mangled full name; do
         isCoreFunction "$name" || continue
         if [[ ! "$address" < "$IRAM_FIRST" && ! "$address" > "$IRAM_LAST" ]]; then
             inIram=$((inIram + 1))
@@ -154,7 +179,7 @@ checkFirmware() {
     # A direct call from the core's IRAM code into the core's flash code is a function the marker missed.
     directCalls "$elf" >"$workDir/calls.tsv"
     awk -F'\t' -v first="$IRAM_FIRST" -v last="$IRAM_LAST" -v core="$CORE_PATTERN" '
-        NR == FNR { address[$3] = $1; demangled[$3] = $4; next }
+        NR == FNR { address[$4] = $1; demangled[$4] = $5; next }
         {
             if (!($1 in demangled) || demangled[$1] !~ core) next
             if (!($2 in demangled) || (address[$2] >= first && address[$2] <= last)) next

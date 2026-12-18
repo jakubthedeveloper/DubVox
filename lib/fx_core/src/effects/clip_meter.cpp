@@ -36,5 +36,5 @@ FX_HOT void ClipMeter::observe(const float* input, size_t frames) {
     framesSinceLastPass_ = framesFromPeakToBlockEnd(frames, lastPass);
 }
 
-bool ClipMeter::isLit() const { return framesSinceLastPass_ < fx::clip::CLIP_HOLD_FRAMES; }
+FX_HOT bool ClipMeter::isLit() const { return framesSinceLastPass_ < fx::clip::CLIP_HOLD_FRAMES; }
 }  // namespace fx::effects
