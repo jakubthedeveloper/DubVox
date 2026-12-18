@@ -4,7 +4,7 @@
 - **Reviewers:** `fx-spec-reviewer`, `fx-code-reviewer`, `fx-dsp-reviewer` (the change touches every per-sample function of `fx_core`; nothing numeric may change on the host), and `fx-architect` (the build flags of the core, IRAM as memory, the CPU budget, and the `FX_HOT` seam that every later core task uses)
 - **Level:** build and placement of `fx_core` (all levels touched by one attribute, no behaviour change); the device bench in `tools/device_bench/`; `platformio.ini`, `tools/check.sh`
 - **Branch:** `firmware/stage-2-device`
-- **Base:** `88e65be`
+- **Base:** `08e22e3`
 
 ## Goal
 
