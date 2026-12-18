@@ -217,6 +217,8 @@ Expected, calculated: about −7.5 dB at all frequencies (the send divider, with
 
 What was ruled out: with both DACs and all four outputs (LOUT1, ROUT1, LOUT2, ROUT2) powered, the result did not change, so the board takes the left side and the channel choice is not the cause. VOLUME at maximum raised the output and the noise together and left the ratio unchanged, as expected for a control after SUM. The on-board power amplifier stayed off throughout.
 
+**Found 2026-12-18 (observation, cause not yet known):** the wet signal is lost at the 22 kΩ between the codec output (after the 1 µF) and the SUM input, pin 6. The signal is lost at that resistor, and shorting it restores the wet signal. In the schematic it is a plain 22 kΩ into a virtual ground, so it should pass the signal at unity gain. To check: take the resistor out and measure it with a multimeter (value, a bad joint or a wrong colour code), then measure the AC level on both sides of it and on pin 6 while the codec check firmware plays. Do not leave it shorted: the gain of SUM for the wet path would no longer be unity.
+
 To check next, on the hardware: which pad or jack the wire to the analog board's wet input is soldered to (earphone jack J2, or the output of the on-board power amplifier, which this firmware keeps off), and the 1 µF and 22 kΩ at the SUM input.
 
 ### Not verified
