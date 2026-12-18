@@ -112,6 +112,13 @@ static_assert(TASK_STACK_BYTES >= 2048 && TASK_STACK_BYTES <= 32768, "the audio 
 inline constexpr uint32_t DRAIN_BLOCKS_MAX = 4 * DMA_DESCRIPTORS;
 static_assert(DRAIN_BLOCKS_MAX >= DMA_DESCRIPTORS && DRAIN_BLOCKS_MAX <= 64,
               "the drain may take at least the queued blocks, and not forever");
+// After the drain the task waits this long after a read returns (just after an RX interrupt) before it fills the TX
+// queue: half a block, away from both the TX and the RX interrupt, so the first write always pairs with the TX
+// interrupt nearest its block and the latency does not depend on how long setup() took (FACTS, I2S rows).
+inline constexpr uint32_t ALIGN_WAIT_US = DMA_FRAMES * 1000000 / fx::audio::SAMPLE_RATE_HZ / 2;
+static_assert(ALIGN_WAIT_US * 4 >= DMA_FRAMES * 1000000 / fx::audio::SAMPLE_RATE_HZ &&
+                  ALIGN_WAIT_US * 4 <= 3 * DMA_FRAMES * 1000000 / fx::audio::SAMPLE_RATE_HZ,
+              "the alignment wait lies between a quarter and three quarters of a block");
 // The I2S part of the round trip, in frames.
 inline constexpr uint32_t PIPELINE_FRAMES = DMA_DESCRIPTORS * DMA_FRAMES;
 static_assert(PIPELINE_FRAMES == 256, "4 buffers of 64 frames are 256 frames, 5.80 ms");

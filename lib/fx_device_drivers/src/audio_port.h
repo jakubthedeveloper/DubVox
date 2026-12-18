@@ -26,9 +26,11 @@ class AudioPort {
     // codecSettings(Sixteen) is written and read back. I2S comes first: the codec needs MCLK during its setup.
     AudioStart start();
 
-    // Reads and discards what is queued (timeout 0), answering each block with one block of zeros, until there is no
-    // data or audio_io::DRAIN_BLOCKS_MAX blocks: the input-to-output offset is then the same on every boot. Returns
-    // the number of blocks discarded.
+    // Discards the queued input (timeout 0, at most audio_io::DRAIN_BLOCKS_MAX blocks), then aligns the output: one
+    // read that returns just after an RX interrupt, a wait of half a block, and zero blocks written with timeout 0
+    // until the TX queue is empty. Sampling the queues mid-period, away from both interrupts, pairs every later write
+    // with the TX interrupt nearest its block, so the latency is PIPELINE_FRAMES plus the codec whatever setup() took
+    // (a drain that ended between the TX and the RX interrupt gave one block more). Returns the blocks discarded.
     uint32_t drain();
 
     // One block of BLOCK_FRAMES stereo frames, with a timeout of I2S_TIMEOUT_MS. False when it failed or moved less

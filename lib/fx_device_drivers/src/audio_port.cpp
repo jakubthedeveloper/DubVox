@@ -2,6 +2,7 @@
 
 #include <Arduino.h>
 #include <esp_attr.h>
+#include <esp_rom_sys.h>
 
 #include <atomic>
 
@@ -133,10 +134,18 @@ uint32_t AudioPort::drain() {
     const int16_t silence[BLOCK_SLOT_COUNT] = {};
     size_t bytes = 0;
     uint32_t discarded = 0;
+    // 1. The queued input, with the codec's power-up.
     while (discarded < audio_io::DRAIN_BLOCKS_MAX &&
            i2s_channel_read(rx_, frames, BLOCK_BYTES, &bytes, NO_WAIT_MS) == ESP_OK && bytes == BLOCK_BYTES) {
-        write(silence);
         discarded += 1;
+    }
+    // 2. Returns just after an RX interrupt; 3. then half a block, away from both interrupts.
+    read(frames);
+    esp_rom_delay_us(audio_io::ALIGN_WAIT_US);
+    // 4. Every free TX buffer filled with zeros, until the queue is empty.
+    bool queued = true;
+    while (queued) {
+        queued = i2s_channel_write(tx_, silence, BLOCK_BYTES, &bytes, NO_WAIT_MS) == ESP_OK && bytes == BLOCK_BYTES;
     }
     return discarded;
 }
