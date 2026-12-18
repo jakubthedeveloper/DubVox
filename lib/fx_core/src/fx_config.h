@@ -456,8 +456,9 @@ inline constexpr float CLIP_THRESHOLD_DBFS = -3.0f;
 static_assert(CLIP_THRESHOLD_DBFS >= -12.0f && CLIP_THRESHOLD_DBFS <= 0.0f,
               "CLIP_THRESHOLD_DBFS must be between -12 and 0");
 // 10^(CLIP_THRESHOLD_DBFS / 20) of full scale; std::pow is not constexpr, so the literal is tied to the dBFS value
-// by a test.
+// by testTheThresholdIsMinus3DbfsInLinearFullScale (test_effects).
 inline constexpr float CLIP_THRESHOLD = 0.70794578f;
+static_assert(CLIP_THRESHOLD > 0.0f && CLIP_THRESHOLD < 1.0f, "CLIP_THRESHOLD must be between 0 and 1 of full scale");
 
 // The indicator stays on this long after the last sample above the threshold, so short peaks are visible.
 inline constexpr float CLIP_HOLD_MS = 150.0f;

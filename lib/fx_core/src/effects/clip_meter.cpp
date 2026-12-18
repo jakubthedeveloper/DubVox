@@ -1,5 +1,6 @@
 #include "effects/clip_meter.h"
 
+#include <algorithm>
 #include <cmath>
 
 namespace fx::effects {
@@ -10,6 +11,12 @@ size_t lastPassingFrame(const float* input, size_t frames) {
         if (std::fabs(input[frame - 1]) > fx::clip::CLIP_THRESHOLD) return frame - 1;
     }
     return frames;
+}
+
+// The hold restarts from the peak: what counts is the distance from the last passing sample to the block's last
+// frame. A block longer than the hold can put that distance past it, so it is clamped, like the silent case.
+uint32_t framesFromPeakToBlockEnd(size_t frames, size_t lastPass) {
+    return static_cast<uint32_t>(std::min<size_t>(frames - 1 - lastPass, fx::clip::CLIP_HOLD_FRAMES));
 }
 
 uint32_t saturatingAdd(uint32_t framesSince, size_t frames) {
@@ -24,8 +31,7 @@ void ClipMeter::observe(const float* input, size_t frames) {
         framesSinceLastPass_ = saturatingAdd(framesSinceLastPass_, frames);
         return;
     }
-    // The passing sample is the last frame of its own count: frames after it, up to the block's last frame.
-    framesSinceLastPass_ = static_cast<uint32_t>(frames - 1 - lastPass);
+    framesSinceLastPass_ = framesFromPeakToBlockEnd(frames, lastPass);
 }
 
 bool ClipMeter::isLit() const { return framesSinceLastPass_ < fx::clip::CLIP_HOLD_FRAMES; }

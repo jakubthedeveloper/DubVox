@@ -26,7 +26,7 @@ class VocalFxBox {
     void process(const float* voice, float* wet, size_t frames);
 
     // Whether the CLIP LED should be lit, as of the end of the last process call: the voice at the input passed
-    // -3 dBFS in the last 150 ms. It does not depend on the panel. Audio-core only, in the context of process.
+    // CLIP_THRESHOLD in the last CLIP_HOLD_FRAMES. It does not depend on the panel. Audio-core only, in the context of process.
     bool clipIndicator() const;
 
  private:

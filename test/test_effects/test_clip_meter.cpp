@@ -99,16 +99,19 @@ void testANanSampleDoesNotLightIt() {
     TEST_ASSERT_FALSE(litAtTheEndOf(fx::test::impulse(MAIN_BLOCK_FRAMES, 5, std::numeric_limits<float>::quiet_NaN())));
 }
 
-void testAnEmptyBlockChangesNothing() {
+void testAnEmptyBlockLeavesALitIndicatorLit() {
     fx::effects::ClipMeter meter;
     const Signal peak = fx::test::impulse(MAIN_BLOCK_FRAMES, 0, ABOVE_THRESHOLD);
     meter.observe(peak.data(), peak.size());
     meter.observe(peak.data(), 0);
     TEST_ASSERT_TRUE(meter.isLit());
+}
 
-    fx::effects::ClipMeter fresh;
-    fresh.observe(peak.data(), 0);
-    TEST_ASSERT_FALSE(fresh.isLit());
+void testAnEmptyBlockLeavesANewMeterOff() {
+    fx::effects::ClipMeter meter;
+    const Signal peak = fx::test::impulse(MAIN_BLOCK_FRAMES, 0, ABOVE_THRESHOLD);
+    meter.observe(peak.data(), 0);
+    TEST_ASSERT_FALSE(meter.isLit());
 }
 
 void testAPeakIsHeldForTheHoldWhateverTheBlockSize() {
@@ -116,6 +119,22 @@ void testAPeakIsHeldForTheHoldWhateverTheBlockSize() {
         const size_t firstBlockStart = 3 * blockFrames;
         assertHeldFrom(firstBlockStart, blockFrames);
         assertHeldFrom(firstBlockStart + blockFrames - 1, blockFrames);
+    }
+}
+
+bool litAtTheEndOfTheBlockHolding(size_t lastFrame, size_t peakFrame, size_t blockFrames) {
+    fx::effects::ClipMeter meter;
+    const Signal input = fx::test::impulse(lastFrame + 1, peakFrame, ABOVE_THRESHOLD);
+    return litAfterEachBlock(meter, input, blockFrames).back();
+}
+
+// The last frame of a block exactly CLIP_HOLD_FRAMES - 1 after the peak is the last one lit, CLIP_HOLD_FRAMES the first off.
+void testTheHoldEndsExactlyAtTheBoundaryWhateverTheBlockSize() {
+    for (size_t blockFrames : {MAIN_BLOCK_FRAMES, ODD_BLOCK_FRAMES}) {
+        const size_t blocksToTheBoundary = CLIP_HOLD_FRAMES / blockFrames + 1;
+        const size_t lastFrame = (blocksToTheBoundary + 1) * blockFrames - 1;
+        TEST_ASSERT_TRUE(litAtTheEndOfTheBlockHolding(lastFrame, lastFrame - (CLIP_HOLD_FRAMES - 1), blockFrames));
+        TEST_ASSERT_FALSE(litAtTheEndOfTheBlockHolding(lastFrame, lastFrame - CLIP_HOLD_FRAMES, blockFrames));
     }
 }
 
@@ -159,7 +178,7 @@ void testTheHoldIs150MsRoundedUpToWholeFrames() {
     TEST_ASSERT_EQUAL_UINT32(6615, CLIP_HOLD_FRAMES);
 }
 
-void testSixteenBitCodesAboveCode23197LightItAtBothPolarities() {
+void testSixteenBitCode23198LightsItAndCode23197DoesNot() {
     const auto codeAsSample = [](int code) { return static_cast<float>(code / SIXTEEN_BIT_FULL_SCALE); };
     for (int sign : {1, -1}) {
         TEST_ASSERT_TRUE(litAtTheEndOf(fx::test::impulse(MAIN_BLOCK_FRAMES, 3, codeAsSample(sign * FIRST_CODE_THAT_PASSES))));
@@ -167,26 +186,46 @@ void testSixteenBitCodesAboveCode23197LightItAtBothPolarities() {
     }
 }
 
-void testALongSilenceNeverWrapsAndANewPeakLightsItAgain() {
-    fx::effects::ClipMeter meter;
+std::vector<bool> litThroughALongSilenceAfterAPeak(fx::effects::ClipMeter& meter) {
     const Signal peak = fx::test::impulse(MAIN_BLOCK_FRAMES, 0, ABOVE_THRESHOLD);
     meter.observe(peak.data(), peak.size());
-    const Signal silence = fx::test::silence(fx::test::framesFor(LONG_SILENCE_SECONDS));
-    const std::vector<bool> lit = litAfterEachBlock(meter, silence, MAIN_BLOCK_FRAMES);
+    return litAfterEachBlock(meter, fx::test::silence(fx::test::framesFor(LONG_SILENCE_SECONDS)), MAIN_BLOCK_FRAMES);
+}
+
+void testALongSilenceGoesOffAndStaysOff() {
+    fx::effects::ClipMeter meter;
+    const std::vector<bool> lit = litThroughALongSilenceAfterAPeak(meter);
     TEST_ASSERT_FALSE(lit.back());
-    const size_t firstOff = static_cast<size_t>(std::find(lit.begin(), lit.end(), false) - lit.begin());
-    TEST_ASSERT_FALSE_MESSAGE(std::find(lit.begin() + static_cast<long>(firstOff), lit.end(), true) != lit.end(),
-                              "the indicator came on again in silence");
+    const auto firstOff = std::find(lit.begin(), lit.end(), false);
+    TEST_ASSERT_FALSE_MESSAGE(std::find(firstOff, lit.end(), true) != lit.end(), "the indicator came on again in silence");
+}
+
+void testANewPeakAfterALongSilenceLightsItAgain() {
+    fx::effects::ClipMeter meter;
+    litThroughALongSilenceAfterAPeak(meter);
+    const Signal peak = fx::test::impulse(MAIN_BLOCK_FRAMES, 0, ABOVE_THRESHOLD);
     meter.observe(peak.data(), peak.size());
     TEST_ASSERT_TRUE(meter.isLit());
 }
 
-void testReadingTheIndicatorChangesNothing() {
+// The count must saturate for a block of any length, so a silence after a block longer than the hold cannot start
+// from a count above the hold. (A wrap would take 2^32 frames: not reachable here, the code shows it.)
+void testABlockLongerThanTheHoldReadsOffAndTheMeterStillWorks() {
+    const size_t longBlock = CLIP_HOLD_FRAMES + 100;
     fx::effects::ClipMeter meter;
-    const Signal peak = fx::test::impulse(MAIN_BLOCK_FRAMES, 0, ABOVE_THRESHOLD);
-    meter.observe(peak.data(), peak.size());
-    const bool first = meter.isLit();
-    for (int i = 0; i < 1000; ++i) TEST_ASSERT_EQUAL(first, meter.isLit());
+    const Signal peakAtStart = fx::test::impulse(longBlock, 0, ABOVE_THRESHOLD);
+    meter.observe(peakAtStart.data(), peakAtStart.size());
+    TEST_ASSERT_FALSE(meter.isLit());
+
+    const Signal silence = fx::test::silence(MAIN_BLOCK_FRAMES);
+    meter.observe(silence.data(), silence.size());
+    TEST_ASSERT_FALSE(meter.isLit());
+
+    const Signal peakAtEnd = fx::test::impulse(MAIN_BLOCK_FRAMES, MAIN_BLOCK_FRAMES - 1, ABOVE_THRESHOLD);
+    meter.observe(peakAtEnd.data(), peakAtEnd.size());
+    TEST_ASSERT_TRUE(meter.isLit());
+    const std::vector<bool> lit = litAfterEachBlock(meter, fx::test::silence(CLIP_HOLD_FRAMES + MAIN_BLOCK_FRAMES), 1);
+    TEST_ASSERT_EQUAL_size_t(CLIP_HOLD_FRAMES - 1, static_cast<size_t>(std::count(lit.begin(), lit.end(), true)));
 }
 }  // namespace
 
@@ -197,13 +236,16 @@ void runClipMeterTests() {
     RUN_TEST(testASampleExactlyAtTheThresholdDoesNotLightIt);
     RUN_TEST(testASinglePeakAtAnyPositionOfABlockLightsItAtTheEndOfThatBlock);
     RUN_TEST(testANanSampleDoesNotLightIt);
-    RUN_TEST(testAnEmptyBlockChangesNothing);
+    RUN_TEST(testAnEmptyBlockLeavesALitIndicatorLit);
+    RUN_TEST(testAnEmptyBlockLeavesANewMeterOff);
     RUN_TEST(testAPeakIsHeldForTheHoldWhateverTheBlockSize);
+    RUN_TEST(testTheHoldEndsExactlyAtTheBoundaryWhateverTheBlockSize);
+    RUN_TEST(testABlockLongerThanTheHoldReadsOffAndTheMeterStillWorks);
     RUN_TEST(testWithBlocksOfOneFrameAPeakKeepsItOnForExactlyTheHoldFrames);
     RUN_TEST(testANewPeakRestartsTheHold);
     RUN_TEST(testTheThresholdIsMinus3DbfsInLinearFullScale);
     RUN_TEST(testTheHoldIs150MsRoundedUpToWholeFrames);
-    RUN_TEST(testSixteenBitCodesAboveCode23197LightItAtBothPolarities);
-    RUN_TEST(testALongSilenceNeverWrapsAndANewPeakLightsItAgain);
-    RUN_TEST(testReadingTheIndicatorChangesNothing);
+    RUN_TEST(testSixteenBitCode23198LightsItAndCode23197DoesNot);
+    RUN_TEST(testALongSilenceGoesOffAndStaysOff);
+    RUN_TEST(testANewPeakAfterALongSilenceLightsItAgain);
 }

@@ -1,12 +1,14 @@
 #include <unity.h>
 
 #include <algorithm>
+#include <array>
 #include <cstddef>
 #include <vector>
 
 #include "analyzers.h"
 #include "box_memory.h"
 #include "corner_panels.h"
+#include "effects/tape_character.h"
 #include "effects/wet_chain.h"
 #include "fx_config.h"
 #include "generators.h"
@@ -28,6 +30,7 @@ constexpr float VOWEL_HZ = 220.0f;
 constexpr float VOICE_SECONDS = 0.25f;
 constexpr float LOUD_NOISE_SECONDS = 0.5f;
 constexpr uint32_t NOISE_SEED = 11;
+constexpr int READS_BETWEEN_BLOCKS = 1000;
 constexpr size_t PEAK_FRAME = 100;
 constexpr size_t QUIET_FRAMES_BEFORE_PEAK = 3 * BLOCK_FRAMES;
 
@@ -99,12 +102,6 @@ void testAPeakAboveTheThresholdLightsItAtEveryCornerOfThePanel() {
     }
 }
 
-void testANegativePeakAboveTheThresholdLightsItWithSendAndSpaceAtZero() {
-    PanelState panel;
-    BoxUnderTest box;
-    TEST_ASSERT_TRUE(box.litDuring(aSinglePeak(-ABOVE_THRESHOLD), panel));
-}
-
 void testAVoiceJustBelowTheThresholdNeverLightsItAtAnyCornerOfThePanel() {
     for (const PanelState& panel : allCorners()) {
         BoxUnderTest box;
@@ -125,7 +122,8 @@ void testAVoiceJustBelowTheThresholdDoesNotLightItWhileTheWetOutputIsLoud() {
 
 void testTheOutputIsThatOfTheChainAloneForALoudInput() {
     const Signal loud = fx::test::whiteNoise(fx::test::framesFor(LOUD_NOISE_SECONDS), 1.0f, NOISE_SEED);
-    const PanelState panel = chaosWithEverythingUp();
+    PanelState panel = chaosWithEverythingUp();
+    panel.time = 0.0f;  // the shortest delay brings the loop up within the noise
     BoxUnderTest box;
     const Signal fromBox = box.outputFor(loud, panel);
 
@@ -136,6 +134,8 @@ void testTheOutputIsThatOfTheChainAloneForALoudInput() {
         chain.apply(fx::panel::parametersFor(panel));
         chain.process(loud.data() + start, fromChain.data() + start, std::min<size_t>(BLOCK_FRAMES, loud.size() - start));
     }
+    TEST_ASSERT_TRUE_MESSAGE(fx::test::peak(fromChain) > CLIP_THRESHOLD, "the output must be loud for this test to mean anything");
+    TEST_ASSERT_TRUE_MESSAGE(box.box().clipIndicator(), "the meter must have been lit while the output was compared");
     TEST_ASSERT_TRUE_MESSAGE(fromBox == fromChain, "the meter changed the wet output");
 }
 
@@ -145,7 +145,7 @@ void testReadingTheIndicatorBetweenBlocksChangesNothing() {
     BoxUnderTest box;
     box.litDuring(voice, panel);
     const bool first = box.box().clipIndicator();
-    for (int i = 0; i < 1000; ++i) TEST_ASSERT_EQUAL(first, box.box().clipIndicator());
+    for (int i = 0; i < READS_BETWEEN_BLOCKS; ++i) TEST_ASSERT_EQUAL(first, box.box().clipIndicator());
 
     // The next block gives the same answer as in a box nobody read.
     BoxUnderTest unread;
@@ -158,7 +158,6 @@ void testReadingTheIndicatorBetweenBlocksChangesNothing() {
 void runClipIndicatorTests() {
     RUN_TEST(testANewBoxShowsNoClip);
     RUN_TEST(testAPeakAboveTheThresholdLightsItAtEveryCornerOfThePanel);
-    RUN_TEST(testANegativePeakAboveTheThresholdLightsItWithSendAndSpaceAtZero);
     RUN_TEST(testAVoiceJustBelowTheThresholdNeverLightsItAtAnyCornerOfThePanel);
     RUN_TEST(testAVoiceJustBelowTheThresholdDoesNotLightItWhileTheWetOutputIsLoud);
     RUN_TEST(testTheOutputIsThatOfTheChainAloneForALoudInput);
