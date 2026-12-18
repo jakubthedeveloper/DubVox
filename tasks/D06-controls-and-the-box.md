@@ -6,7 +6,7 @@ D6 and D7 of DEVICE_PLAN in one task, in the lighter device mode Jakub chose on 
 - **Reviewers:** `fx-architect` only (the control core's I2C and task, the stage swap that puts the core on the audio core, loopTask, interrupt placement, the CPU of the real chain)
 - **Level:** device: hardware-free logic in `lib/fx_device/`, thin drivers in `lib/fx_device_drivers/`, orchestration in `src/main.cpp`
 - **Branch:** `firmware/stage-2-device`
-- **Base:** `<filled in when the brief is committed>`
+- **Base:** `4cf566a`
 
 ## Goal
 
