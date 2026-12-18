@@ -68,13 +68,16 @@ inline constexpr float SEND_HIGHPASS_HZ = 80.0f;
 static_assert(SEND_HIGHPASS_HZ >= 20.0f && SEND_HIGHPASS_HZ <= 300.0f, "SEND_HIGHPASS_HZ must be between 20 and 300");
 
 // How long the tape speed takes to follow a TIME change (the glide), and the smoothing times of SEND, FEEDBACK and
-// LEVEL. Each is the time to reach the target within 1 % (a one-pole with tau = T / ln(100), about T / 4.6).
+// LEVEL. Each is the time to reach the target within 1 %. The TIME glide is a one-pole (tau = T / ln(100), about
+// T / 4.6); SEND, FEEDBACK and LEVEL glide in two one-poles in a row (T16a), each stage with tau = T / 6.638, where
+// (1 + x) e^-x = 0.01, so a change starts without a kink in its slope.
 inline constexpr float TIME_GLIDE_MS = 300.0f;
 static_assert(TIME_GLIDE_MS >= 20.0f && TIME_GLIDE_MS <= 2000.0f, "TIME_GLIDE_MS must be between 20 and 2000");
-// 50 ms (tau about 10.9 ms) and not shorter: the test click detector is calibrated for gain changes with a time
-// constant of 10 ms or more, and a correct one-pole send smoothing of 10 ms (tau 2.2 ms) would read as a click there.
+// 50 ms (each stage's tau about 7.5 ms) and not shorter: the test click detector is calibrated for gain changes with a
+// time constant of 10 ms or more (set when this was a one-pole, tau 10.9 ms at 50 ms), so the lower bound stays where
+// that calibration put it; the two-stage glide only starts gentler.
 inline constexpr float SEND_SMOOTHING_MS = 50.0f;
-// The lower bound of 50 ms for both smoothing times follows from the same click detector calibration.
+// The lower bound of 50 ms for the three smoothing times follows from the same click detector calibration.
 static_assert(SEND_SMOOTHING_MS >= 50.0f && SEND_SMOOTHING_MS <= 100.0f,
               "SEND_SMOOTHING_MS must be between 50 and 100");
 inline constexpr float FEEDBACK_SMOOTHING_MS = 50.0f;
@@ -157,8 +160,8 @@ static_assert(TAPE_WOBBLE_SEED != 0u, "TAPE_WOBBLE_SEED must not be 0 (xorshift 
 // The curve of the loop clip, the tape's saturation; each is odd, 0 at 0, slope at most 1 and never above
 // DELAY_LOOP_CLIP_CEILING. Cubic is the device's (chosen by ear on 2026-12-15, T9c): a soft third harmonic on every
 // repeat. Knee is the T9a loop clip (DELAY_LOOP_CLIP_KNEE), kept only for TapeCharacter::none(), so the delay without
-// a tape character stays the T9b delay bit for bit. Declared here, not in the effects, so this file includes no
-// effects header.
+// a tape character stays the T9b delay (but for T16a's two-stage gain glides). Declared here, not in the effects, so
+// this file includes no effects header.
 enum class LoopSaturation { Knee, Cubic };
 inline constexpr LoopSaturation LOOP_SATURATION = LoopSaturation::Cubic;
 static_assert(LOOP_SATURATION == LoopSaturation::Cubic,
@@ -443,3 +446,33 @@ static_assert([] {
     return MODE_CHANNEL < ADC_CHANNELS && !used[MODE_CHANNEL];
 }(), "the knob, pedal and switch channels must be distinct and below ADC_CHANNELS");
 }  // namespace fx::controls
+
+// After fx::controls: the indicator is read by a control scan, so the scan must outlast an audio block.
+namespace fx::clip {
+// The CLIP LED shows that the codec input is close to clipping. A codec sample of N bits is divided by 2^(N-1), so
+// full scale is 1.0; the threshold means "close to the ADC clipping" with the codec's ADC digital volume at 0 dB and
+// its ALC off.
+inline constexpr float CLIP_THRESHOLD_DBFS = -3.0f;
+static_assert(CLIP_THRESHOLD_DBFS >= -12.0f && CLIP_THRESHOLD_DBFS <= 0.0f,
+              "CLIP_THRESHOLD_DBFS must be between -12 and 0");
+// 10^(CLIP_THRESHOLD_DBFS / 20) of full scale; std::pow is not constexpr, so the literal is tied to the dBFS value
+// by testTheThresholdIsMinus3DbfsInLinearFullScale (test_effects).
+inline constexpr float CLIP_THRESHOLD = 0.70794578f;
+static_assert(CLIP_THRESHOLD > 0.0f && CLIP_THRESHOLD < 1.0f, "CLIP_THRESHOLD must be between 0 and 1 of full scale");
+
+// The indicator stays on this long after the last sample above the threshold, so short peaks are visible.
+inline constexpr float CLIP_HOLD_MS = 150.0f;
+static_assert(CLIP_HOLD_MS >= 50.0f && CLIP_HOLD_MS <= 1000.0f, "CLIP_HOLD_MS must be between 50 and 1000");
+inline constexpr uint32_t CLIP_HOLD_FRAMES = [] {
+    const float frames = CLIP_HOLD_MS * static_cast<float>(fx::audio::SAMPLE_RATE_HZ) / 1000.0f;
+    const auto whole = static_cast<uint32_t>(frames);
+    return static_cast<float>(whole) < frames ? whole + 1 : whole;
+}();
+
+// Every control scan must be longer than an audio block, or some scans would find no report during the hold and the
+// LED would flicker; the factor 2 covers jitter in block timing.
+static_assert(fx::controls::CONTROL_SCAN_MS >=
+                  2.0f * 1000.0f * static_cast<float>(fx::audio::BLOCK_FRAMES) /
+                      static_cast<float>(fx::audio::SAMPLE_RATE_HZ),
+              "CONTROL_SCAN_MS must be at least two audio blocks");
+}  // namespace fx::clip

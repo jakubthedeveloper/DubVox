@@ -21,7 +21,9 @@
 #include "panel/panel_voicing.h"
 #include "pending.h"
 #include "render_target.h"
+#include "streamed_run.h"
 #include "tail_bounds.h"
+#include "tail_pieces.h"
 #include "targets.h"
 
 using fx::delay::CHAOS_FEEDBACK_MAX;
@@ -31,6 +33,13 @@ using fx::panel::DelayMode;
 using fx::panel::PanelState;
 using fx::test::PanelForFrame;
 using fx::test::Signal;
+using fx::test_panel::assertEndedInExactZerosBefore;
+using fx::test_panel::EXACT_ZERO_CHECK_SECONDS;
+using fx::test_panel::LOOP_TRANSIENT_ALLOWANCE;
+using fx::test_panel::StreamedRun;
+using fx::test_panel::StreamPlan;
+using fx::test_panel::streamThroughNewBox;
+using fx::test_panel::TIMES_OF_CONFIGURED_TIME_TO_EXACT_ZERO;
 
 namespace {
 // ---- What the tests agree on, with the reason for each number.
@@ -64,12 +73,12 @@ constexpr float LEVEL_AFTER_SECONDS = 0.1f;
 // Silence rendered after a repeat, so a second or a late repeat would show up.
 constexpr float AFTER_REPEAT_SECONDS = 0.2f;
 
-// TIME_GLIDE_MS, SEND_SMOOTHING_MS and FEEDBACK_SMOOTHING_MS each mean "the time to reach the target within 1 %", so a
-// one-pole has tau = T / 4.6. The longest TIME step (66150 frames) is below 0.1 frame after ln(661500) = 13.4 tau,
-// which is 2.9 T; these multiples of T are far above that, so they are safe upper bounds under that meaning.
+// TIME_GLIDE_MS, SEND_SMOOTHING_MS and FEEDBACK_SMOOTHING_MS each mean "the time to reach the target within 1 %". The
+// TIME glide is a one-pole, tau = T / 4.6: the longest TIME step (66150 frames) is below 0.1 frame after
+// ln(661500) = 13.4 tau, which is 2.9 T. SEND and FEEDBACK glide in two stages (T16a), each with tau = T / 6.638: a
+// step is within 1e-6 of itself after x = 16.7 stage time constants ((1 + x) e^-x = 1e-6), 2.5 T. These multiples of T
+// are far above both, so they are safe upper bounds under that meaning.
 constexpr float SETTLE_TIMES_OF_CONFIGURED_TIME = 10.0f;
-// ln(1 / EXACT_ZERO_BELOW) is 34.5 tau = 7.5 T: a one-pole smoothing flushes to an exact zero by then.
-constexpr float TIMES_OF_CONFIGURED_TIME_TO_EXACT_ZERO = 40.0f;
 // After a TIME glide the delay also has to move through the line: this many longest delays on top of the glide.
 constexpr size_t LONGEST_DELAYS_AFTER_GLIDE = 2;
 
@@ -97,15 +106,9 @@ constexpr float PITCH_WINDOW_SECONDS = 0.5f;
 constexpr float PITCH_BOUND_TOLERANCE = 0.02f;
 constexpr float PITCH_BOUND_WINDOW_SECONDS = 0.04f;
 
-// Transient overshoot of the loop filters on a sample peak (+20 dB), kept from T7: the filters only cut, so the passes
-// fall in energy by the feedback, and a sample peak can sit above that fall by little (the high-pass impulse response
-// sums in magnitude to 2 (1 - G) < 2). The tails measured in T9a end well inside the bound it gives.
-constexpr double LOOP_TRANSIENT_ALLOWANCE = 10.0;
 // What the loop holds at most when a test switches from CHAOS: the voice stopped long before, so the line holds only
 // the clipped feedback, never above the loop clip ceiling.
 constexpr double LOOP_PEAK_AT_SWITCH = static_cast<double>(fx::delay::DELAY_LOOP_CLIP_CEILING);
-// Silence that must follow the last non-zero sample, for a tail to count as ended in exact zeros.
-constexpr float EXACT_ZERO_CHECK_SECONDS = 2.0f;
 // The RMS ratio of two passes through the linear loop filters is exact to well under 0.1 %. The loop filters cut about
 // 1.9 % at 1 kHz, so a SONG maximum up to about 0.965 would still pass; T8 pins the value through parametersFor.
 constexpr double DECAY_RATE_TOLERANCE = 0.005;
@@ -228,65 +231,6 @@ Signal play(const Signal& input, const PanelForFrame& panelAt) {
 
 Signal play(const Signal& input, const PanelState& panel) {
     return play(input, [panel](size_t) { return panel; });
-}
-
-// For runs of many minutes of audio: the output is not kept, only its first frames, its last non-zero sample and
-// whether a NaN or Inf came out. The run stops early, at the end of a chunk, once it is past `mayStopFrom` and the
-// output has been exact zeros for EXACT_ZERO_CHECK_SECONDS.
-// A whole number of blocks per chunk, so the result is bit for bit that of one long run.
-constexpr size_t STREAM_CHUNK_FRAMES = BLOCK * 512;
-
-struct StreamPlan {
-    size_t headFrames;
-    size_t mayStopFrom;
-    size_t totalFrames;
-    // The longest gap between passes. The quiet stretch that ends a run is this much longer than
-    // EXACT_ZERO_CHECK_SECONDS, so the gap between two passes can never fill it.
-    size_t passFrames;
-};
-
-struct StreamedRun {
-    Signal head;
-    std::optional<size_t> lastNonZero;  // a NaN counts as non-zero
-    bool sawNanOrInf = false;
-};
-
-bool isQuietLongEnough(const StreamedRun& run, size_t framesDone, const StreamPlan& plan) {
-    if (framesDone < plan.mayStopFrom) return false;
-    const size_t quietSince = run.lastNonZero ? *run.lastNonZero + 1 : 0;
-    return framesDone - quietSince >= framesOf(EXACT_ZERO_CHECK_SECONDS) + plan.passFrames;
-}
-
-void takeChunk(StreamedRun& run, const Signal& chunk, size_t start, const StreamPlan& plan) {
-    for (size_t n = 0; n < chunk.size(); ++n) {
-        const size_t frame = start + n;
-        if (frame < plan.headFrames) run.head.push_back(chunk[n]);
-        if (!std::isfinite(chunk[n])) run.sawNanOrInf = true;
-        if (!(chunk[n] == 0.0f)) run.lastNonZero = frame;
-    }
-}
-
-StreamedRun streamThroughNewBox(const Signal& input, const PanelForFrame& panelAt, const StreamPlan& plan) {
-    fx::test::BoxTarget box{fx::effects::TapeCharacter::none()};
-    StreamedRun run;
-    run.head.reserve(plan.headFrames);
-    for (size_t start = 0; start < plan.totalFrames; start += STREAM_CHUNK_FRAMES) {
-        const size_t frames = std::min(STREAM_CHUNK_FRAMES, plan.totalFrames - start);
-        Signal chunkIn = fx::test::slice(input, start, frames);
-        chunkIn.resize(frames, 0.0f);
-        Signal chunkOut(frames, 0.0f);
-        fx::test::processInBlocks(box, chunkIn.data(), chunkOut.data(), frames,
-                                  [&](size_t inChunk) { return panelAt(start + inChunk); });
-        takeChunk(run, chunkOut, start, plan);
-        if (isQuietLongEnough(run, start + frames, plan)) break;
-    }
-    return run;
-}
-
-void assertEndedInExactZerosBefore(const StreamedRun& run, size_t zeroFrom) {
-    if (!run.lastNonZero || *run.lastNonZero < zeroFrom) return;
-    failWith("not exact zeros from frame %zu: a non-zero sample at frame %zu (%.2f s late)", zeroFrom,
-             *run.lastNonZero, secondsOf(*run.lastNonZero - zeroFrom));
 }
 
 // ---- Measuring.

@@ -4,6 +4,8 @@
 
 namespace fx::panel {
 // What the panel means in physical units: the voicing of the box. Pure, so it can run once per block.
+// A reading that is broken (NaN, outside 0..1, a mode that is neither SONG nor CHAOS) is first kept inside the knobs:
+// NaN and anything below 0 read as 0 (the pedal down), anything above 1 as 1, an unknown mode as SONG.
 fx::effects::FxParameters parametersFor(const PanelState& panel);
 
 // The delay send from the SEND knob and the pedal: exactly `send` at pedal 1, exactly `pedalMin` at pedal 0.

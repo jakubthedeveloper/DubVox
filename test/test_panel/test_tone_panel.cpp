@@ -25,7 +25,8 @@ using LevelAt = float (*)(float hz, float tone);
 
 constexpr float PROBE_HZ[] = {50.0f, 100.0f, 220.0f, 500.0f, 1000.0f, 2000.0f, 5000.0f, 10000.0f};
 constexpr float LOW_PROBE_HZ[] = {100.0f, 220.0f};
-constexpr float HIGH_PROBE_HZ = 10000.0f;
+// 5 kHz is nearer the TONE corner than 10 kHz, so it is the stricter probe.
+constexpr float HIGH_PROBE_HZ[] = {5000.0f, 10000.0f};
 
 // A delay of unity gain should not colour the voice; half a dB is well under what an ear notices on a steady tone.
 constexpr float FLAT_TOLERANCE_DB = 0.5f;
@@ -38,6 +39,16 @@ constexpr float TINY_TONE_MAX_CHANGE_DB = 1.0f;
 // Each step of the knob must be audible as a step: 0.3 dB is a clear margin over the measurement error.
 constexpr float MONOTONIC_STEP_MIN_DB = 0.3f;
 constexpr float TONE_STEPS[] = {0.0f, 0.25f, 0.5f, 0.75f, 1.0f};
+constexpr size_t STEP_COUNT = sizeof TONE_STEPS / sizeof TONE_STEPS[0];
+constexpr size_t HALF_TONE_STEP = 2;
+constexpr size_t FULL_TONE_STEP = STEP_COUNT - 1;
+static_assert(TONE_STEPS[HALF_TONE_STEP] == 0.5f && TONE_STEPS[FULL_TONE_STEP] == 1.0f,
+              "the steps the total cut names");
+// The steps alone could add up to little, so at 100 Hz the knob must cut this much in all. The real ToneFilter
+// measures -7.0 dB at TONE 0.5 and -52 dB at TONE 1: 4 dB and 37 dB of margin.
+constexpr float TOTAL_CUT_PROBE_HZ = 100.0f;
+constexpr float HALF_TONE_MIN_CUT_DB = 3.0f;
+constexpr float FULL_TONE_MIN_CUT_DB = 15.0f;
 constexpr float TONES_THAT_MUST_NOT_BOOST[] = {0.0f, 0.1f, 0.25f, 0.5f, 0.75f, 0.9f, 1.0f};
 // An RMS over a finite time has this much error on a steady sine.
 constexpr float NO_BOOST_TOLERANCE_DB = 0.1f;
@@ -71,7 +82,7 @@ void failWith(const char* what, float hz, float value) {
 }
 
 void assertWithin(const char* what, float hz, float valueDb, float limitDb) {
-    if (std::fabs(valueDb) > limitDb) failWith(what, hz, valueDb);
+    if (!(std::fabs(valueDb) <= limitDb)) failWith(what, hz, valueDb);
 }
 
 void assertAtMost(const char* what, float hz, float valueDb, float limitDb) {
@@ -87,17 +98,30 @@ float repeatGainDb(float hz, float tone) {
 void assertEachStepCutsMore(const char* what, LevelAt levelAt) {
     for (const float hz : LOW_PROBE_HZ) {
         float before = levelAt(hz, TONE_STEPS[0]);
-        for (size_t step = 1; step < sizeof TONE_STEPS / sizeof TONE_STEPS[0]; ++step) {
+        for (size_t step = 1; step < STEP_COUNT; ++step) {
             const float now = levelAt(hz, TONE_STEPS[step]);
             const float stepDb = dbOf(now / before);
-            if (stepDb > -MONOTONIC_STEP_MIN_DB) failWith(what, hz, stepDb);
+            if (!(stepDb <= -MONOTONIC_STEP_MIN_DB)) failWith(what, hz, stepDb);
             before = now;
         }
     }
 }
 
+void assertTotalCutAtLeast(const char* what, LevelAt levelAt, float tone, float cutDb) {
+    const float flat = levelAt(TOTAL_CUT_PROBE_HZ, KNOB_MIN);
+    TEST_ASSERT_TRUE_MESSAGE(flat > KNOB_MIN, "nothing to cut");
+    const float changeDb = dbOf(levelAt(TOTAL_CUT_PROBE_HZ, tone) / flat);
+    if (!(changeDb <= -cutDb)) failWith(what, TOTAL_CUT_PROBE_HZ, changeDb);
+}
+
+void assertTotalCut(const char* what, LevelAt levelAt) {
+    assertTotalCutAtLeast(what, levelAt, TONE_STEPS[HALF_TONE_STEP], HALF_TONE_MIN_CUT_DB);
+    assertTotalCutAtLeast(what, levelAt, TONE_STEPS[FULL_TONE_STEP], FULL_TONE_MIN_CUT_DB);
+}
+
 void assertHighsStay(const char* what, LevelAt levelAt) {
-    assertWithin(what, HIGH_PROBE_HZ, changeDb(levelAt, HIGH_PROBE_HZ, KNOB_MAX), HIGHS_MAX_CHANGE_DB);
+    for (const float hz : HIGH_PROBE_HZ)
+        assertWithin(what, hz, changeDb(levelAt, hz, KNOB_MAX), HIGHS_MAX_CHANGE_DB);
 }
 
 void assertAllFinite(const Signal& output) {
@@ -181,10 +205,14 @@ void testToneAtMinimumLeavesTheVoiceIntoTheReverbFlat() {
                      dbOf(reverbLevelAt(hz, TINY_TONE) / reverbLevelAt(hz, KNOB_MIN)), TINY_TONE_MAX_CHANGE_DB);
 }
 
-void testEachStepOfToneCutsMoreLowEndFromTheRepeats() { assertEachStepCutsMore("repeats step", repeatLevelAt); }
+void testEachStepOfToneCutsMoreLowEndFromTheRepeats() {
+    assertEachStepCutsMore("repeats step", repeatLevelAt);
+    assertTotalCut("repeats total cut", repeatLevelAt);
+}
 
 void testEachStepOfToneCutsMoreLowEndFromTheVoiceIntoTheReverb() {
     assertEachStepCutsMore("reverb step", reverbLevelAt);
+    assertTotalCut("reverb total cut", reverbLevelAt);
 }
 
 void testToneKeepsTheHighsOfTheRepeats() { assertHighsStay("repeats highs", repeatLevelAt); }

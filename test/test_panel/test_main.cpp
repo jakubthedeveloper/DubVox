@@ -10,9 +10,10 @@ void runFirstRepeatTests();
 void runWholeWetPathTests();
 void runSilentTailsTests();
 void runDelayPanelTests();
-void runLevelAndToneTests();
 void runTonePanelTests();
 void runSpacePanelTests();
+void runEverySettingTests();
+void runClipIndicatorTests();
 
 void setUp() {}
 void tearDown() {}
@@ -32,8 +33,9 @@ int main() {
     runWholeWetPathTests();
     runSilentTailsTests();
     runDelayPanelTests();
-    runLevelAndToneTests();
     runTonePanelTests();
     runSpacePanelTests();
+    runEverySettingTests();
+    runClipIndicatorTests();
     return UNITY_END();
 }

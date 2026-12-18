@@ -12,9 +12,14 @@
 #include "panel/panel_voicing.h"
 #include "render_target.h"
 #include "tail_bounds.h"
+#include "tail_pieces.h"
 #include "targets.h"
 
 using fx::panel::PanelState;
+using fx::test_panel::configuredWobblingDelayFrames;
+using fx::test_panel::LOOP_TRANSIENT_ALLOWANCE;
+using fx::test_panel::SEND_HIGHPASS_PEAK_GAIN_BOUND;
+using fx::test_panel::TONE_PEAK_GAIN_BOUND;
 using fx::test::Signal;
 
 namespace {
@@ -29,10 +34,6 @@ constexpr float VOWEL_LEVEL = 0.5f;
 // After the time limit the output must stay exactly 0 for this long.
 constexpr float STAYS_SILENT_SECONDS = 5.0f;
 constexpr double MS_PER_SECOND = 1000.0;
-// TONE never boosts any frequency, but a sample peak can still grow, by up to fx::tone::TONE_PEAK_GAIN_BOUND.
-constexpr double TONE_PEAK_GAIN_BOUND = static_cast<double>(fx::tone::TONE_PEAK_GAIN_BOUND);
-// The send high-pass (input minus a one-pole low-pass) has an impulse response summing in magnitude to 2 (1 - G) < 2.
-constexpr double SEND_HIGHPASS_PEAK_GAIN_BOUND = 2.0;
 
 PanelState tailPanel() {
     PanelState panel;
@@ -48,13 +49,6 @@ PanelState tailPanel() {
 size_t delayFramesAt(const PanelState& panel) {
     const double delayMs = static_cast<double>(fx::panel::parametersFor(panel).delayMs);
     return static_cast<size_t>(std::lround(delayMs * fx::test::SAMPLE_RATE_HZ_DOUBLE / MS_PER_SECOND));
-}
-
-// T9c: wow and flutter slow the tape by up to the depth sum of the configured character, so the last repeat may leave
-// up to D / (1 - s) frames after it was recorded, plus a frame of rounding.
-size_t configuredWobblingDelayFrames(size_t delayFrames) {
-    const double depthSum = static_cast<double>(fx::effects::TapeCharacter::configured().wobbleDepthSum());
-    return fx::test::wobblingDelayFrames(delayFrames, depthSum);
 }
 
 // From the end of the voice: the send high-pass ends its tail (from at most SEND times the voice peak; FEEDBACK 0, so
@@ -109,9 +103,6 @@ void testNoOutputSampleOfTheTailIsADenormal() { TEST_ASSERT_FALSE(fx::test::cont
 constexpr float SONG_VOWEL_SECONDS = 1.0f;
 constexpr float SHORTEST_TIME = 0.0f;
 constexpr float FULL_FEEDBACK = 1.0f;
-// Transient overshoot of the loop filters on a sample peak (+20 dB), as in the delay panel tests (T7): the passes fall
-// in energy by the loop gain, and a sample peak can sit above that fall by little.
-constexpr double LOOP_TRANSIENT_ALLOWANCE = 10.0;
 // The output must have been exact 0 this long, beyond a pass, before a run may stop.
 constexpr float QUIET_TO_STOP_SECONDS = 2.0f;
 

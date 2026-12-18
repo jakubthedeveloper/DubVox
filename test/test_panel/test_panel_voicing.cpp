@@ -1,11 +1,14 @@
 #include <unity.h>
 
+#include <algorithm>
 #include <cmath>
 #include <cstddef>
 #include <initializer_list>
+#include <iterator>
 #include <limits>
 
 #include "effects/fx_parameters.h"
+#include "failure_messages.h"
 #include "fx_config.h"
 #include "panel/panel_state.h"
 #include "panel/panel_voicing.h"
@@ -19,13 +22,13 @@ using fx::delay::PEDAL_MIN;
 using fx::delay::SONG_FEEDBACK_MAX;
 using fx::delay::TIME_AT_KNOB_MAX_MS;
 using fx::delay::TIME_AT_KNOB_MIN_MS;
-using fx::tone::TONE_AT_KNOB_MAX_HZ;
-using fx::tone::TONE_AT_KNOB_MIN_HZ;
+using fx::panel::DelayMode;
+using fx::panel::PanelState;
 using fx::plate::PLATE_DECAY_AT_SPACE_MAX_S;
 using fx::plate::PLATE_DECAY_AT_SPACE_MIN_S;
 using fx::plate::SPACE_LEVEL_CURVE_EXPONENT;
-using fx::panel::DelayMode;
-using fx::panel::PanelState;
+using fx::tone::TONE_AT_KNOB_MAX_HZ;
+using fx::tone::TONE_AT_KNOB_MIN_HZ;
 
 namespace {
 constexpr float KNOB_MIN = 0.0f;
@@ -312,6 +315,89 @@ void testInSongTheFeedbackIsContinuousAndRisesAtEveryStep() {
 void testInChaosTheFeedbackIsContinuousAndRisesAtEveryStep() {
     assertFeedbackRisesInSmallSteps(DelayMode::Chaos, CHAOS_FEEDBACK_MAX);
 }
+
+// ---- T16: a panel reading outside the knobs is kept inside them before the voicing.
+
+constexpr float READING_BELOW_THE_KNOB = -1.0f;
+constexpr float READING_ABOVE_THE_KNOB = 2.0f;
+constexpr float NOT_A_NUMBER = std::numeric_limits<float>::quiet_NaN();
+constexpr float INFINITY_UP = std::numeric_limits<float>::infinity();
+// A setting in range for the controls not under test, the same on both sides of a comparison.
+constexpr float OTHER_KNOB = 0.4f;
+constexpr float OTHER_PEDAL = 0.7f;
+constexpr float BELOW_THE_KNOB_READINGS[] = {READING_BELOW_THE_KNOB, -INFINITY_UP, NOT_A_NUMBER};
+constexpr float ABOVE_THE_KNOB_READINGS[] = {READING_ABOVE_THE_KNOB, INFINITY_UP};
+
+struct Control {
+    const char* name;
+    void (*set)(PanelState&, float);
+};
+
+const Control CONTROLS[] = {
+    {"SEND", [](PanelState& panel, float value) { panel.send = value; }},
+    {"TIME", [](PanelState& panel, float value) { panel.time = value; }},
+    {"FEEDBACK", [](PanelState& panel, float value) { panel.feedback = value; }},
+    {"LEVEL", [](PanelState& panel, float value) { panel.level = value; }},
+    {"TONE", [](PanelState& panel, float value) { panel.tone = value; }},
+    {"SPACE", [](PanelState& panel, float value) { panel.space = value; }},
+    {"PEDAL", [](PanelState& panel, float value) { panel.pedal = value; }},
+};
+
+PanelState panelWithOneControlAt(const Control& control, float reading, DelayMode mode = DelayMode::Song) {
+    PanelState panel{OTHER_KNOB, OTHER_KNOB, OTHER_KNOB, OTHER_KNOB, OTHER_KNOB, OTHER_KNOB, OTHER_PEDAL, mode};
+    control.set(panel, reading);
+    return panel;
+}
+
+void assertSameParameters(const fx::effects::FxParameters& expected, const fx::effects::FxParameters& actual,
+                          const char* control, float reading) {
+    const bool same = expected.sendGain == actual.sendGain && expected.delayMs == actual.delayMs &&
+                      expected.feedback == actual.feedback && expected.delayLevel == actual.delayLevel &&
+                      expected.toneHz == actual.toneHz && expected.toneAmount == actual.toneAmount &&
+                      expected.reverbLevel == actual.reverbLevel &&
+                      expected.reverbDecaySeconds == actual.reverbDecaySeconds;
+    if (!same) fx::test::failWith("%s read as %g does not give the parameters of its end of the knob", control,
+                                  static_cast<double>(reading));
+}
+
+void assertReadingsGiveTheEndOfTheKnob(const float* readings, size_t count, float end) {
+    for (const Control& control : CONTROLS) {
+        const auto atTheEnd = fx::panel::parametersFor(panelWithOneControlAt(control, end));
+        for (size_t i = 0; i < count; ++i) {
+            assertSameParameters(atTheEnd, fx::panel::parametersFor(panelWithOneControlAt(control, readings[i])),
+                                 control.name, readings[i]);
+        }
+    }
+}
+
+void testAReadingBelowTheKnobOrNanGivesTheControlAtZero() {
+    assertReadingsGiveTheEndOfTheKnob(BELOW_THE_KNOB_READINGS, std::size(BELOW_THE_KNOB_READINGS), KNOB_MIN);
+}
+
+void testAReadingAboveTheKnobGivesTheControlAtOne() {
+    assertReadingsGiveTheEndOfTheKnob(ABOVE_THE_KNOB_READINGS, std::size(ABOVE_THE_KNOB_READINGS), KNOB_MAX);
+}
+
+void assertDelayBetweenTheTimeEnds(float reading) {
+    const float delayMs = parametersAtTime(reading).delayMs;
+    const float shortest = std::min(TIME_AT_KNOB_MIN_MS, TIME_AT_KNOB_MAX_MS);
+    const float longest = std::max(TIME_AT_KNOB_MIN_MS, TIME_AT_KNOB_MAX_MS);
+    if (!(delayMs >= shortest && delayMs <= longest))
+        fx::test::failWith("TIME %g gives %g ms, outside %g..%g", static_cast<double>(reading),
+                           static_cast<double>(delayMs), static_cast<double>(shortest), static_cast<double>(longest));
+}
+
+void testABrokenTimeAlwaysGivesADelayBetweenTheTimeEnds() {
+    for (float reading : {NOT_A_NUMBER, INFINITY_UP, -INFINITY_UP, READING_BELOW_THE_KNOB, READING_ABOVE_THE_KNOB})
+        assertDelayBetweenTheTimeEnds(reading);
+}
+
+void testAModeThatIsNeitherSongNorChaosIsSong() {
+    PanelState panel;
+    panel.feedback = KNOB_MAX;
+    panel.mode = static_cast<DelayMode>(2);
+    assertExactly(SONG_FEEDBACK_MAX, fx::panel::parametersFor(panel).feedback);
+}
 }  // namespace
 
 void runPanelVoicingTests() {
@@ -344,4 +430,8 @@ void runPanelVoicingTests() {
     RUN_TEST(testTheReverbLevelRisesStrictlyOverTheWholeKnob);
     RUN_TEST(testASpaceOutsideTheKnobOrNanGivesAReverbLevelBetweenNoneAndFull);
     RUN_TEST(testTheReverbDecayIsExactAtBothEndsOfTheSpaceKnob);
+    RUN_TEST(testAReadingBelowTheKnobOrNanGivesTheControlAtZero);
+    RUN_TEST(testAReadingAboveTheKnobGivesTheControlAtOne);
+    RUN_TEST(testABrokenTimeAlwaysGivesADelayBetweenTheTimeEnds);
+    RUN_TEST(testAModeThatIsNeitherSongNorChaosIsSong);
 }

@@ -22,8 +22,8 @@ struct TapeCharacter {
 
     // The fx_config.h values: the box on the device and in renders.
     static TapeCharacter configured();
-    // No wow, flutter or drift, the knee (the T9a loop clip) and the configured loop low-pass: the T9b delay bit for
-    // bit at the T9b corner. For the tests that check exact samples, timing or pitch.
+    // No wow, flutter or drift, the knee (the T9a loop clip) and the configured loop low-pass: the T9b delay at the T9b
+    // corner, apart from the two-stage gain glides of T16a. For the tests that check exact samples, timing or pitch.
     static TapeCharacter none();
 
     // This character with wow, flutter and drift scaled by one share so they add up to TAPE_WOBBLE_MAX_DEPTH (the

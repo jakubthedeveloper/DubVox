@@ -45,6 +45,29 @@ float reverbLevelFor(float space) {
 float reverbDecaySecondsFor(float space) {
     return onStraightLine(space, fx::plate::PLATE_DECAY_AT_SPACE_MIN_S, fx::plate::PLATE_DECAY_AT_SPACE_MAX_S);
 }
+
+// A knob reading kept in 0..1: NaN and anything below 0 give 0 (the knob at its minimum, the pedal down, which sends
+// least), anything above 1 gives 1. The core does not trust the panel it is given.
+float withinTheKnob(float reading) {
+    if (!(reading > 0.0f)) return 0.0f;
+    if (reading > 1.0f) return 1.0f;
+    return reading;
+}
+
+// Every knob and the pedal kept within 0..1, and a mode that is not CHAOS is SONG, the one that never self-oscillates.
+// A reading in range is unchanged, bit for bit.
+PanelState panelWithinTheKnobs(const PanelState& reading) {
+    PanelState panel;
+    panel.send = withinTheKnob(reading.send);
+    panel.time = withinTheKnob(reading.time);
+    panel.feedback = withinTheKnob(reading.feedback);
+    panel.level = withinTheKnob(reading.level);
+    panel.tone = withinTheKnob(reading.tone);
+    panel.space = withinTheKnob(reading.space);
+    panel.pedal = withinTheKnob(reading.pedal);
+    panel.mode = reading.mode == DelayMode::Chaos ? DelayMode::Chaos : DelayMode::Song;
+    return panel;
+}
 }  // namespace
 
 // The "precise" lerp (1 - t) a + t b: exact at both ends whichever end is larger, which a + t (b - a) is not.
@@ -60,7 +83,8 @@ float onExponentialCurve(float knob, float atKnobMin, float atKnobMax) {
 
 float sendFor(float send, float pedal, float pedalMin) { return onStraightLine(pedal, pedalMin, send); }
 
-fx::effects::FxParameters parametersFor(const PanelState& panel) {
+fx::effects::FxParameters parametersFor(const PanelState& reading) {
+    const PanelState panel = panelWithinTheKnobs(reading);
     fx::effects::FxParameters parameters;
     parameters.sendGain = sendFor(panel.send, panel.pedal, fx::delay::PEDAL_MIN);
     parameters.delayMs = delayMsFor(panel.time);
