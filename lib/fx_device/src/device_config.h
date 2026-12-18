@@ -124,6 +124,36 @@ inline constexpr uint32_t PIPELINE_FRAMES = DMA_DESCRIPTORS * DMA_FRAMES;
 static_assert(PIPELINE_FRAMES == 256, "4 buffers of 64 frames are 256 frames, 5.80 ms");
 }  // namespace audio_io
 
+// The panel's controls: the ADS7830 on I2C bus 0, read by the control task on core 0.
+namespace controls_io {
+inline constexpr int SDA_PIN = 23;
+inline constexpr int SCL_PIN = 18;
+static_assert(SDA_PIN >= 0 && SDA_PIN < board::GPIO_COUNT && SCL_PIN >= 0 && SCL_PIN < board::GPIO_COUNT &&
+                  SDA_PIN != SCL_PIN,
+              "the bus pins are two different GPIO numbers of the ESP32");
+inline constexpr uint8_t ADS7830_ADDRESS = 0x48;
+static_assert(ADS7830_ADDRESS < 0x80, "an I2C address has 7 bits");
+inline constexpr uint32_t I2C_FREQUENCY_HZ = 400000;
+static_assert(I2C_FREQUENCY_HZ >= 100000 && I2C_FREQUENCY_HZ <= 400000, "the ADS7830's I2C runs at 100 to 400 kHz");
+// One conversion result is one byte.
+inline constexpr uint8_t RESULT_BYTES = 1;
+// On core 0 with the console, so the I2C interrupt (allocated by Wire.begin in the task) is not on the audio core.
+inline constexpr int TASK_CORE = 0;
+static_assert(TASK_CORE == 0 || TASK_CORE == 1, "the ESP32 has cores 0 and 1");
+// Above the console's 2, below the audio task's 20.
+inline constexpr unsigned TASK_PRIORITY = 5;
+static_assert(TASK_PRIORITY > diagnostics::CONSOLE_TASK_PRIORITY && TASK_PRIORITY < audio_io::TASK_PRIORITY,
+              "the control task runs above the console and below the audio task");
+// The scan period in whole milliseconds, for vTaskDelayUntil, and the scans in one report period of the console.
+inline constexpr uint32_t SCAN_MS = static_cast<uint32_t>(fx::controls::CONTROL_SCAN_MS);
+static_assert(static_cast<float>(SCAN_MS) == fx::controls::CONTROL_SCAN_MS, "the scan period is a whole number of ms");
+inline constexpr uint32_t SCANS_PER_REPORT = diagnostics::REPORT_PERIOD_MS / SCAN_MS;
+static_assert(SCANS_PER_REPORT >= 1 && SCANS_PER_REPORT * SCAN_MS == diagnostics::REPORT_PERIOD_MS,
+              "a report period is a whole number of scans");
+inline constexpr uint32_t TASK_STACK_BYTES = 3072;
+static_assert(TASK_STACK_BYTES >= 2048 && TASK_STACK_BYTES <= 8192, "the control stack is 2048 to 8192 bytes");
+}  // namespace controls_io
+
 // The bypass: a fixed delay standing in for the FX core.
 namespace bypass {
 inline constexpr uint32_t DELAY_MS = 250;

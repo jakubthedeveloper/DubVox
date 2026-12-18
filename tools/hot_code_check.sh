@@ -6,8 +6,9 @@
 # It lists the function symbols of the firmware, strips the suffixes LTO adds to internal copies ($constprop$0, ...),
 # demangles them, and takes every function of fx::panel, fx::effects and fx::dsp, plus PanelInbox::latest and
 # reportClip. One counts as in IRAM only when its address is in 0x4008_0000-0x4009_FFFF. Anything else fails, unless it
-# is in the allow-list below (setup-time code). It also fails when nothing is found in IRAM, when one of the four named
-# functions is not in IRAM, or when an IRAM function of the core calls a flash function of the core directly.
+# is in the allow-list below (setup-time code). It also fails when nothing is found in IRAM, when a named function (two
+# everywhere, three more in the box firmware) is not in IRAM, or when an IRAM function of the core calls a flash function
+# of the core directly.
 # Information only: the flash functions outside fx:: that the core's IRAM code calls (a lead for D03b and D08).
 set -uo pipefail
 cd "$(dirname "$0")/.."
@@ -58,9 +59,15 @@ mustBeInIram=(
     'fx::panel::VocalFxBox::process(float const*, float*, unsigned int)'
     'fx::panel::VocalFxBox::setPanel(fx::panel::PanelState const&)'
 )
-# Functions in IRAM when the firmware uses them. The linker drops a function nothing calls, so they are absent from a
-# firmware that does not use the PanelInbox yet (D07, the audio task, is the first to call them: it moves them into
-# mustBeInIram); in flash they fail the check like any other.
+# Also required in the box firmware (the esp32dev build), whose audio task links the inbox and the clip indicator.
+boxFirmwareMustBeInIram=(
+    'fx::panel::VocalFxBox::clipIndicator() const'
+    'fx::controls::PanelInbox::latest()'
+    'fx::controls::PanelInbox::reportClip()'
+)
+# Functions in IRAM when the firmware uses them. The linker drops a function nothing calls, so the bench firmware, which
+# has no panel inbox, does not have these; in flash they fail the check like any other. The box firmware (esp32dev) links
+# them: for it they are in mustBeInIram.
 iramWhenLinked=(
     'fx::panel::VocalFxBox::clipIndicator() const'
     'fx::controls::PanelInbox::latest()'
@@ -158,8 +165,9 @@ checkFirmware() {
         echo "  FAIL: no function of the core in IRAM"
         failed=1
     fi
-    local wanted
-    for wanted in "${mustBeInIram[@]}"; do
+    local wanted required=("${mustBeInIram[@]}")
+    [[ "$elf" == */esp32dev/* ]] && required+=("${boxFirmwareMustBeInIram[@]}")
+    for wanted in "${required[@]}"; do
         if grep -qxF "$wanted" "$workDir/iram-names.txt"; then
             echo "  in IRAM: $wanted"
         else
@@ -169,6 +177,7 @@ checkFirmware() {
     done
 
     for wanted in "${iramWhenLinked[@]}"; do
+        [[ " ${required[*]} " == *" $wanted "* ]] && continue
         if grep -qxF "$wanted" "$workDir/iram-names.txt"; then
             echo "  in IRAM: $wanted"
         else
@@ -178,11 +187,13 @@ checkFirmware() {
 
     # A direct call from the core's IRAM code into the core's flash code is a function the marker missed.
     directCalls "$elf" >"$workDir/calls.tsv"
+    # Addresses are compared as strings: an address like 400816e0 would be read as a number in exponent notation.
     awk -F'\t' -v first="$IRAM_FIRST" -v last="$IRAM_LAST" -v core="$CORE_PATTERN" '
+        function inIram(address) { return (address "") >= (first "") && (address "") <= (last "") }
         NR == FNR { address[$4] = $1; demangled[$4] = $5; next }
         {
             if (!($1 in demangled) || demangled[$1] !~ core) next
-            if (!($2 in demangled) || (address[$2] >= first && address[$2] <= last)) next
+            if (!($2 in demangled) || (inIram(address[$2]))) next
             if (demangled[$2] ~ core) print "FAIL\t" demangled[$1] "\t" demangled[$2]
             else print "INFO\t" demangled[$2]
         }' "$workDir/symbols.tsv" "$workDir/calls.tsv" >"$workDir/flash-calls.tsv"
