@@ -449,9 +449,20 @@ void testALevelJumpIsSmoothedWithoutAClick() {
                                 asDouble(SETTING_AFTER_JUMP / SETTING_BEFORE_JUMP));
 }
 
-// The root of (1 + x) e^-x = 0.01: two equal one-poles in a row are within 1 % of a step after this many time constants
-// of a stage.
-constexpr double TWO_STAGES_TIME_CONSTANTS_TO_ONE_PERCENT = 6.63835207;
+// Newton steps on (1 + x) e^-x = 0.01 from x = ln(100): the function falls and is convex for x > 1, so from below the
+// root every step stays below it and moves towards it; this many reach it to double precision (it settles in 6).
+constexpr int NEWTON_STEPS = 20;
+
+// The root of (1 + x) e^-x = 0.01, in double, independently of the core: two equal one-poles in a row are within 1 % of
+// a step after this many time constants of a stage (6.638). The derivative of (1 + x) e^-x is -x e^-x.
+double twoStagesTimeConstantsToOnePercent() {
+    double x = -std::log(WITHIN_ONE_PERCENT);
+    for (int step = 0; step < NEWTON_STEPS; ++step) {
+        const double remaining = (1.0 + x) * std::exp(-x) - WITHIN_ONE_PERCENT;
+        x += remaining / (x * std::exp(-x));
+    }
+    return x;
+}
 
 // A two-stage glide (T16a) whose step reaches 1 % in T: each stage falls by exp(-6.638 / (T fs)) per sample towards a
 // target of 0, in double. Bounded as a sum: the first stage from `start` to below EXACT_ZERO_BELOW, where it is flushed
@@ -459,7 +470,7 @@ constexpr double TWO_STAGES_TIME_CONSTANTS_TO_ONE_PERCENT = 6.63835207;
 // to exact 0 the same way. (The exact tail, start (1 + x) e^-x after x stage time constants, is shorter.)
 size_t smoothingFramesToExactZero(float msToWithinOnePercent, double start) {
     const double frames = asDouble(msToWithinOnePercent) * fx::test::SAMPLE_RATE_HZ_DOUBLE / MS_PER_SECOND;
-    const double fallPerStageFrame = std::exp(-TWO_STAGES_TIME_CONSTANTS_TO_ONE_PERCENT / frames);
+    const double fallPerStageFrame = std::exp(-twoStagesTimeConstantsToOnePercent() / frames);
     const size_t oneStage = fx::test::framesToFallBelow(start, fallPerStageFrame, 1);
     return oneStage + oneStage;
 }
@@ -1098,7 +1109,7 @@ struct GoldenChecksum {
 };
 constexpr GoldenChecksum NO_CHARACTER_GOLDEN_CHECKSUMS[] = {
     // This computer and the CI runner (Ubuntu 26.04), native env with -ffp-contract=off, recorded on the T16a code
-    // (<T16a commit>). The gcc 13 / glibc 2.39 entry of T9b could not be re-recorded here and was removed: on that
+    // (42f16c2). The gcc 13 / glibc 2.39 entry of T9b could not be re-recorded here and was removed: on that
     // toolchain the test is skipped with the checksum it gives, to be recorded there.
     {15, "2.43", 0xbb9801360f35039aull},
 };
@@ -1621,11 +1632,17 @@ constexpr float SINE_PHASE = 0.0f;
 constexpr float COSINE_PHASE = static_cast<float>(fx::test::PI / 2.0);
 // Long, so the read up to two delays covers the glide many times over.
 constexpr float GAIN_READ_DELAY_MS = 500.0f;
+// The read ends here, in delays from the start: before two delays nothing has come round the loop, so the feedback
+// scales the same sent tone in every run (see above).
+constexpr size_t GAIN_READ_DELAYS = 2;
 // After one delay, the filters' transients from the tone's hard start (time constants of at most 2 ms) are gone.
 constexpr float GAIN_READ_SETTLE_SECONDS = 0.1f;
 // The steps of the reads.
 constexpr float GAIN_LOW = 0.2f;
 constexpr float GAIN_HIGH = 0.9f;
+// A second change, back to GAIN_LOW, this long after the first: a block boundary early in the glide, where it moves
+// fastest (as the panel moving every block retargets a glide under way).
+constexpr size_t RETARGET_AFTER_FRAMES = 4 * BLOCK;
 
 size_t gainReadDelayFrames() { return expectedDelayFrames(GAIN_READ_DELAY_MS); }
 
@@ -1635,7 +1652,7 @@ size_t gainChangeFrame() {
     return (earliest + BLOCK - 1) / BLOCK * BLOCK;
 }
 
-size_t gainReadEndFrame() { return 2 * gainReadDelayFrames(); }
+size_t gainReadEndFrame() { return GAIN_READ_DELAYS * gainReadDelayFrames(); }
 
 // The output frame that carries the gain of frame n is n + this.
 size_t readLagOf(Gain gain) { return gain == Gain::Level ? 0 : gainReadDelayFrames(); }
@@ -1647,15 +1664,32 @@ void atUnityWith(TapeDelay& delay, Gain gain, float value) {
     setGain(delay, Gain::Level, gain == Gain::Level ? value : UNITY_GAIN);
 }
 
-// The output of a tone at `phase` through a delay whose gain is `before`, then `after` from the change frame on.
-Signal throughAGainChange(Gain gain, float before, float after, float phase) {
+// The targets of one read: `before` from the start, `after` from the change frame, and `retarget`, when given, from
+// RETARGET_AFTER_FRAMES later.
+struct GainSteps {
+    float before;
+    float after;
+    std::optional<float> retarget;
+};
+
+GainSteps heldAt(float value) { return {value, value, std::nullopt}; }
+
+// The output of a tone at `phase` through a delay whose gain takes the targets of `steps`.
+Signal throughAGainChange(Gain gain, const GainSteps& steps, float phase) {
     DelayWithMemory rig;
-    atUnityWith(rig.delay, gain, before);
+    atUnityWith(rig.delay, gain, steps.before);
     rig.delay.setDelayMs(GAIN_READ_DELAY_MS);
     const Signal tone =
         fx::test::sine(gainReadEndFrame() + readLagOf(gain), GAIN_READ_HZ, GAIN_READ_LEVEL, phase);
-    return throughDelayWithAChange(rig.delay, tone, gainChangeFrame(),
-                                   [gain, after](TapeDelay& d) { setGain(d, gain, after); });
+    const size_t retargetFrame = gainChangeFrame() + RETARGET_AFTER_FRAMES;
+    Signal output;
+    output.reserve(tone.size());
+    for (size_t n = 0; n < tone.size(); ++n) {
+        if (n == gainChangeFrame()) setGain(rig.delay, gain, steps.after);
+        if (n == retargetFrame && steps.retarget) setGain(rig.delay, gain, *steps.retarget);
+        output.push_back(rig.delay.process(tone[n]));
+    }
+    return output;
 }
 
 // A sine run and a cosine run of the same gain change.
@@ -1664,8 +1698,8 @@ struct QuadratureRun {
     Signal cosine;
 };
 
-QuadratureRun quadratureThroughAGainChange(Gain gain, float before, float after) {
-    return {throughAGainChange(gain, before, after, SINE_PHASE), throughAGainChange(gain, before, after, COSINE_PHASE)};
+QuadratureRun quadratureThroughAGainChange(Gain gain, const GainSteps& steps) {
+    return {throughAGainChange(gain, steps, SINE_PHASE), throughAGainChange(gain, steps, COSINE_PHASE)};
 }
 
 double magnitudeOfDifference(const QuadratureRun& run, const QuadratureRun& reference, size_t frame) {
@@ -1675,10 +1709,10 @@ double magnitudeOfDifference(const QuadratureRun& run, const QuadratureRun& refe
 
 // The gain read from the frame before the change to the end of the read: element i is the gain after i frames of the
 // glide (0: the frame before the change).
-std::vector<double> gainThroughAStep(Gain gain, float before, float after) {
-    const QuadratureRun run = quadratureThroughAGainChange(gain, before, after);
-    const QuadratureRun atZero = quadratureThroughAGainChange(gain, 0.0f, 0.0f);
-    const QuadratureRun atOne = quadratureThroughAGainChange(gain, UNITY_GAIN, UNITY_GAIN);
+std::vector<double> gainThrough(Gain gain, const GainSteps& steps) {
+    const QuadratureRun run = quadratureThroughAGainChange(gain, steps);
+    const QuadratureRun atZero = quadratureThroughAGainChange(gain, heldAt(0.0f));
+    const QuadratureRun atOne = quadratureThroughAGainChange(gain, heldAt(UNITY_GAIN));
     std::vector<double> read;
     for (size_t n = gainChangeFrame() - 1; n < gainReadEndFrame(); ++n) {
         const size_t frame = n + readLagOf(gain);
@@ -1687,11 +1721,17 @@ std::vector<double> gainThroughAStep(Gain gain, float before, float after) {
     return read;
 }
 
+std::vector<double> gainThroughAStep(Gain gain, float before, float after) {
+    return gainThrough(gain, {before, after, std::nullopt});
+}
+
 // ---- T16a criterion 1: no kink at the start of a gain change.
 
 // The first frame of a two-stage glide moves (1 - keep)^2 of the step, under 1e-5 at every legal smoothing time
 // (keep of each stage over ln(100) / 6.638 of the time); a one-pole's moves (1 - keep), 2e-3 at 50 ms and still 2e-4
-// at the longest legal 500 ms. The reads are exact to well under 1e-6 of the step.
+// at the longest legal 500 ms. The same holds for a change of the target during a glide: the slope of the two-stage
+// glide changes there by (1 - keep)^2 of the change of the target, a one-pole's by (1 - keep) of it. The glide's own
+// bend between two frames is about 1e-6 of the step there, and the reads are exact to well under 1e-6 of the step.
 constexpr double FIRST_FRAME_SHARE_OF_STEP_MAX = 1e-4;
 
 void assertTheGlideStartsFlat(Gain gain) {
@@ -1703,17 +1743,41 @@ void assertTheGlideStartsFlat(Gain gain) {
                  firstFrameShare, FIRST_FRAME_SHARE_OF_STEP_MAX);
 }
 
+// From GAIN_LOW towards GAIN_HIGH, then back to GAIN_LOW during the glide: the gain's slope (its first difference)
+// barely changes across that block boundary.
+void assertARetargetDuringTheGlideMakesNoKink(Gain gain) {
+    const std::vector<double> read = gainThrough(gain, {GAIN_LOW, GAIN_HIGH, GAIN_LOW});
+    const double targetChange = asDouble(GAIN_HIGH) - asDouble(GAIN_LOW);
+    // read[i] is the gain after i frames of the glide; the retarget's first frame is RETARGET_AFTER_FRAMES + 1.
+    const size_t first = RETARGET_AFTER_FRAMES + 1;
+    const double slopeBefore = read[first - 1] - read[first - 2];
+    const double slopeAfter = read[first] - read[first - 1];
+    const double kinkShare = std::fabs(slopeAfter - slopeBefore) / targetChange;
+    if (!(kinkShare <= FIRST_FRAME_SHARE_OF_STEP_MAX))
+        failWith("%s: a retarget during the glide changes its slope by %.3g of the change, at most %.3g allowed",
+                 nameOf(gain), kinkShare, FIRST_FRAME_SHARE_OF_STEP_MAX);
+}
+
 void testASendChangeStartsWithoutAKink() { assertTheGlideStartsFlat(Gain::Send); }
 
 void testAFeedbackChangeStartsWithoutAKink() { assertTheGlideStartsFlat(Gain::Feedback); }
 
 void testALevelChangeStartsWithoutAKink() { assertTheGlideStartsFlat(Gain::Level); }
 
+void testASendRetargetDuringAGlideMakesNoKink() { assertARetargetDuringTheGlideMakesNoKink(Gain::Send); }
+
+void testAFeedbackRetargetDuringAGlideMakesNoKink() { assertARetargetDuringTheGlideMakesNoKink(Gain::Feedback); }
+
+void testALevelRetargetDuringAGlideMakesNoKink() { assertARetargetDuringTheGlideMakesNoKink(Gain::Level); }
+
 // ---- T16a criterion 2: the smoothing times keep their meaning.
 
 // The two-stage glide of a step is within 1 % after the configured time, T fs frames: (1 + x) e^-x = 0.01 at x =
 // 6.638 time constants of a stage, each stage's time constant T / 6.638. In whole frames the first within 1 % is the
-// configured time rounded either way; the reads lag by under 0.01 frame.
+// configured time rounded either way; the reads lag by under 0.01 frame. The "not yet" side is checked one frame
+// before, not a few, on purpose: it is the sharpest check that holds (at 50 ms the glide is at 1.0019 % of the step
+// one frame before the configured time and at 0.9993 % on it, 2e-5 of the step either side of 1 %, against reads
+// exact to under 1e-6), and a margin of more frames would let a glide that many frames too short pass.
 constexpr size_t GLIDE_ARRIVAL_TOLERANCE_FRAMES = 1;
 
 bool isWithinOnePercent(double read, double before, double after) {
@@ -1765,20 +1829,19 @@ void assertNeverPassesTheTarget(Gain gain, float before, float after) {
     }
 }
 
-void testTheSendNeverPassesItsTarget() {
-    assertNeverPassesTheTarget(Gain::Send, GAIN_LOW, GAIN_HIGH);
-    assertNeverPassesTheTarget(Gain::Send, GAIN_HIGH, GAIN_LOW);
-}
+void testTheSendGoingUpNeverPassesItsTarget() { assertNeverPassesTheTarget(Gain::Send, GAIN_LOW, GAIN_HIGH); }
 
-void testTheFeedbackNeverPassesItsTarget() {
-    assertNeverPassesTheTarget(Gain::Feedback, GAIN_LOW, GAIN_HIGH);
+void testTheSendGoingDownNeverPassesItsTarget() { assertNeverPassesTheTarget(Gain::Send, GAIN_HIGH, GAIN_LOW); }
+
+void testTheFeedbackGoingUpNeverPassesItsTarget() { assertNeverPassesTheTarget(Gain::Feedback, GAIN_LOW, GAIN_HIGH); }
+
+void testTheFeedbackGoingDownNeverPassesItsTarget() {
     assertNeverPassesTheTarget(Gain::Feedback, GAIN_HIGH, GAIN_LOW);
 }
 
-void testTheLevelNeverPassesItsTarget() {
-    assertNeverPassesTheTarget(Gain::Level, GAIN_LOW, GAIN_HIGH);
-    assertNeverPassesTheTarget(Gain::Level, GAIN_HIGH, GAIN_LOW);
-}
+void testTheLevelGoingUpNeverPassesItsTarget() { assertNeverPassesTheTarget(Gain::Level, GAIN_LOW, GAIN_HIGH); }
+
+void testTheLevelGoingDownNeverPassesItsTarget() { assertNeverPassesTheTarget(Gain::Level, GAIN_HIGH, GAIN_LOW); }
 
 // T9c criterion 16: the delay has no default tape character; whoever builds it says which.
 static_assert(!std::is_constructible_v<TapeDelay, float*, uint32_t*, size_t>,
@@ -1845,10 +1908,16 @@ void runTapeDelayTests() {
     RUN_TEST(testASendChangeStartsWithoutAKink);
     RUN_TEST(testAFeedbackChangeStartsWithoutAKink);
     RUN_TEST(testALevelChangeStartsWithoutAKink);
+    RUN_TEST(testASendRetargetDuringAGlideMakesNoKink);
+    RUN_TEST(testAFeedbackRetargetDuringAGlideMakesNoKink);
+    RUN_TEST(testALevelRetargetDuringAGlideMakesNoKink);
     RUN_TEST(testTheSendSmoothingTimeIsTheTimeToWithinOnePercent);
     RUN_TEST(testTheFeedbackSmoothingTimeIsTheTimeToWithinOnePercent);
     RUN_TEST(testTheLevelSmoothingTimeIsTheTimeToWithinOnePercent);
-    RUN_TEST(testTheSendNeverPassesItsTarget);
-    RUN_TEST(testTheFeedbackNeverPassesItsTarget);
-    RUN_TEST(testTheLevelNeverPassesItsTarget);
+    RUN_TEST(testTheSendGoingUpNeverPassesItsTarget);
+    RUN_TEST(testTheSendGoingDownNeverPassesItsTarget);
+    RUN_TEST(testTheFeedbackGoingUpNeverPassesItsTarget);
+    RUN_TEST(testTheFeedbackGoingDownNeverPassesItsTarget);
+    RUN_TEST(testTheLevelGoingUpNeverPassesItsTarget);
+    RUN_TEST(testTheLevelGoingDownNeverPassesItsTarget);
 }
