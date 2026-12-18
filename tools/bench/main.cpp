@@ -109,7 +109,8 @@ fx::test::Signal signalFor(BenchInput input, float seconds) {
     const size_t frames = fx::test::framesFor(seconds);
     if (frames == 0) return {};
     switch (input) {
-        case BenchInput::Vowel: return fx::test::vowel(frames, fx::device::BENCH_VOWEL_HZ, fx::device::BENCH_VOWEL_PEAK);
+        case BenchInput::Vowel:
+            return fx::test::vowel(frames, fx::device::BENCH_VOWEL_HZ, fx::device::BENCH_VOWEL_PEAK);
         case BenchInput::Noise: return fx::test::whiteNoise(frames, FULL_SCALE, NOISE_SEED);
         case BenchInput::Silence: break;
     }

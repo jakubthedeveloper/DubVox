@@ -38,7 +38,8 @@ float onePeriodPeak() {
     return peak;
 }
 
-// The normalising search is slow, so it runs once, not in every constructor.
+// The normalising search is slow, so it runs once, not in every constructor. The static is a cached
+// constant, not state: it never changes after the first call, which happens outside the timed part.
 float vowelGain() {
     static const float gain = BENCH_VOWEL_PEAK * PEAK_SAFETY / onePeriodPeak();
     return gain;

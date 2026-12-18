@@ -39,3 +39,4 @@ Claude's tests run on the rig of [docs/hardware-testing.md](../hardware-testing.
 
 - First timed blocks (cold cache after building a box), highest over the runs: `-Os` 424,315 to 529,781 cycles, `-O2` 283,023 to 386,173.
 - **Verdict for D3:** with `-Os` every block of every case misses the deadline; with `-O2` the average fits but every block is over the 70 % target, and `glide` misses the deadline in 378 blocks (the read head's search after a TIME jump). Even silence costs about 91 % with `-O2`: the cost is almost all per sample, whatever the signal. The architect's estimate before measuring was 80 to 100 % at `-Os`.
+- Repeat with the round 2 firmware (`8acfdc5`, `-O2`): every case within 0.2 points of the table above (glide 120.1 %, 379 blocks over the deadline), so the bench repeats to within a few hundred cycles. The bench task's stack: 6,720 of 8,192 bytes never used, so the deepest `setPanel` plus `process` call needs under 1.5 KB.

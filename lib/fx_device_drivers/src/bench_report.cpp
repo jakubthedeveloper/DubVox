@@ -11,10 +11,12 @@ constexpr uint32_t TENTHS_PER_PERCENT = 10;
 }  // namespace
 
 void printBenchHeader(const char* buildName, uint32_t cpuMhz, uint32_t stackFreeBytes) {
-    Serial.printf("bench build=%s cpu_mhz=%u block_frames=%u deadline_cycles=%u target_cycles=%u runs=%u stack_free_bytes=%u\n", buildName,
-                  static_cast<unsigned>(cpuMhz), static_cast<unsigned>(fx::audio::BLOCK_FRAMES),
-                  static_cast<unsigned>(audio_budget::DEADLINE_CYCLES), static_cast<unsigned>(audio_budget::TARGET_CYCLES),
-                  static_cast<unsigned>(bench::RUNS), static_cast<unsigned>(stackFreeBytes));
+    Serial.printf(
+        "bench build=%s cpu_mhz=%u block_frames=%u deadline_cycles=%u target_cycles=%u runs=%u"
+        " stack_free_bytes=%u\n",
+        buildName, static_cast<unsigned>(cpuMhz), static_cast<unsigned>(fx::audio::BLOCK_FRAMES),
+        static_cast<unsigned>(audio_budget::DEADLINE_CYCLES), static_cast<unsigned>(audio_budget::TARGET_CYCLES),
+        static_cast<unsigned>(bench::RUNS), static_cast<unsigned>(stackFreeBytes));
 }
 
 void printBenchCase(const char* name, const BlockCycles& cycles) {
