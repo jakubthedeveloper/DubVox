@@ -13,8 +13,8 @@ FX_HOT void WetChain::apply(const FxParameters& parameters) {
     delay_.setDelayMs(parameters.delayMs);
     delay_.setFeedback(parameters.feedback);
     delay_.setLevel(parameters.delayLevel);
-    repeatTone_.set(parameters.toneHz, parameters.toneAmount);
-    voiceTone_.set(parameters.toneHz, parameters.toneAmount);
+    repeatTone_.set(parameters.toneHz, parameters.toneAmount, parameters.toneResonance);
+    voiceTone_.set(parameters.toneHz, parameters.toneAmount, parameters.toneResonance);
     plate_.set(parameters.reverbLevel, parameters.reverbDecaySeconds);
 }
 

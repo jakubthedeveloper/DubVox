@@ -11,6 +11,7 @@
 #include "fx_config.h"
 #include "generators.h"
 #include "panel/panel_state.h"
+#include "panel/panel_voicing.h"
 #include "render_target.h"
 #include "targets.h"
 
@@ -103,7 +104,7 @@ void assertOneRepeatOfAnImpulse(float send, float time) {
     // Nothing before the repeat, and the repeat on its frame: the arrival stays exact.
     for (size_t n = 0; n < repeatFrame; ++n) TEST_ASSERT_TRUE_MESSAGE(wet[n] == 0.0f, "something before the repeat");
     TEST_ASSERT_TRUE_MESSAGE(wet[repeatFrame] != 0.0f, "no repeat on its frame");
-    assertSameSamples(delayedBy(sentIntoTheDelay(voice, send), delayFramesAt(time)), wet);
+    assertSameSamples(delayedBy(sentIntoTheDelay(voice, fx::panel::sendCurveFor(send)), delayFramesAt(time)), wet);
 }
 
 Signal noiseAt(float level) { return fx::test::whiteNoise(fx::test::framesFor(NOISE_SECONDS), level, NOISE_SEED); }

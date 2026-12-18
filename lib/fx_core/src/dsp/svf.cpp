@@ -15,6 +15,9 @@ constexpr float SAMPLE_RATE_HZ = static_cast<float>(fx::audio::SAMPLE_RATE_HZ);
 constexpr float HIGHEST_CORNER_HZ = fx::audio::HIGHEST_CORNER_PER_SAMPLE_RATE * SAMPLE_RATE_HZ;
 // k = 1 / Q, Q = 1 / sqrt(2): the Butterworth damping.
 constexpr float BUTTERWORTH_DAMPING = 1.41421356237f;
+constexpr float BUTTERWORTH_Q = 0.70710678118f;
+// The highest quality factor a caller can ask for: far past any resonance of the box, still stable.
+constexpr float HIGHEST_Q = 10.0f;
 
 // Not above 0 (also NaN) is 0 Hz: g = 0, the integrators hold their state.
 FX_HOT float cornerKeptInRange(float hz) { return hz > 0.0f ? std::min(hz, HIGHEST_CORNER_HZ) : 0.0f; }
@@ -28,9 +31,19 @@ FX_HOT float normalOrZero(float x) { return std::fabs(x) < std::numeric_limits<f
 // VA Filter Design, ch. 4, the TPT SVF; Cytomic's SvfLinearTrapezoidal coefficients a1, a2, a3).
 FX_HOT void Svf::setCornerHz(float hz) {
     const float g = std::tan(PI * cornerKeptInRange(hz) / SAMPLE_RATE_HZ);
-    a1_ = 1.0f / (1.0f + g * (g + BUTTERWORTH_DAMPING));
+    setCoefficients(g, BUTTERWORTH_DAMPING);
+}
+
+FX_HOT void Svf::setCornerHz(float hz, float q) {
+    const float g = std::tan(PI * cornerKeptInRange(hz) / SAMPLE_RATE_HZ);
+    setCoefficients(g, q > BUTTERWORTH_Q ? 1.0f / std::min(q, HIGHEST_Q) : BUTTERWORTH_DAMPING);
+}
+
+FX_HOT void Svf::setCoefficients(float g, float damping) {
+    a1_ = 1.0f / (1.0f + g * (g + damping));
     a2_ = g * a1_;
     a3_ = g * a2_;
+    damping_ = damping;
 }
 
 // Cytomic's SvfLinearTrapezoidal tick: the band-pass v1 and low-pass v2 from the two integrator states, which are
@@ -41,7 +54,7 @@ FX_HOT void Svf::process(float input) {
     const float v2 = ic2_ + a2_ * ic1_ + a3_ * v3;
     advanceStates(2.0f * v1 - ic1_, 2.0f * v2 - ic2_);
     lowpass_ = v2;
-    highpass_ = input - BUTTERWORTH_DAMPING * v1 - v2;
+    highpass_ = input - damping_ * v1 - v2;
 }
 
 // The states are fed back, so they are flushed, as a pair: in a decay at a low corner ic1 is about g times ic2 (g is

@@ -40,6 +40,19 @@ static_assert(TIME_AT_KNOB_MAX_MS >= 10.0f && TIME_AT_KNOB_MAX_MS <= 3000.0f,
               "TIME_AT_KNOB_MAX_MS must be between 10 and 3000");
 static_assert(TIME_AT_KNOB_MIN_MS != TIME_AT_KNOB_MAX_MS, "the TIME knob must change the delay time");
 
+// The SEND knob's curve (2026-12-19): the send gain rises fast at the start of the knob and slowly at the end, with a
+// soft knee in the middle. The slope of the curve goes from the steep one to the flat one through a smoothstep
+// centred on SEND_KNEE_CENTER and SEND_KNEE_HALF_WIDTH to each side of it; the curve is then scaled to end exactly
+// at 1. The slope at the start is this many times the slope at the end (about 1.6 and 0.4 of a straight line at 4).
+inline constexpr float SEND_CURVE_SLOPE_RATIO = 4.0f;
+static_assert(SEND_CURVE_SLOPE_RATIO >= 1.0f && SEND_CURVE_SLOPE_RATIO <= 10.0f,
+              "SEND_CURVE_SLOPE_RATIO must be between 1 (a straight line) and 10");
+inline constexpr float SEND_KNEE_CENTER = 0.5f;
+inline constexpr float SEND_KNEE_HALF_WIDTH = 0.25f;
+static_assert(SEND_KNEE_HALF_WIDTH > 0.0f && SEND_KNEE_CENTER - SEND_KNEE_HALF_WIDTH >= 0.0f &&
+                  SEND_KNEE_CENTER + SEND_KNEE_HALF_WIDTH <= 1.0f,
+              "the knee of the SEND curve must lie inside the knob");
+
 // The send gain with the pedal fully down; the pedal moves the send from here (down) to SEND (up). With SEND below
 // this the pedal works in reverse.
 inline constexpr float PEDAL_MIN = 0.0f;
@@ -192,12 +205,19 @@ inline constexpr int TONE_COEFFICIENT_FRAMES = 16;
 static_assert(TONE_COEFFICIENT_FRAMES >= 1 && TONE_COEFFICIENT_FRAMES <= 64 &&
                   fx::audio::BLOCK_FRAMES % TONE_COEFFICIENT_FRAMES == 0,
               "TONE_COEFFICIENT_FRAMES must be between 1 and 64 and a divisor of BLOCK_FRAMES");
+// The resonance of the TONE high-pass (2026-12-19): the quality factor Q of the high-pass at the middle of the knob,
+// where the resonance is full; the Butterworth's 0.707 at both ends of the knob. The blend with the input makes the
+// peak at the corner gentler than Q: about +3.9 dB at 2.2, near 0.7 of the knob.
+inline constexpr float TONE_Q_AT_RESONANCE_PEAK = 2.2f;
+static_assert(TONE_Q_AT_RESONANCE_PEAK >= 0.71f && TONE_Q_AT_RESONANCE_PEAK <= 3.0f,
+              "TONE_Q_AT_RESONANCE_PEAK must be between the Butterworth's 0.71 and 3");
 // Not a tuning value: the most a sample peak can grow through TONE, for the bounds on sample peaks after it. A steady
-// sine never gains, but an edge can: TONE's impulse response, (1 - amount) plus amount times the two-pole Butterworth
-// high-pass's, sums in magnitude to at most 2.43 (the high-pass's at the lowest corner; less at higher corners).
-inline constexpr float TONE_PEAK_GAIN_BOUND = 2.5f;
-static_assert(TONE_PEAK_GAIN_BOUND >= 2.43f && TONE_PEAK_GAIN_BOUND <= 3.0f,
-              "TONE_PEAK_GAIN_BOUND must cover the 2.43 of the two-pole Butterworth high-pass, and at most 3");
+// sine never gains more than the resonance's peak, but an edge can grow more: TONE's impulse response, (1 - amount)
+// plus amount times the resonant high-pass's, sums in magnitude to at most about 2.95 along the knob (2.43 without the
+// resonance, at the lowest corner). Measured by a test over the knob.
+inline constexpr float TONE_PEAK_GAIN_BOUND = 3.2f;
+static_assert(TONE_PEAK_GAIN_BOUND >= 2.43f && TONE_PEAK_GAIN_BOUND <= 3.5f,
+              "TONE_PEAK_GAIN_BOUND must cover the 2.43 of the Butterworth high-pass, and at most 3.5");
 }  // namespace fx::tone
 
 namespace fx::output {

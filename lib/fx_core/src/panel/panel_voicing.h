@@ -8,6 +8,10 @@ namespace fx::panel {
 // NaN and anything below 0 read as 0 (the pedal down), anything above 1 as 1, an unknown mode as SONG.
 fx::effects::FxParameters parametersFor(const PanelState& panel);
 
+// The send gain the SEND knob asks for: fast at the start of the knob, slow at the end, a soft knee in the middle
+// (SEND_CURVE_SLOPE_RATIO, SEND_KNEE_CENTER, SEND_KNEE_HALF_WIDTH). Exactly 0 at 0 and exactly 1 at 1, rising strictly.
+float sendCurveFor(float send);
+
 // The delay send from the SEND knob and the pedal: exactly `send` at pedal 1, exactly `pedalMin` at pedal 0.
 float sendFor(float send, float pedal, float pedalMin);
 

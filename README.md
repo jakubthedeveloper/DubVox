@@ -2,7 +2,7 @@
 
 A tabletop effects box for voice and melodica (delay, tone and reverb, with an analog dry path), built on the ESP32 Audio Kit.
 
-The project is still in development and is not ready to use yet.
+This is the first playable version of the device. It goes to music tests now: the sound and the controls are still being tuned by ear, and the hardware (the analog board and the codec level) is not finished, so expect changes.
 
 ## Building and testing
 

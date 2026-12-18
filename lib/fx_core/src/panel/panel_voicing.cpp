@@ -35,6 +35,9 @@ FX_HOT float toneHzFor(float tone) {
 // octaves; at the minimum the box is exactly flat.
 FX_HOT float toneAmountFor(float tone) { return tone; }
 
+// The resonance of the TONE filter is full in the middle of the knob and exactly 0 at both ends: 4 t (1 - t).
+FX_HOT float toneResonanceFor(float tone) { return 4.0f * tone * (1.0f - tone); }
+
 // Trial (2026-12-18): SPACE sets only the level of the reverb; its length is always the longest. (The spec, section 6,
 // has SPACE raise the level and the length together; the straight line from PLATE_DECAY_AT_SPACE_MIN_S is the way back.)
 // The level is an audio taper, so the lower half of the knob is gentle; exact at both ends. A reading outside the knob, or NaN, gives none below and full
@@ -82,17 +85,45 @@ FX_HOT float onExponentialCurve(float knob, float atKnobMin, float atKnobMax) {
     return atKnobMin * std::pow(atKnobMax / atKnobMin, knob);
 }
 
+// The integral of a slope that goes from SEND_CURVE_SLOPE_RATIO to 1 through a smoothstep over the knee (the integral
+// of the smoothstep, 3u^2 - 2u^3, is u^3 - u^4 / 2 of the knee's width), divided by its value at 1 so the curve ends
+// at exactly 1.
+namespace {
+FX_HOT constexpr float integralOfTheSlopeAt(float x) {
+    constexpr float KNEE_START = fx::delay::SEND_KNEE_CENTER - fx::delay::SEND_KNEE_HALF_WIDTH;
+    constexpr float KNEE_WIDTH = 2.0f * fx::delay::SEND_KNEE_HALF_WIDTH;
+    float flattened = 0.0f;  // the integral of the smoothstep from 0 to x: 0 before the knee, then growing
+    if (x <= KNEE_START) {
+        flattened = 0.0f;
+    } else if (x < KNEE_START + KNEE_WIDTH) {
+        const float u = (x - KNEE_START) / KNEE_WIDTH;
+        flattened = KNEE_WIDTH * (u * u * u - 0.5f * u * u * u * u);
+    } else {
+        flattened = 0.5f * KNEE_WIDTH + (x - KNEE_START - KNEE_WIDTH);
+    }
+    return fx::delay::SEND_CURVE_SLOPE_RATIO * x + (1.0f - fx::delay::SEND_CURVE_SLOPE_RATIO) * flattened;
+}
+}  // namespace
+
+FX_HOT float sendCurveFor(float send) {
+    if (!(send > 0.0f)) return 0.0f;
+    if (send >= 1.0f) return 1.0f;
+    constexpr float AT_THE_TOP = integralOfTheSlopeAt(1.0f);
+    return integralOfTheSlopeAt(send) / AT_THE_TOP;
+}
+
 FX_HOT float sendFor(float send, float pedal, float pedalMin) { return onStraightLine(pedal, pedalMin, send); }
 
 FX_HOT fx::effects::FxParameters parametersFor(const PanelState& reading) {
     const PanelState panel = panelWithinTheKnobs(reading);
     fx::effects::FxParameters parameters;
-    parameters.sendGain = sendFor(panel.send, panel.pedal, fx::delay::PEDAL_MIN);
+    parameters.sendGain = sendFor(sendCurveFor(panel.send), panel.pedal, fx::delay::PEDAL_MIN);
     parameters.delayMs = delayMsFor(panel.time);
     parameters.feedback = feedbackFor(panel.feedback, panel.mode);
     parameters.delayLevel = delayLevelFor(panel.level);
     parameters.toneHz = toneHzFor(panel.tone);
     parameters.toneAmount = toneAmountFor(panel.tone);
+    parameters.toneResonance = toneResonanceFor(panel.tone);
     parameters.reverbLevel = reverbLevelFor(panel.space);
     parameters.reverbDecaySeconds = reverbDecaySecondsFor();
     return parameters;

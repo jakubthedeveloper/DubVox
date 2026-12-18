@@ -300,10 +300,12 @@ constexpr float SEND_FOR_PEDAL = 0.8f;
 constexpr float PEDAL_HALF = 0.5f;
 constexpr float TIME_HALF = 0.5f;
 
-void testRepeatLevelIsProportionalToSendWithThePedalUnplugged() {
+void testRepeatLevelFollowsTheSendCurveWithThePedalUnplugged() {
     const float low = repeatLevelOf(delayOnly(SEND_LOW, KNOB_MAX));
     const float high = repeatLevelOf(delayOnly(SEND_HIGH, KNOB_MAX));
-    assertRatioWithin("level at SEND 0.6 over level at SEND 0.3", 2.0, asDouble(high / low), LEVEL_RATIO_TOLERANCE);
+    assertRatioWithin("level at SEND 0.6 over level at SEND 0.3",
+                      asDouble(fx::panel::sendCurveFor(SEND_HIGH) / fx::panel::sendCurveFor(SEND_LOW)),
+                      asDouble(high / low), LEVEL_RATIO_TOLERANCE);
 }
 
 Signal levelBurstThrough(const PanelState& panel) {
@@ -512,7 +514,7 @@ void testSendJumpingInOneBlockMakesNoClick() {
     const size_t moveFrame = blockAligned(framesOf(MOVE_AT_SECONDS));
     const Signal output =
         toneThroughAMoveAt(delayOnly(SEND_BEFORE_JUMP, KNOB_MAX), delayOnly(SEND_AFTER_JUMP, KNOB_MAX), moveFrame);
-    assertLevelRatioAcrossTheMove(output, moveFrame, asDouble(SEND_AFTER_JUMP / SEND_BEFORE_JUMP));
+    assertLevelRatioAcrossTheMove(output, moveFrame, asDouble(fx::panel::sendCurveFor(SEND_AFTER_JUMP) / fx::panel::sendCurveFor(SEND_BEFORE_JUMP)));
     assertNoClick(output, VOICE_TONE_HZ * fx::test::CLICK_FMAX_PER_TONE);
 }
 
@@ -520,7 +522,7 @@ void testPedalJumpingDownInOneBlockMakesNoClick() {
     const size_t moveFrame = blockAligned(framesOf(MOVE_AT_SECONDS));
     const PanelState up = delayOnly(SEND_AFTER_JUMP, KNOB_MAX);
     const Signal output = toneThroughAMoveAt(up, withPedal(up, KNOB_MIN), moveFrame);
-    assertLevelRatioAcrossTheMove(output, moveFrame, asDouble(PEDAL_MIN / SEND_AFTER_JUMP));
+    assertLevelRatioAcrossTheMove(output, moveFrame, asDouble(PEDAL_MIN / fx::panel::sendCurveFor(SEND_AFTER_JUMP)));
     assertNoClick(output, VOICE_TONE_HZ * fx::test::CLICK_FMAX_PER_TONE);
 }
 
@@ -778,7 +780,7 @@ void testTheSendCutsTheLowEnd() {
 }  // namespace
 
 void runDelayPanelTests() {
-    RUN_TEST(testRepeatLevelIsProportionalToSendWithThePedalUnplugged);
+    RUN_TEST(testRepeatLevelFollowsTheSendCurveWithThePedalUnplugged);
     RUN_TEST(testSendAtZeroGivesExactZeros);
     RUN_TEST(testPedalAtZeroGivesTheSendOfPedalMin);
     RUN_TEST(testPedalInBetweenFollowsTheFormula);
