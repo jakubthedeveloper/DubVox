@@ -6,6 +6,7 @@
 #include "dsp/flush_to_zero.h"
 #include "dsp/frames.h"
 #include "fx_config.h"
+#include "fx_hot.h"
 
 namespace fx::dsp {
 namespace {
@@ -27,13 +28,13 @@ void Smoother::setTimeMs(float msToWithinOnePercent) {
     keep_ = msToWithinOnePercent > 0.0f ? onePoleKeepPerFrame(msToWithinOnePercent) : 0.0f;
 }
 
-void Smoother::reset(float value) {
+FX_HOT void Smoother::reset(float value) {
     target_ = value;
     value_ = value;
     isSet_ = true;
 }
 
-void Smoother::setTarget(float target) {
+FX_HOT void Smoother::setTarget(float target) {
     if (!isSet_) {
         reset(target);
         return;
@@ -43,12 +44,12 @@ void Smoother::setTarget(float target) {
 
 // target + keep (value - target): the distance shrinks by keep and keeps its sign, so the value never passes the
 // target, also with rounding. The value is fed back, so it is flushed: towards 0 it ends in exact 0.
-float Smoother::next() {
+FX_HOT float Smoother::next() {
     value_ = flushToZero(target_ + keep_ * (value_ - target_));
     return value_;
 }
 
-float Smoother::value() const { return value_; }
+FX_HOT float Smoother::value() const { return value_; }
 
 TwoStageSmoother::TwoStageSmoother(float startValue) {
     first_.reset(startValue);
@@ -65,7 +66,7 @@ void TwoStageSmoother::setTimeMs(float msToWithinOnePercent, int framesPerStep) 
     second_.setTimeMs(stageMsPerStep);
 }
 
-void TwoStageSmoother::setTarget(float target) {
+FX_HOT void TwoStageSmoother::setTarget(float target) {
     if (!isSet_) {
         first_.reset(target);
         second_.reset(target);
@@ -77,10 +78,10 @@ void TwoStageSmoother::setTarget(float target) {
 
 // Each stage only moves towards its target and never past it, so the glide never overshoots either; a target of 0
 // ends in exact 0 in both stages.
-float TwoStageSmoother::next() {
+FX_HOT float TwoStageSmoother::next() {
     second_.setTarget(first_.next());
     return second_.next();
 }
 
-float TwoStageSmoother::value() const { return second_.value(); }
+FX_HOT float TwoStageSmoother::value() const { return second_.value(); }
 }  // namespace fx::dsp

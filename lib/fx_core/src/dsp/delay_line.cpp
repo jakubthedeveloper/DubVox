@@ -2,6 +2,8 @@
 
 #include <algorithm>
 
+#include "fx_hot.h"
+
 namespace fx::dsp {
 namespace {
 bool isEmpty(const float* memory, size_t frames) { return memory == nullptr || frames == 0; }
@@ -14,13 +16,13 @@ DelayLine::DelayLine(float* memory, size_t frames)
 
 // Circular buffer with a moving write index (the standard ring-buffer delay line, e.g. Zoelzer, DAFX ch. 2);
 // a compare instead of a modulo keeps the index cheap and inside the memory.
-void DelayLine::write(float sample) {
+FX_HOT void DelayLine::write(float sample) {
     if (frames_ == 0) return;
     latest_ = (latest_ + 1 == frames_) ? 0 : latest_ + 1;
     memory_[latest_] = sample;
 }
 
-float DelayLine::read(size_t delayFrames) const {
+FX_HOT float DelayLine::read(size_t delayFrames) const {
     if (frames_ == 0) return 0.0f;
     const size_t index = (delayFrames <= latest_) ? latest_ - delayFrames : latest_ + frames_ - delayFrames;
     return memory_[index];
@@ -28,11 +30,11 @@ float DelayLine::read(size_t delayFrames) const {
 
 // Before the write the latest sample is one frame older than it will be after it, so the delay reads one less.
 // At least 1 frame, so the current input is never part of a feedback path.
-float DelayLine::readBeforeWrite(size_t delayFrames) const {
+FX_HOT float DelayLine::readBeforeWrite(size_t delayFrames) const {
     return read(std::max<size_t>(1, std::min(delayFrames, longestDelay())) - 1);
 }
 
-size_t DelayLine::frames() const { return frames_; }
+FX_HOT size_t DelayLine::frames() const { return frames_; }
 
-size_t DelayLine::longestDelay() const { return frames_ == 0 ? 0 : frames_ - 1; }
+FX_HOT size_t DelayLine::longestDelay() const { return frames_ == 0 ? 0 : frames_ - 1; }
 }  // namespace fx::dsp

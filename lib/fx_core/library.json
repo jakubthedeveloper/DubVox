@@ -1,0 +1,8 @@
+{
+  "name": "fx_core",
+  "version": "0.1.0",
+  "description": "The hardware-free FX core of the VocalFxBox: DSP, effects, panel mapping and the control core's logic",
+  "build": {
+    "extraScript": "esp32_fast_build.py"
+  }
+}

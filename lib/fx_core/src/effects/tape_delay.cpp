@@ -7,6 +7,7 @@
 #include "dsp/cubic_saturation.h"
 #include "dsp/soft_clip.h"
 #include "fx_config.h"
+#include "fx_hot.h"
 
 namespace fx::effects {
 namespace {
@@ -32,7 +33,7 @@ constexpr float FULL_SEND = 1.0f;
 
 // NaN fails the comparison and gives 0, as a negative value does; infinity gives the maximum. A NaN target would stay
 // in its smoother for good and poison everything after it, the loop included.
-float keptBetweenZeroAnd(float maximum, float value) { return value > 0.0f ? std::min(value, maximum) : 0.0f; }
+FX_HOT float keptBetweenZeroAnd(float maximum, float value) { return value > 0.0f ? std::min(value, maximum) : 0.0f; }
 
 // The lowest rate for anything not above it, NaN included; the highest for anything above that.
 float rateKeptInRange(float hz) {
@@ -86,10 +87,10 @@ TapeDelay::Memory TapeDelay::usable(Memory memory) {
     return isUsable ? memory : Memory{};
 }
 
-void TapeDelay::setDelayMs(float delayMs) { motor_.setTargetDelayFrames(delayFramesFor(delayMs)); }
+FX_HOT void TapeDelay::setDelayMs(float delayMs) { motor_.setTargetDelayFrames(delayFramesFor(delayMs)); }
 
 // Not std::clamp: an empty line has a longest delay of 0, below the shortest; it reads 0 at any delay.
-size_t TapeDelay::delayFramesFor(float delayMs) const {
+FX_HOT size_t TapeDelay::delayFramesFor(float delayMs) const {
     return std::max(SHORTEST_DELAY_FRAMES, std::min(fx::dsp::framesForMs(delayMs), longestDelay_));
 }
 
@@ -112,18 +113,18 @@ size_t TapeDelay::longestDelayOf(const fx::dsp::DelayLine& line, bool wobbles) {
     return fits;
 }
 
-void TapeDelay::setSendGain(float sendGain) { sendGain_.setTarget(keptBetweenZeroAnd(FULL_SEND, sendGain)); }
+FX_HOT void TapeDelay::setSendGain(float sendGain) { sendGain_.setTarget(keptBetweenZeroAnd(FULL_SEND, sendGain)); }
 
-void TapeDelay::setFeedback(float loopGain) {
+FX_HOT void TapeDelay::setFeedback(float loopGain) {
     feedback_.setTarget(keptBetweenZeroAnd(fx::delay::CHAOS_FEEDBACK_MAX, loopGain));
 }
 
-void TapeDelay::setLevel(float level) { level_.setTarget(keptBetweenZeroAnd(fx::delay::DELAY_LEVEL_MAX, level)); }
+FX_HOT void TapeDelay::setLevel(float level) { level_.setTarget(keptBetweenZeroAnd(fx::delay::DELAY_LEVEL_MAX, level)); }
 
 // The motor moves the tape on (wavering by the wobble), the head finds what passes it now, and the frame is recorded
 // with its tape position. The repeat is read before the write (the loop never holds the current input): at a steady
 // time and without wobble a sample that enters at frame n comes out at n + the delay in whole frames.
-float TapeDelay::process(float voice) {
+FX_HOT float TapeDelay::process(float voice) {
     const uint32_t now = motor_.advance(wobble_.next());
     const float repeat = repeatAt(head_.follow(now, positions_));
     line_.write(loopInput(voice, repeat));
@@ -132,25 +133,25 @@ float TapeDelay::process(float voice) {
 }
 
 // What the line takes: the sent voice and the fed-back repeat. It is fed back, so it is flushed.
-float TapeDelay::loopInput(float voice, float repeat) { return fx::dsp::flushToZero(sent(voice) + fedBack(repeat)); }
+FX_HOT float TapeDelay::loopInput(float voice, float repeat) { return fx::dsp::flushToZero(sent(voice) + fedBack(repeat)); }
 
-float TapeDelay::sent(float voice) { return sendHighpass_.process(sendGain_.next() * voice); }
+FX_HOT float TapeDelay::sent(float voice) { return sendHighpass_.process(sendGain_.next() * voice); }
 
 // The one read of the delay. Silence while the tape since the first frame recorded is shorter than the heads' gap.
-float TapeDelay::repeatAt(const std::optional<fx::dsp::ReadPoint>& point) const {
+FX_HOT float TapeDelay::repeatAt(const std::optional<fx::dsp::ReadPoint>& point) const {
     return point ? Interpolator::at(line_, *point) : 0.0f;
 }
 
 // A feedback delay with filters in its loop (the tape echo model, e.g. Zoelzer, DAFX ch. 2): both filters only cut,
 // so with a loop gain below 1 every frequency dies out; the clip bounds the loop when the gain is above 1.
-float TapeDelay::fedBack(float repeat) {
+FX_HOT float TapeDelay::fedBack(float repeat) {
     return saturated(feedback_.next() * loopHighpass_.process(loopLowpass_.process(repeat)));
 }
 
 // The tape's saturation, the cubic, or the T9a knee for the delay without a tape character.
-float TapeDelay::saturated(float loop) const {
+FX_HOT float TapeDelay::saturated(float loop) const {
     return saturation_ == LoopSaturation::Cubic ? LOOP_CUBIC.process(loop) : LOOP_KNEE.process(loop);
 }
 
-float TapeDelay::atLevel(float repeat) { return level_.next() * repeat; }
+FX_HOT float TapeDelay::atLevel(float repeat) { return level_.next() * repeat; }
 }  // namespace fx::effects

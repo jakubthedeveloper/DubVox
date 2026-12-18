@@ -5,6 +5,7 @@
 #include <utility>
 
 #include "dsp/flush_to_zero.h"
+#include "fx_hot.h"
 
 namespace fx::effects {
 namespace {
@@ -100,10 +101,10 @@ std::array<Allpass, sizeof...(I)> diffusersIn(const Pieces& pieces, std::index_s
 }
 
 // NaN gives 0: silent.
-float levelKeptInRange(float level) { return level > 0.0f ? std::min(level, 1.0f) : 0.0f; }
+FX_HOT float levelKeptInRange(float level) { return level > 0.0f ? std::min(level, 1.0f) : 0.0f; }
 
 // NaN fails the comparison and gets the shortest; infinity gets the longest. The decay gain then stays in [0, 1).
-float decayKeptInRange(float decaySeconds) {
+FX_HOT float decayKeptInRange(float decaySeconds) {
     return decaySeconds > fx::plate::PLATE_SHORTEST_DECAY_S ? std::min(decaySeconds, fx::plate::PLATE_LONGEST_DECAY_S)
                                                             : fx::plate::PLATE_SHORTEST_DECAY_S;
 }
@@ -111,12 +112,12 @@ float decayKeptInRange(float decaySeconds) {
 // The decay gain of each branch, g = 10^(-1.5 L / (fs T60)): a tank cycle of L frames passes it twice, so the tank
 // falls by 10^(-3) in T60 seconds (Moorer's rule, "About this reverberation business", 1979, on Dattorro's tank).
 // Flushed: at the shortest decays it would be a denormal.
-float decayGainFor(float decaySeconds) {
+FX_HOT float decayGainFor(float decaySeconds) {
     return flushToZero(
         std::pow(10.0f, DECAY_DECADES_PER_PASS * TANK_CYCLE_FRAMES / (SAMPLE_RATE_HZ * decaySeconds)));
 }
 // The paper's decay diffusion 2: the decay gain plus a step, kept between a floor and a ceiling.
-float decayDiffusionFor(float decay) {
+FX_HOT float decayDiffusionFor(float decay) {
     return std::clamp(decay + fx::plate::PLATE_DECAY_DIFFUSION_2_ABOVE_DECAY, fx::plate::PLATE_DECAY_DIFFUSION_2_MIN,
                       fx::plate::PLATE_DECAY_DIFFUSION_2_MAX);
 }
@@ -124,10 +125,10 @@ float decayDiffusionFor(float decay) {
 // The Schroeder allpass's line takes x + g y = (1 - g^2) x + g d; the paper's lattice (Dattorro 1997, figure 1) takes
 // x + g d from its own line. So this line holds (1 - g^2) times the paper's, which its output taps read: the taps are
 // scaled back by 1 / (1 - g^2).
-float paperNodeScale(float gain) { return 1.0f / (1.0f - gain * gain); }
+FX_HOT float paperNodeScale(float gain) { return 1.0f / (1.0f - gain * gain); }
 
 // Each branch takes the diffused input with the end of the other branch added.
-float branchInput(float diffusedInput, float otherBranchEnd) { return diffusedInput + otherBranchEnd; }
+FX_HOT float branchInput(float diffusedInput, float otherBranchEnd) { return diffusedInput + otherBranchEnd; }
 }  // namespace
 
 PlateReverb::TankBranch::TankBranch(float* memory, size_t branch)
@@ -144,19 +145,19 @@ PlateReverb::TankBranch::TankBranch(float* memory, size_t branch)
     modulated_.setGain(-fx::plate::PLATE_DECAY_DIFFUSION_1);
 }
 
-void PlateReverb::TankBranch::setDecay(float decay) { decay_ = decay; }
+FX_HOT void PlateReverb::TankBranch::setDecay(float decay) { decay_ = decay; }
 
-void PlateReverb::TankBranch::setDiffusionFor(float decay) {
+FX_HOT void PlateReverb::TankBranch::setDiffusionFor(float decay) {
     const float diffusion = decayDiffusionFor(decay);
     allpass_.setGain(diffusion);
     allpassTapScale_ = paperNodeScale(diffusion);
 }
 
-float PlateReverb::TankBranch::end() const { return secondDelay_.readBeforeWrite(secondDelayFrames_); }
+FX_HOT float PlateReverb::TankBranch::end() const { return secondDelay_.readBeforeWrite(secondDelayFrames_); }
 
 // Dattorro's tank half: modulated allpass, delay, damping, decay gain, allpass, delay. Every value written into a line
 // or kept for the next frame is flushed, so a silent tail ends in exact zeros.
-void PlateReverb::TankBranch::process(float input, float offsetFrames) {
+FX_HOT void PlateReverb::TankBranch::process(float input, float offsetFrames) {
     const float modulated = modulated_.process(input, offsetFrames);
     const float delayed = firstDelay_.readBeforeWrite(firstDelayFrames_);
     firstDelay_.write(flushToZero(modulated));
@@ -165,14 +166,14 @@ void PlateReverb::TankBranch::process(float input, float offsetFrames) {
 }
 
 // The paper's damping, a one-pole low-pass y = (1 - d) x + d y[-1]: gain 1 at DC.
-float PlateReverb::TankBranch::damped(float delayed) {
+FX_HOT float PlateReverb::TankBranch::damped(float delayed) {
     damped_ = flushToZero(delayed + fx::plate::PLATE_DAMPING * (damped_ - delayed));
     return damped_;
 }
 
-float PlateReverb::TankBranch::decayed(float dampedDelayed) const { return decay_ * dampedDelayed; }
+FX_HOT float PlateReverb::TankBranch::decayed(float dampedDelayed) const { return decay_ * dampedDelayed; }
 
-float PlateReverb::TankBranch::tap(PlateTapLine line, size_t frames) const {
+FX_HOT float PlateReverb::TankBranch::tap(PlateTapLine line, size_t frames) const {
     switch (line) {
         case PlateTapLine::FirstDelay: return firstDelay_.read(frames);
         case PlateTapLine::Allpass: return allpassTapScale_ * allpass_.tap(frames);
@@ -198,13 +199,13 @@ PlateReverb::PlateReverb(const std::array<float*, MEMORY_PIECES>& pieces, float 
 }
 
 // The decay glides as the tank's decay gain: its pow runs here, once per block, for the target only.
-void PlateReverb::set(float level, float decaySeconds) {
+FX_HOT void PlateReverb::set(float level, float decaySeconds) {
     level_.setTarget(levelKeptInRange(level));
     decayGain_.setTarget(decayGainFor(decayKeptInRange(decaySeconds)));
 }
 
 // Dattorro's plate (figure 1): the diffused input goes into both branches, each with the other's end added.
-float PlateReverb::process(float input) {
+FX_HOT float PlateReverb::process(float input) {
     followDecay();
     const float diffusedInput = diffused(bandLimited(dcBlocker_.process(input)));
     const float leftEnd = branches_[0].end();
@@ -219,7 +220,7 @@ float PlateReverb::process(float input) {
 // (the glide never overshoots), each below 1, and the diffusion stays between its floor and ceiling, so the tank stays
 // stable while they move. The first frame after construction takes the diffusion too, so the first panel is heard at
 // once.
-void PlateReverb::followDecay() {
+FX_HOT void PlateReverb::followDecay() {
     const float decay = decayGain_.next();
     const bool diffusionUpdate = framesToDiffusionUpdate_ == 0;
     for (TankBranch& branch : branches_) {
@@ -231,23 +232,23 @@ void PlateReverb::followDecay() {
 }
 
 // On the summed taps, before the level, so level 0 still gives exact zeros at once. Off, the taps pass as they are.
-float PlateReverb::highCut(float plate) { return highCutOn_ ? highCut_.process(plate) : plate; }
+FX_HOT float PlateReverb::highCut(float plate) { return highCutOn_ ? highCut_.process(plate) : plate; }
 
 // The paper's bandwidth, a one-pole low-pass y = b x + (1 - b) y[-1]; its state is fed back, so it is flushed.
-float PlateReverb::bandLimited(float input) {
+FX_HOT float PlateReverb::bandLimited(float input) {
     bandLimited_ = flushToZero(input + (1.0f - fx::plate::PLATE_BANDWIDTH) * (bandLimited_ - input));
     return bandLimited_;
 }
 
-float PlateReverb::diffused(float input) {
+FX_HOT float PlateReverb::diffused(float input) {
     float diffused = input;
     for (Allpass& diffuser : diffusers_) diffused = diffuser.process(diffused);
     return diffused;
 }
 
-float PlateReverb::modulationOffset(size_t branch) { return EXCURSION_FRAMES * modulation_[branch].next(); }
+FX_HOT float PlateReverb::modulationOffset(size_t branch) { return EXCURSION_FRAMES * modulation_[branch].next(); }
 
-float PlateReverb::sumOfTaps() const {
+FX_HOT float PlateReverb::sumOfTaps() const {
     float sum = 0.0f;
     for (const PlateTap& tap : fx::plate::PLATE_OUTPUT_TAPS) {
         sum += tap.sign * branches_[tap.branch].tap(tap.line, tap.frames);
@@ -256,5 +257,5 @@ float PlateReverb::sumOfTaps() const {
 }
 
 // At level 0 the glide ends in exact 0, so the output is exact zeros (or -0) whatever the tank holds.
-float PlateReverb::leveled(float plate) { return level_.next() * plate; }
+FX_HOT float PlateReverb::leveled(float plate) { return level_.next() * plate; }
 }  // namespace fx::effects

@@ -4,6 +4,7 @@
 #include <cmath>
 
 #include "fx_config.h"
+#include "fx_hot.h"
 
 namespace fx::dsp {
 namespace {
@@ -42,13 +43,13 @@ TapeWobble::TapeWobble(const Settings& settings, uint32_t seed)
 }
 
 // Low-passed white noise, scaled and kept within its depth.
-float TapeWobble::drift() {
+FX_HOT float TapeWobble::drift() {
     return std::clamp(driftScale_ * driftLowpass_.process(noise_.next()), -driftDepth_, driftDepth_);
 }
 
 // The clamp comes last, so rounding in the sum never takes the deviation past the depths. With every depth 0 the work
 // is skipped: the result would be 0 anyway.
-float TapeWobble::next() {
+FX_HOT float TapeWobble::next() {
     if (depthSum_ == 0.0f) return 0.0f;
     const float deviation = wowDepth_ * wow_.next() + flutterDepth_ * flutter_.next() + drift();
     return std::clamp(deviation, -depthSum_, depthSum_);

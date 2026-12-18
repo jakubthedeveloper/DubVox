@@ -3,21 +3,22 @@
 #include <cmath>
 
 #include "fx_config.h"
+#include "fx_hot.h"
 
 namespace fx::panel {
 namespace {
 // Equal ratio per turn of the knob, so a musical ratio of times is the same turn anywhere on it.
-float delayMsFor(float time) {
+FX_HOT float delayMsFor(float time) {
     return onExponentialCurve(time, fx::delay::TIME_AT_KNOB_MIN_MS, fx::delay::TIME_AT_KNOB_MAX_MS);
 }
 
 // An audio taper: most of the useful range is not in the bottom quarter of the knob. Exact at both ends.
-float delayLevelFor(float level) {
+FX_HOT float delayLevelFor(float level) {
     return fx::delay::DELAY_LEVEL_MAX * std::pow(level, fx::delay::LEVEL_CURVE_EXPONENT);
 }
 
 // Below FEEDBACK_SHARED_KNOB_RANGE both modes are the same line; above it each goes on to its own limit.
-float feedbackFor(float feedbackKnob, DelayMode mode) {
+FX_HOT float feedbackFor(float feedbackKnob, DelayMode mode) {
     const float range = fx::delay::FEEDBACK_SHARED_KNOB_RANGE;
     if (feedbackKnob <= range) return onStraightLine(feedbackKnob / range, 0.0f, fx::delay::FEEDBACK_AT_SHARED_TOP);
     const float limit = mode == DelayMode::Song ? fx::delay::SONG_FEEDBACK_MAX : fx::delay::CHAOS_FEEDBACK_MAX;
@@ -25,30 +26,30 @@ float feedbackFor(float feedbackKnob, DelayMode mode) {
 }
 
 // Equal ratio per turn, so an octave is the same turn of the knob anywhere on it.
-float toneHzFor(float tone) {
+FX_HOT float toneHzFor(float tone) {
     return onExponentialCurve(tone, fx::tone::TONE_AT_KNOB_MIN_HZ, fx::tone::TONE_AT_KNOB_MAX_HZ);
 }
 
 // A straight line: the share of the high-pass in TONE's blend grows evenly with the knob, while the corner rises in
 // octaves; at the minimum the box is exactly flat.
-float toneAmountFor(float tone) { return tone; }
+FX_HOT float toneAmountFor(float tone) { return tone; }
 
 // SPACE raises the level and the length of the reverb together (spec section 6). The level is an audio taper, so the
 // lower half of the knob is gentle; exact at both ends. A reading outside the knob, or NaN, gives none below and full
 // above, so the plate always gets a level it can take.
-float reverbLevelFor(float space) {
+FX_HOT float reverbLevelFor(float space) {
     if (!(space > 0.0f)) return 0.0f;
     if (space >= 1.0f) return 1.0f;
     return std::pow(space, fx::plate::SPACE_LEVEL_CURVE_EXPONENT);
 }
 
-float reverbDecaySecondsFor(float space) {
+FX_HOT float reverbDecaySecondsFor(float space) {
     return onStraightLine(space, fx::plate::PLATE_DECAY_AT_SPACE_MIN_S, fx::plate::PLATE_DECAY_AT_SPACE_MAX_S);
 }
 
 // A knob reading kept in 0..1: NaN and anything below 0 give 0 (the knob at its minimum, the pedal down, which sends
 // least), anything above 1 gives 1. The core does not trust the panel it is given.
-float withinTheKnob(float reading) {
+FX_HOT float withinTheKnob(float reading) {
     if (!(reading > 0.0f)) return 0.0f;
     if (reading > 1.0f) return 1.0f;
     return reading;
@@ -56,7 +57,7 @@ float withinTheKnob(float reading) {
 
 // Every knob and the pedal kept within 0..1, and a mode that is not CHAOS is SONG, the one that never self-oscillates.
 // A reading in range is unchanged, bit for bit.
-PanelState panelWithinTheKnobs(const PanelState& reading) {
+FX_HOT PanelState panelWithinTheKnobs(const PanelState& reading) {
     PanelState panel;
     panel.send = withinTheKnob(reading.send);
     panel.time = withinTheKnob(reading.time);
@@ -71,19 +72,19 @@ PanelState panelWithinTheKnobs(const PanelState& reading) {
 }  // namespace
 
 // The "precise" lerp (1 - t) a + t b: exact at both ends whichever end is larger, which a + t (b - a) is not.
-float onStraightLine(float knob, float atKnobMin, float atKnobMax) {
+FX_HOT float onStraightLine(float knob, float atKnobMin, float atKnobMax) {
     return (1.0f - knob) * atKnobMin + knob * atKnobMax;
 }
 
 // a (b / a)^t is exactly a at t = 0, but a * (b / a) need not round back to b, so the end at 1 is returned as given.
-float onExponentialCurve(float knob, float atKnobMin, float atKnobMax) {
+FX_HOT float onExponentialCurve(float knob, float atKnobMin, float atKnobMax) {
     if (knob == 1.0f) return atKnobMax;
     return atKnobMin * std::pow(atKnobMax / atKnobMin, knob);
 }
 
-float sendFor(float send, float pedal, float pedalMin) { return onStraightLine(pedal, pedalMin, send); }
+FX_HOT float sendFor(float send, float pedal, float pedalMin) { return onStraightLine(pedal, pedalMin, send); }
 
-fx::effects::FxParameters parametersFor(const PanelState& reading) {
+FX_HOT fx::effects::FxParameters parametersFor(const PanelState& reading) {
     const PanelState panel = panelWithinTheKnobs(reading);
     fx::effects::FxParameters parameters;
     parameters.sendGain = sendFor(panel.send, panel.pedal, fx::delay::PEDAL_MIN);

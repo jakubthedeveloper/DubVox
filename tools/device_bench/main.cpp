@@ -1,5 +1,5 @@
 // The on-device CPU bench: runs the shared bench cases through the whole box on the real memory and reports how many
-// CPU cycles a block takes against the deadline. Build: `make device-bench` (-Os) or `make device-bench-o2`.
+// CPU cycles a block takes against the deadline. Build: `make device-bench`.
 #include <Arduino.h>
 #include <esp_cpu.h>
 
@@ -12,6 +12,7 @@
 #include "device/bench_signal.h"
 #include "device/block_cycles.h"
 #include "device_config.h"
+#include "fx_build.h"
 #include "fx_config.h"
 #include "panel/vocal_fx_box.h"
 
@@ -25,11 +26,6 @@ using fx::panel::VocalFxBox;
 
 constexpr size_t BLOCK_FRAMES = fx::audio::BLOCK_FRAMES;
 constexpr uint32_t NOISE_SEED = 1;
-#ifdef FX_BENCH_O2
-constexpr const char* BUILD_NAME = "O2";
-#else
-constexpr const char* BUILD_NAME = "Os";
-#endif
 
 // Namespace-level state lives as long as the firmware by design: the core memory is never freed, as in src/main.cpp.
 fx::device::CoreMemory coreMemory;
@@ -94,7 +90,7 @@ void runAllCases() {
 
 void printReport() {
     const auto& cases = fx::device::benchCases();
-    fx::device::printBenchHeader(BUILD_NAME, getCpuFrequencyMhz(), uxTaskGetStackHighWaterMark(nullptr));
+    fx::device::printBenchHeader(fx::buildName(), getCpuFrequencyMhz(), uxTaskGetStackHighWaterMark(nullptr));
     for (size_t c = 0; c < cases.size(); ++c) fx::device::printBenchCase(cases[c].name, results[c]);
     fx::device::printBenchDone();
 }

@@ -4,6 +4,7 @@
 
 #include "dsp/flush_to_zero.h"
 #include "fx_config.h"
+#include "fx_hot.h"
 
 namespace fx::dsp {
 namespace {
@@ -29,7 +30,7 @@ void QuadratureOscillator::setRateHz(float hz) {
 // as the point plus a small step. Every PULL_EVERY_FRAMES frames one Newton step of 1 / sqrt(r^2) around 1,
 // g = (3 - r^2) / 2, pulls the point back onto the unit circle: the radius error shrinks from e to about 1.5 e^2, so
 // rounding never adds up. The point is fed back from frame to frame, so both coordinates are flushed.
-float QuadratureOscillator::next() {
+FX_HOT float QuadratureOscillator::next() {
     const float value = x_;
     const float x = x_ + (cosineMinusOne_ * x_ + sine_ * y_);
     const float y = y_ + (cosineMinusOne_ * y_ - sine_ * x_);
@@ -39,7 +40,7 @@ float QuadratureOscillator::next() {
     return value;
 }
 
-void QuadratureOscillator::pullOntoTheCircle() {
+FX_HOT void QuadratureOscillator::pullOntoTheCircle() {
     const float pull = THREE_HALVES - HALF * (x_ * x_ + y_ * y_);
     x_ = flushToZero(x_ * pull);
     y_ = flushToZero(y_ * pull);
