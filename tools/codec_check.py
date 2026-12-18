@@ -25,6 +25,10 @@ Usage:
   pio run -e codec_check -t upload
   python3 tools/codec_check.py [--device hw:ZEDi10] [--play-channel 1] [--record-channel 1]
 
+Before measuring, the script checks that both USB devices are there and that a short sine goes
+the whole way (USB -> mixer -> box input -> codec -> box output -> mixer -> USB), and stops with
+the failing segment named otherwise. See docs/hardware-testing.md.
+
 Recordings, the report and a response plot go to renders/codec-check/ (git-ignored).
 Needs numpy, arecord and aplay (alsa-utils).
 """
@@ -75,6 +79,10 @@ REFERENCE_HZ = 1000.0
 HARMONIC_BAND_HZ = (500.0, 2000.0)
 NOISE_BAND_HZ = (20.0, 20000.0)
 HUM_HZ = (50.0, 100.0, 150.0)
+# Preflight: the sine must stand this far above the idle level at the codec and above the noise in
+# the recording.
+PATH_CHECK_SECONDS = 2.0
+PATH_MARGIN_DB = 20.0
 
 
 # ---- Serial link to the firmware
@@ -313,6 +321,46 @@ def noise_report(recorded):
     return float(db(rms)), hum
 
 
+# ---- Preflight: the hardware is connected and the signal goes the whole way
+
+
+def check_devices(args):
+    if not os.path.exists(args.port):
+        raise RuntimeError(f"no serial port {args.port}: is the box connected over USB?")
+    cards = subprocess.run(["aplay", "-l"], capture_output=True, text=True).stdout
+    card = args.device.split(":", 1)[-1].split(",")[0]
+    if f"[{card}]" not in cards:
+        raise RuntimeError(f"no ALSA card {card} for {args.device}: is the mixer connected over USB? (aplay -l)")
+
+
+def tone_above_surroundings_db(recorded):
+    """How far the test sine stands above the noise next to it, in the middle of the recording."""
+    middle = recorded[int(0.8 * SAMPLE_RATE): int(0.8 * SAMPLE_RATE) + SAMPLE_RATE]
+    power = np.abs(np.fft.rfft(middle * np.hanning(len(middle)))) ** 2
+    frequencies = np.fft.rfftfreq(len(middle), 1 / SAMPLE_RATE)
+    tone = np.sum(power[np.abs(frequencies - SINE_HZ) <= 5])
+    around = (np.abs(frequencies - SINE_HZ) > 20) & (np.abs(frequencies - SINE_HZ) <= 300)
+    return float(10 * np.log10(max(tone, 1e-30) / max(np.median(power[around]) * 11, 1e-30)))
+
+
+def check_path(args, firmware, idle_rms, out):
+    """Plays a short sine and checks each half of the path: USB to the codec input (seen by the
+    firmware) and the box output to the USB recording."""
+    recorded, span = play_and_record(args, sine(args.level, PATH_CHECK_SECONDS), out, "path-check")
+    (out / "path-check.wav").unlink()
+    at_codec = median_of(firmware.levels_between(span[0] + 0.6, span[1] - 0.3), "in_rms") - idle_rms
+    if not at_codec >= PATH_MARGIN_DB:
+        raise RuntimeError(
+            f"the test sine does not reach the box input (codec level {at_codec:+.1f} dB over idle): check the "
+            f"USB output {args.play_channel}, the mixer channel it feeds, its aux send and the cable to the box")
+    at_recording = tone_above_surroundings_db(recorded)
+    if not at_recording >= PATH_MARGIN_DB:
+        raise RuntimeError(
+            f"the box output does not reach the recording ({at_recording:+.1f} dB over the noise): check the "
+            f"cable from the box, the mixer channel and USB input {args.record_channel}")
+    return at_codec, at_recording
+
+
 # ---- Report
 
 
@@ -367,9 +415,12 @@ def main():
 
     out = Path(args.out)
     out.mkdir(parents=True, exist_ok=True)
+    check_devices(args)
     firmware = Firmware(args.port)
     status = firmware.wait_for_level()
     delay_s = status.get("delay_ms", 250.0) / 1000.0
+    firmware.set_wet(True)
+    at_codec, at_recording = check_path(args, firmware, status.get("in_rms", -120.0), out)
     report = []
 
     def say(line=""):
@@ -379,6 +430,8 @@ def main():
     say(f"Codec check, {time.strftime('%Y-%m-%d %H:%M')}")
     say(f"device {args.device}, play channel {args.play_channel}, record channel {args.record_channel}, "
         f"test level {args.level:.1f} dBFS peak, firmware delay {delay_s * 1000:.0f} ms")
+    say(f"path check: the sine is {at_codec:.0f} dB over idle at the codec and {at_recording:.0f} dB over the noise "
+        f"in the recording")
     say()
 
     # Noise with the wet path off and on.
