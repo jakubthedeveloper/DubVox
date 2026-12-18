@@ -1,5 +1,6 @@
 #include <unity.h>
 
+void runAudioBlockTests();
 void runBenchCasesTests();
 void runBenchSignalTests();
 void runBlockCyclesTests();
@@ -16,6 +17,7 @@ void tearDown() {}
 
 int main() {
     UNITY_BEGIN();
+    runAudioBlockTests();
     runBenchCasesTests();
     runBenchSignalTests();
     runBlockCyclesTests();

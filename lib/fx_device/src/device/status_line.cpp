@@ -3,11 +3,12 @@
 #include <cmath>
 #include <cstdio>
 
+#include "device/sample_format.h"
 #include "device_config.h"
 
 namespace fx::device {
 namespace {
-constexpr float FULL_SCALE = 32768.0f;
+constexpr float FULL_SCALE = static_cast<float>(SIXTEEN_BIT_FULL_SCALE);
 constexpr float SILENCE_DBFS = -120.0f;
 constexpr float DECIBELS_PER_DECADE_OF_AMPLITUDE = 20.0f;
 

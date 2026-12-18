@@ -3,70 +3,60 @@
 #include <Arduino.h>
 
 #include "device/console_command.h"
-#include "device/input_meter.h"
 #include "device/status_line.h"
 #include "device_config.h"
 
 namespace fx::device {
 namespace {
 constexpr size_t LINE_CAPACITY = 256;
+}  // namespace
 
-// The console task's state: the latest finished period, and whether the stack line was printed.
-struct Console {
-    ConsoleLink link;
-    LevelReport latest{};
-    bool stackLinePrinted = false;
-};
-
-Console console;
-
-void printStatus() {
+void ConsoleTask::printStatus() const {
     char line[LINE_CAPACITY];
-    formatStatusLine(console.latest, console.link.wet->load(std::memory_order_relaxed), line, sizeof(line));
+    formatStatusLine(latest_, link_.wet->load(std::memory_order_relaxed), line, sizeof(line));
     Serial.println(line);
 }
 
-void printStackLineOnce() {
-    if (console.stackLinePrinted) return;
-    console.stackLinePrinted = true;
-    Serial.printf("tasks audio_stack_free=%u console_stack_free=%u\n",
-                  static_cast<unsigned>(uxTaskGetStackHighWaterMark(console.link.audioTask)),
-                  static_cast<unsigned>(uxTaskGetStackHighWaterMark(nullptr)));
+void ConsoleTask::printStackLineOnce() {
+    if (stackLinePrinted_) return;
+    stackLinePrinted_ = true;
+    Serial.printf("tasks audio_stack_free=%u console_stack_free=%u drain_blocks=%u\n",
+                  static_cast<unsigned>(uxTaskGetStackHighWaterMark(link_.audioTask)),
+                  static_cast<unsigned>(uxTaskGetStackHighWaterMark(nullptr)),
+                  static_cast<unsigned>(latest_.drainBlocks));
 }
 
-void answerReport() {
+void ConsoleTask::answerReport() {
     LevelReport report;
-    if (xQueueReceive(console.link.reports, &report, pdMS_TO_TICKS(diagnostics::CONSOLE_POLL_MS)) != pdTRUE) return;
-    console.latest = report;
+    if (xQueueReceive(link_.reports, &report, pdMS_TO_TICKS(diagnostics::CONSOLE_POLL_MS)) != pdTRUE) return;
+    latest_ = report;
     printStatus();
     printStackLineOnce();
 }
 
-void obey(ConsoleCommand command) {
-    switch (command) {
-        case ConsoleCommand::WetOn: console.link.wet->store(true, std::memory_order_relaxed); break;
-        case ConsoleCommand::WetOff: console.link.wet->store(false, std::memory_order_relaxed); break;
-        case ConsoleCommand::Status: break;
-        case ConsoleCommand::None: return;
+void ConsoleTask::answerCommands() {
+    while (Serial.available() > 0) {
+        switch (consoleCommandFor(Serial.read())) {
+            case ConsoleCommand::WetOn: link_.wet->store(true, std::memory_order_relaxed); break;
+            case ConsoleCommand::WetOff: link_.wet->store(false, std::memory_order_relaxed); break;
+            case ConsoleCommand::Status: break;
+            case ConsoleCommand::None: continue;
+        }
+        printStatus();
     }
-    printStatus();
 }
 
-void answerCommands() {
-    while (Serial.available() > 0) obey(consoleCommandFor(Serial.read()));
-}
-
-[[noreturn]] void consoleTask(void*) {
+void ConsoleTask::loop() {
     for (;;) {
         answerReport();
         answerCommands();
     }
 }
-}  // namespace
 
-bool startConsole(const ConsoleLink& link) {
-    console.link = link;
-    return xTaskCreatePinnedToCore(consoleTask, "console", diagnostics::CONSOLE_TASK_STACK_BYTES, nullptr,
+void ConsoleTask::run(void* self) { static_cast<ConsoleTask*>(self)->loop(); }
+
+bool ConsoleTask::start() {
+    return xTaskCreatePinnedToCore(run, "console", diagnostics::CONSOLE_TASK_STACK_BYTES, this,
                                    diagnostics::CONSOLE_TASK_PRIORITY, nullptr,
                                    diagnostics::CONSOLE_TASK_CORE) == pdPASS;
 }

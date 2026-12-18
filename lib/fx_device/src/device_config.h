@@ -38,6 +38,7 @@ static_assert(SELF_CHECK_SILENCE_MS >= 100 && SELF_CHECK_SILENCE_MS <= 10000,
 inline constexpr bool CONSOLE = true;
 inline constexpr int CONSOLE_TASK_CORE = 0;
 inline constexpr unsigned CONSOLE_TASK_PRIORITY = 2;
+static_assert(CONSOLE_TASK_CORE == 0 || CONSOLE_TASK_CORE == 1, "the ESP32 has cores 0 and 1");
 static_assert(CONSOLE_TASK_PRIORITY >= 1 && CONSOLE_TASK_PRIORITY <= 5, "the console stays a low priority task");
 inline constexpr uint32_t CONSOLE_TASK_STACK_BYTES = 4096;
 static_assert(CONSOLE_TASK_STACK_BYTES >= 2048 && CONSOLE_TASK_STACK_BYTES <= 16384,
@@ -55,6 +56,8 @@ static_assert(REPORT_PERIOD_BLOCKS == 345, "500 ms is 345 blocks of 64 frames");
 
 // The board's wiring (this board is wired as RudeBox's, not as the module's specification) and the ES8388's address.
 namespace board {
+// The ESP32's GPIO numbers run 0 to 39.
+inline constexpr int GPIO_COUNT = 40;
 inline constexpr int MCLK_PIN = 0;
 inline constexpr int BCLK_PIN = 27;
 inline constexpr int LRCK_PIN = 25;
@@ -62,12 +65,24 @@ inline constexpr int DATA_OUT_PIN = 26;  // to the codec's DSDIN
 inline constexpr int DATA_IN_PIN = 35;   // from the codec's ASDOUT
 inline constexpr int CODEC_SDA_PIN = 33;
 inline constexpr int CODEC_SCL_PIN = 32;
+static_assert(MCLK_PIN >= 0 && MCLK_PIN < GPIO_COUNT && BCLK_PIN >= 0 && BCLK_PIN < GPIO_COUNT &&
+                  LRCK_PIN >= 0 && LRCK_PIN < GPIO_COUNT && DATA_OUT_PIN >= 0 && DATA_OUT_PIN < GPIO_COUNT &&
+                  DATA_IN_PIN >= 0 && DATA_IN_PIN < GPIO_COUNT && CODEC_SDA_PIN >= 0 && CODEC_SDA_PIN < GPIO_COUNT &&
+                  CODEC_SCL_PIN >= 0 && CODEC_SCL_PIN < GPIO_COUNT,
+              "every pin is a GPIO number of the ESP32");
+// The codec's I2C is the ESP32's second controller (the first stays free).
+inline constexpr int CODEC_I2C_PORT = 1;
+static_assert(CODEC_I2C_PORT == 0 || CODEC_I2C_PORT == 1, "the ESP32 has I2C controllers 0 and 1");
+// A register read is one byte.
+inline constexpr uint8_t CODEC_REGISTER_BYTES = 1;
 inline constexpr uint32_t CODEC_I2C_FREQUENCY_HZ = 400000;
 static_assert(CODEC_I2C_FREQUENCY_HZ >= 100000 && CODEC_I2C_FREQUENCY_HZ <= 400000,
               "the codec's I2C runs at 100 to 400 kHz");
 inline constexpr uint8_t CODEC_ADDRESS = 0x10;
+static_assert(CODEC_ADDRESS < 0x80, "an I2C address has 7 bits");
 // The on-board power amplifier stays off.
 inline constexpr int POWER_AMPLIFIER_PIN = 21;
+static_assert(POWER_AMPLIFIER_PIN >= 0 && POWER_AMPLIFIER_PIN < GPIO_COUNT, "the amplifier pin is a GPIO number");
 }  // namespace board
 
 // The audio path through the codec: I2S buffers, the audio task.
@@ -79,6 +94,7 @@ static_assert(DMA_DESCRIPTORS >= 2 && DMA_DESCRIPTORS <= 8, "the I2S driver take
 inline constexpr uint32_t DMA_FRAMES = 64;
 static_assert(DMA_FRAMES == fx::audio::BLOCK_FRAMES, "a read or write is one DMA buffer: DMA_FRAMES == BLOCK_FRAMES");
 inline constexpr size_t SLOTS = 2;
+static_assert(SLOTS == 2, "the codec sends and takes stereo frames");
 // Slot 1 is the codec's right ADC: LINE IN on RINPUT2.
 inline constexpr size_t INPUT_SLOT = 1;
 static_assert(INPUT_SLOT < SLOTS, "the input slot is one of the frame's slots");
@@ -86,10 +102,16 @@ static_assert(INPUT_SLOT < SLOTS, "the input slot is one of the frame's slots");
 inline constexpr uint32_t I2S_TIMEOUT_MS = 10;
 static_assert(I2S_TIMEOUT_MS >= 2 && I2S_TIMEOUT_MS <= 100, "the I2S timeout is 2 to 100 ms");
 inline constexpr int TASK_CORE = 1;
+static_assert(TASK_CORE == 0 || TASK_CORE == 1, "the ESP32 has cores 0 and 1");
 // Below the 24 of the ESP-IDF timer and system tasks.
 inline constexpr unsigned TASK_PRIORITY = 20;
 static_assert(TASK_PRIORITY < 24, "the audio task stays below the system tasks");
 inline constexpr uint32_t TASK_STACK_BYTES = 8192;
+static_assert(TASK_STACK_BYTES >= 2048 && TASK_STACK_BYTES <= 32768, "the audio stack is 2048 to 32768 bytes");
+// The drain stops after this many blocks even if data keeps coming: a few times the queue's depth.
+inline constexpr uint32_t DRAIN_BLOCKS_MAX = 4 * DMA_DESCRIPTORS;
+static_assert(DRAIN_BLOCKS_MAX >= DMA_DESCRIPTORS && DRAIN_BLOCKS_MAX <= 64,
+              "the drain may take at least the queued blocks, and not forever");
 // The I2S part of the round trip, in frames.
 inline constexpr uint32_t PIPELINE_FRAMES = DMA_DESCRIPTORS * DMA_FRAMES;
 static_assert(PIPELINE_FRAMES == 256, "4 buffers of 64 frames are 256 frames, 5.80 ms");
@@ -124,6 +146,7 @@ namespace bench {
 inline constexpr uint32_t RUNS = 3;
 static_assert(RUNS >= 1 && RUNS <= 10, "the bench runs each case 1 to 10 times");
 inline constexpr int TASK_CORE = 1;
+static_assert(TASK_CORE == 0 || TASK_CORE == 1, "the ESP32 has cores 0 and 1");
 // Below the 24 of the ESP-IDF timer and system tasks.
 inline constexpr unsigned TASK_PRIORITY = 20;
 static_assert(TASK_PRIORITY < 24, "the bench task stays below the system tasks");

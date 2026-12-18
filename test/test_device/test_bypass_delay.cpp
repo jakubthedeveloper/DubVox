@@ -44,8 +44,10 @@ void testWetOffGivesExactZerosWhileTheLineKeepsRunning() {
     const size_t frames = roundUpToBlocks(DELAY + 3 * BLOCK);
     const auto input = fx::test::impulse(frames, 10, IMPULSE_HEIGHT);
     std::vector<float> output(frames, 1.0f);
-    // Wet off for the first 10,000 frames, which the impulse enters and (at 10,010) does not leave; wet on after.
-    const size_t wetOffBlocks = 10000 / BLOCK;
+    // Wet off for the first blocks, long enough to span the impulse's entry (frame 10) but not its exit (frame
+    // 10 + DELAY); wet on after, so the impulse leaves while wet is on.
+    const size_t wetOffBlocks = (DELAY - 2 * BLOCK) / BLOCK;
+    static_assert(DELAY > 3 * BLOCK, "the delay spans several blocks");
     for (size_t block = 0; block * BLOCK < frames; ++block) {
         delay.process(&input[block * BLOCK], &output[block * BLOCK], BLOCK, block >= wetOffBlocks);
     }

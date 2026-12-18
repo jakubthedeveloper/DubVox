@@ -6,19 +6,37 @@
 #include <atomic>
 
 #include "core_memory.h"
+#include "device/input_meter.h"
 
 namespace fx::device {
 // What the console task shares with the audio task. All of it lives as long as the firmware.
 struct ConsoleLink {
-    QueueHandle_t reports;       // a one-slot queue of LevelReport, written by the audio task with xQueueOverwrite
-    std::atomic<bool>* wet;      // the wet flag the audio task reads once per block
-    TaskHandle_t audioTask;      // for its stack high-water mark
+    QueueHandle_t reports;   // a one-slot queue of LevelReport, written by the audio task with xQueueOverwrite
+    std::atomic<bool>* wet;  // the wet flag the audio task reads once per block
+    TaskHandle_t audioTask;  // for its stack high-water mark
 };
 
-// Starts the console task (core and priority in device_config.h). It blocks on the report queue between polls of the
-// serial input, prints the status line when a period finishes and answers the commands w, x and s. False when the task
-// could not be created.
-bool startConsole(const ConsoleLink& link);
+// The console task: blocks on the report queue between polls of the serial input, prints the status line when a period
+// finishes and answers the commands w, x and s. Owned by the caller, which keeps it for the firmware's lifetime.
+class ConsoleTask {
+ public:
+    explicit ConsoleTask(ConsoleLink link) : link_(link) {}
+
+    // Starts the task (core and priority in device_config.h). False when it could not be created.
+    bool start();
+
+ private:
+    static void run(void* self);
+    [[noreturn]] void loop();
+    void answerReport();
+    void answerCommands();
+    void printStatus() const;
+    void printStackLineOnce();
+
+    ConsoleLink link_;
+    LevelReport latest_{};
+    bool stackLinePrinted_ = false;
+};
 
 // `ready ...` with the sample rate, the delay and the internal heap after everything started.
 void printReady(HeapSnapshot heap);

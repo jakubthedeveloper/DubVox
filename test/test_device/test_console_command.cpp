@@ -18,11 +18,11 @@ void testEveryOtherCharacterIsIgnored() {
     }
 }
 
-void testNoCharacterIsIgnored() { TEST_ASSERT_TRUE(consoleCommandFor(-1) == ConsoleCommand::None); }
+void testMissingCharacterIsIgnored() { TEST_ASSERT_TRUE(consoleCommandFor(-1) == ConsoleCommand::None); }
 }  // namespace
 
 void runConsoleCommandTests() {
     RUN_TEST(testWetOnWetOffAndStatusHaveTheirCharacters);
     RUN_TEST(testEveryOtherCharacterIsIgnored);
-    RUN_TEST(testNoCharacterIsIgnored);
+    RUN_TEST(testMissingCharacterIsIgnored);
 }

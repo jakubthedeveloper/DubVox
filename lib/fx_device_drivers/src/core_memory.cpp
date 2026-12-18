@@ -2,6 +2,8 @@
 
 #include <esp_heap_caps.h>
 
+#include "device_config.h"
+
 namespace fx::device {
 namespace {
 constexpr uint32_t INTERNAL_CAPS = MALLOC_CAP_INTERNAL | MALLOC_CAP_8BIT;
@@ -15,6 +17,11 @@ HeapSnapshot internalHeap() {
 }
 
 PsramSnapshot psramHeap() { return {heap_caps_get_total_size(EXTERNAL_CAPS), heap_caps_get_free_size(EXTERNAL_CAPS)}; }
+
+float* allocateBypassMemory() {
+    constexpr size_t BYTES = bypass::DELAY_FRAMES * sizeof(float);
+    return static_cast<float*>(heap_caps_malloc(BYTES, EXTERNAL_CAPS));
+}
 
 bool CoreMemory::allocate() {
     const auto requests = coreMemoryRequests();

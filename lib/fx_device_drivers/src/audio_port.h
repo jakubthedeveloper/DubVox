@@ -3,16 +3,21 @@
 #include <Wire.h>
 #include <driver/i2s_std.h>
 
+#include "device_config.h"
+
 namespace fx::device {
 // How the start of the audio port ended.
 struct AudioStart {
-    enum class Result { Started, I2sFailed, CodecFailed };
+    enum class Result { Started, I2sFailed, CodecBusFailed, CodecFailed };
     Result result;
     // For CodecFailed: the first register that did not read back (or the one a write failed on).
     uint8_t failedRegister;
 
     bool ok() const { return result == Result::Started; }
 };
+
+// Drives the on-board power amplifier's enable low (off); it stays low.
+void switchPowerAmplifierOff();
 
 // I2S full duplex with the ES8388 behind it (block sizes and pins in device_config.h). The firmware owns one.
 class AudioPort {
@@ -22,8 +27,9 @@ class AudioPort {
     AudioStart start();
 
     // Reads and discards what is queued (timeout 0), answering each block with one block of zeros, until there is no
-    // data: the input-to-output offset is then the same on every boot.
-    void drain();
+    // data or audio_io::DRAIN_BLOCKS_MAX blocks: the input-to-output offset is then the same on every boot. Returns
+    // the number of blocks discarded.
+    uint32_t drain();
 
     // One block of BLOCK_FRAMES stereo frames, with a timeout of I2S_TIMEOUT_MS. False when it failed or moved less
     // than a whole block.
@@ -36,11 +42,11 @@ class AudioPort {
 
  private:
     bool startI2s();
-    bool startCodec(uint8_t& failedRegister);
+    bool writeCodecSettings(uint8_t& failedRegister);
     bool writeAndVerify(uint8_t address, uint8_t value);
 
     i2s_chan_handle_t tx_ = nullptr;
     i2s_chan_handle_t rx_ = nullptr;
-    TwoWire codecWire_{1};
+    TwoWire codecWire_{board::CODEC_I2C_PORT};
 };
 }  // namespace fx::device

@@ -22,6 +22,10 @@ PsramSnapshot psramHeap();
 // The internal RAM the plate is allocated from (MALLOC_CAP_INTERNAL | MALLOC_CAP_8BIT).
 HeapSnapshot internalHeap();
 
+// The bypass delay's memory (bypass::DELAY_FRAMES floats) in PSRAM, never freed; nullptr when it does not fit. Taken
+// after the core's memory, which comes first.
+float* allocateBypassMemory();
+
 // The FX core's memory, allocated where the platform needs it. Lives as long as the firmware: never freed.
 class CoreMemory {
  public:

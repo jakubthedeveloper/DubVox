@@ -2,6 +2,7 @@
 
 #include <algorithm>
 
+#include "device/sample_format.h"
 #include "device_config.h"
 
 namespace fx::device {
@@ -9,7 +10,8 @@ namespace {
 constexpr size_t SLOTS = audio_io::SLOTS;
 constexpr size_t INPUT = audio_io::INPUT_SLOT;
 constexpr size_t OTHER = SLOTS - 1 - INPUT;
-constexpr uint32_t FULL_SCALE_MAGNITUDE = 32767;
+// A sample at the largest magnitude of either sign counts as clipped.
+constexpr uint32_t CLIPPED_FROM_MAGNITUDE = SIXTEEN_BIT_FULL_SCALE - 1;
 
 uint32_t magnitude(int16_t sample) {
     const int32_t wide = sample;
@@ -23,7 +25,7 @@ void InputMeter::measure(const int16_t* frames, size_t count) {
         period_.inputPeak = std::max(period_.inputPeak, input);
         period_.otherPeak = std::max(period_.otherPeak, magnitude(frames[frame * SLOTS + OTHER]));
         period_.inputSquares += static_cast<uint64_t>(input) * input;
-        if (input >= FULL_SCALE_MAGNITUDE) period_.clipped += 1;
+        if (input >= CLIPPED_FROM_MAGNITUDE) period_.clipped += 1;
     }
     period_.frames += static_cast<uint32_t>(count);
 }

@@ -1,5 +1,6 @@
 #include "audio_port.h"
 
+#include <Arduino.h>
 #include <esp_attr.h>
 
 #include <atomic>
@@ -74,10 +75,21 @@ bool registerOverflowCallbacks(i2s_chan_handle_t tx, i2s_chan_handle_t rx) {
 bool moved(esp_err_t result, size_t bytes) { return result == ESP_OK && bytes == BLOCK_BYTES; }
 }  // namespace
 
+void switchPowerAmplifierOff() {
+    pinMode(board::POWER_AMPLIFIER_PIN, OUTPUT);
+    digitalWrite(board::POWER_AMPLIFIER_PIN, LOW);
+}
+
 AudioStart AudioPort::start() {
     if (!startI2s()) return {AudioStart::Result::I2sFailed, 0};
+    if (!codecWire_.begin(board::CODEC_SDA_PIN, board::CODEC_SCL_PIN, board::CODEC_I2C_FREQUENCY_HZ)) {
+        return {AudioStart::Result::CodecBusFailed, 0};
+    }
     uint8_t failedRegister = 0;
-    if (!startCodec(failedRegister)) return {AudioStart::Result::CodecFailed, failedRegister};
+    const bool codecStarted = writeCodecSettings(failedRegister);
+    // The codec is used only here: ending the bus frees its interrupt, which begin() allocated on this core.
+    codecWire_.end();
+    if (!codecStarted) return {AudioStart::Result::CodecFailed, failedRegister};
     return {AudioStart::Result::Started, 0};
 }
 
@@ -93,11 +105,7 @@ bool AudioPort::startI2s() {
     return i2s_channel_enable(rx_) == ESP_OK;
 }
 
-bool AudioPort::startCodec(uint8_t& failedRegister) {
-    if (!codecWire_.begin(board::CODEC_SDA_PIN, board::CODEC_SCL_PIN, board::CODEC_I2C_FREQUENCY_HZ)) {
-        failedRegister = 0;
-        return false;
-    }
+bool AudioPort::writeCodecSettings(uint8_t& failedRegister) {
     for (const CodecRegister& setting : codecSettings(SampleBits::Sixteen)) {
         if (!writeAndVerify(setting.address, setting.value)) {
             failedRegister = setting.address;
@@ -116,17 +124,21 @@ bool AudioPort::writeAndVerify(uint8_t address, uint8_t value) {
     codecWire_.beginTransmission(board::CODEC_ADDRESS);
     codecWire_.write(address);
     if (codecWire_.endTransmission(false) != 0) return false;
-    if (codecWire_.requestFrom(board::CODEC_ADDRESS, static_cast<uint8_t>(1)) != 1) return false;
+    if (codecWire_.requestFrom(board::CODEC_ADDRESS, board::CODEC_REGISTER_BYTES) != board::CODEC_REGISTER_BYTES) return false;
     return codecWire_.read() == value;
 }
 
-void AudioPort::drain() {
+uint32_t AudioPort::drain() {
     int16_t frames[BLOCK_SLOT_COUNT] = {};
+    const int16_t silence[BLOCK_SLOT_COUNT] = {};
     size_t bytes = 0;
-    while (i2s_channel_read(rx_, frames, BLOCK_BYTES, &bytes, NO_WAIT_MS) == ESP_OK && bytes == BLOCK_BYTES) {
-        const int16_t silence[BLOCK_SLOT_COUNT] = {};
+    uint32_t discarded = 0;
+    while (discarded < audio_io::DRAIN_BLOCKS_MAX &&
+           i2s_channel_read(rx_, frames, BLOCK_BYTES, &bytes, NO_WAIT_MS) == ESP_OK && bytes == BLOCK_BYTES) {
         write(silence);
+        discarded += 1;
     }
+    return discarded;
 }
 
 bool AudioPort::read(int16_t* frames) {

@@ -32,11 +32,11 @@ void testEverySixteenBitSampleComesBackUnchanged() {
 }
 
 void testMostNegativeSampleIsExactlyMinusOne() {
-    TEST_ASSERT_EQUAL_FLOAT(-1.0f, toFloat(SIXTEEN_BIT_MIN, SampleBits::Sixteen));
+    TEST_ASSERT_TRUE(toFloat(SIXTEEN_BIT_MIN, SampleBits::Sixteen) == -1.0f);
 }
 
 void testQuarterOfFullScaleIsExactlyOneHalf() {
-    TEST_ASSERT_EQUAL_FLOAT(0.5f, toFloat(16384, SampleBits::Sixteen));
+    TEST_ASSERT_TRUE(toFloat(16384, SampleBits::Sixteen) == 0.5f);
 }
 
 void testSaturatesAtTheEndsInsteadOfWrapping() {
@@ -73,8 +73,8 @@ void testJustBelowOneHalfGivesZero() {
 }
 
 void testTwentyFourBitFullScaleIsTwoToTheTwentyThird() {
-    TEST_ASSERT_EQUAL_FLOAT(-1.0f, toFloat(TWENTY_FOUR_BIT_MIN, SampleBits::TwentyFour));
-    TEST_ASSERT_EQUAL_FLOAT(0.5f, toFloat(1 << 22, SampleBits::TwentyFour));
+    TEST_ASSERT_TRUE(toFloat(TWENTY_FOUR_BIT_MIN, SampleBits::TwentyFour) == -1.0f);
+    TEST_ASSERT_TRUE(toFloat(1 << 22, SampleBits::TwentyFour) == 0.5f);
 }
 
 void testTwentyFourBitSaturatesAtItsEnds() {
