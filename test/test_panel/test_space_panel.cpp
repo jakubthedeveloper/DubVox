@@ -342,6 +342,10 @@ void testPlateTailIsFarBelowTheRepeatAtTheRepeatTime() {
         failWithValue("the plate tail is too close to the repeat (dB below)", marginDb);
 }
 
+void testSpaceAtMaximumTailEndsInExactZerosWithoutNanOrSubnormalAfterANoiseBurst() {
+    assertTailEndsInExactZeros(noiseBurstThenSilence(), framesOf(NOISE_BURST_SECONDS), FULL_SCALE, "noise burst");
+}
+
 // A reverb tank can hold DC for as long as its tail: a noise burst's own small mean, gained by a tank that passes DC,
 // would sit on the output as an offset long after the burst, which a speaker or the next stage does not want.
 void testSpaceAtMaximumLeavesNoDcAfterANoiseBurst() {
@@ -410,6 +414,7 @@ void runSpacePanelTests() {
     RUN_TEST(testSpaceAtMaximumHasTheConfiguredDecayTime);
     RUN_TEST(testSpaceDoesNotChangeTheDelayRepeats);
     RUN_TEST(testPlateTailIsFarBelowTheRepeatAtTheRepeatTime);
+    RUN_TEST(testSpaceAtMaximumTailEndsInExactZerosWithoutNanOrSubnormalAfterANoiseBurst);
     RUN_TEST(testSpaceAtMaximumTailEndsInExactZerosWithoutNanOrSubnormalAfterAVowel);
     RUN_TEST(testSpaceAtMaximumLeavesNoDcAfterANoiseBurst);
     RUN_TEST(testSpaceAtMaximumLeavesNoDcAfterAVowel);

@@ -18,8 +18,8 @@ namespace fx::test_panel {
 inline constexpr float EXACT_ZERO_CHECK_SECONDS = 2.0f;
 
 // For runs of many minutes of audio: the output is not kept, only its first frames, its last non-zero sample, its
-// peak and whether a NaN, an Inf or a subnormal came out. The run stops early, at the end of a chunk, once it is past `mayStopFrom`
-// and the output has been exact zeros for EXACT_ZERO_CHECK_SECONDS.
+// peak and whether a NaN, an Inf or a subnormal came out. The run stops early, at the end of a chunk, once it is past
+// `mayStopFrom` and the output has been exact zeros for EXACT_ZERO_CHECK_SECONDS.
 // A whole number of blocks per chunk, so the result is bit for bit that of one long run.
 inline constexpr size_t STREAM_CHUNK_FRAMES = fx::audio::BLOCK_FRAMES * 512;
 

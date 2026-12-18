@@ -29,7 +29,8 @@ inline constexpr float MEASURED_SECONDS = 0.5f;
 inline constexpr float VOICE_HZ = 220.0f;
 // A loud voice, still under the soft clip knee (0.6) at the box's output.
 inline constexpr float VOICE_LEVEL = 0.5f;
-// Far above the corner (2 kHz at most) TONE has to leave the voice alone; the placeholder is about 0.7 dB at 5 kHz.
+// Far above the corner (2 kHz at most) TONE has to leave the voice alone; the real ToneFilter changes 5 kHz by
+// 0.1 dB at TONE 1, so 1.5 dB is a margin of 1.4 dB.
 inline constexpr float HIGHS_MAX_CHANGE_DB = 1.5f;
 inline constexpr float DB_PER_AMPLITUDE_DECADE = 20.0f;
 
