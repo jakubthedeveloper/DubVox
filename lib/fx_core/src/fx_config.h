@@ -446,3 +446,32 @@ static_assert([] {
     return MODE_CHANNEL < ADC_CHANNELS && !used[MODE_CHANNEL];
 }(), "the knob, pedal and switch channels must be distinct and below ADC_CHANNELS");
 }  // namespace fx::controls
+
+// After fx::controls: the indicator is read by a control scan, so the scan must outlast an audio block.
+namespace fx::clip {
+// The CLIP LED shows that the codec input is close to clipping. A codec sample of N bits is divided by 2^(N-1), so
+// full scale is 1.0; the threshold means "close to the ADC clipping" with the codec's ADC digital volume at 0 dB and
+// its ALC off.
+inline constexpr float CLIP_THRESHOLD_DBFS = -3.0f;
+static_assert(CLIP_THRESHOLD_DBFS >= -12.0f && CLIP_THRESHOLD_DBFS <= 0.0f,
+              "CLIP_THRESHOLD_DBFS must be between -12 and 0");
+// 10^(CLIP_THRESHOLD_DBFS / 20) of full scale; std::pow is not constexpr, so the literal is tied to the dBFS value
+// by a test.
+inline constexpr float CLIP_THRESHOLD = 0.70794578f;
+
+// The indicator stays on this long after the last sample above the threshold, so short peaks are visible.
+inline constexpr float CLIP_HOLD_MS = 150.0f;
+static_assert(CLIP_HOLD_MS >= 50.0f && CLIP_HOLD_MS <= 1000.0f, "CLIP_HOLD_MS must be between 50 and 1000");
+inline constexpr uint32_t CLIP_HOLD_FRAMES = [] {
+    const float frames = CLIP_HOLD_MS * static_cast<float>(fx::audio::SAMPLE_RATE_HZ) / 1000.0f;
+    const auto whole = static_cast<uint32_t>(frames);
+    return static_cast<float>(whole) < frames ? whole + 1 : whole;
+}();
+
+// Every control scan must be longer than an audio block, or some scans would find no report during the hold and the
+// LED would flicker; the factor 2 covers jitter in block timing.
+static_assert(fx::controls::CONTROL_SCAN_MS >=
+                  2.0f * 1000.0f * static_cast<float>(fx::audio::BLOCK_FRAMES) /
+                      static_cast<float>(fx::audio::SAMPLE_RATE_HZ),
+              "CONTROL_SCAN_MS must be at least two audio blocks");
+}  // namespace fx::clip

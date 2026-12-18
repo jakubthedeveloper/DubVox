@@ -1,4 +1,5 @@
 Level 2, effects and routing: the delay, LEVEL and TONE, reverb and how they are connected.
+- `clip_meter.{h,cpp}`: `ClipMeter`, the CLIP indicator: on from a codec input sample above `CLIP_THRESHOLD` (-3 dBFS) until `CLIP_HOLD_FRAMES` (150 ms) after the last one, held as a saturating frame count.
 - `fx_memory.h`: `FxMemory`, the memory handed to the effects from outside (the delay buffer with the tape position of each of its frames, and the reverb in two pieces), `DELAY_MEMORY_FRAMES` (from the TIME ends on the slowest tape wow can give and the frames the delay's interpolator reads), `REVERB_MEMORY_PIECE_FRAMES` (the frames of each reverb piece, from the plate) and `REVERB_MEMORY_FRAMES` (both pieces together).
 - `fx_parameters.h`: `FxParameters`, the settings of the effects in physical units.
 - `output_stage.{h,cpp}`: `OutputStage`, the repeats and the reverb summed and soft clipped below the ceiling.

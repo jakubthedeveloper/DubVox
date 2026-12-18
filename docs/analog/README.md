@@ -183,7 +183,7 @@ Qualitative checks on the assembled board, with no instruments, so none of the c
 
 ### CLIP LED (decided 2026-12-17)
 
-The LED is driven by a GPIO of the ESP32, not by an analog comparator. The firmware watches the codec input (`ClipMeter`, FX_CORE_PLAN T17), sets a flag when the peak passes -3 dBFS, and the control core switches the LED on for 150 ms (SPEC section 7). Nothing is added to the analog board.
+The LED is driven by a GPIO of the ESP32, not by an analog comparator. The firmware watches the codec input (`ClipMeter`, FX_CORE_PLAN T17), holds an indicator for 150 ms after the last sample above -3 dBFS, counted in audio frames, and the control core lights the LED while the audio core reports the indicator through `PanelInbox` (SPEC section 7). Nothing is added to the analog board.
 
 Why not an analog threshold:
 

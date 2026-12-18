@@ -13,6 +13,7 @@ void runDelayPanelTests();
 void runTonePanelTests();
 void runSpacePanelTests();
 void runEverySettingTests();
+void runClipIndicatorTests();
 
 void setUp() {}
 void tearDown() {}
@@ -35,5 +36,6 @@ int main() {
     runTonePanelTests();
     runSpacePanelTests();
     runEverySettingTests();
+    runClipIndicatorTests();
     return UNITY_END();
 }

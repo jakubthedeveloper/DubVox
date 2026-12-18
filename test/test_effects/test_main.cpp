@@ -9,6 +9,7 @@ void runToneFilterTests();
 void runOutputStageTests();
 void runPlateReverbTests();
 void runTapeCharacterTests();
+void runClipMeterTests();
 
 void setUp() {}
 void tearDown() {}
@@ -27,5 +28,6 @@ int main() {
     runOutputStageTests();
     runPlateReverbTests();
     runTapeCharacterTests();
+    runClipMeterTests();
     return UNITY_END();
 }

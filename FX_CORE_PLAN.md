@@ -110,7 +110,7 @@ Buffers are passed in from outside (`FxMemory`), so the ESP32 code can put the d
 
 ### 4.5 Seams to the hardware (later stages)
 
-- Audio in: codec samples to `float` before `VocalFxBox::process()`. Audio out: `float` to codec samples after it, saturating at full scale, never wrapping.
+- Audio in: codec samples to `float` before `VocalFxBox::process()`. An N-bit codec sample is divided by 2^(N-1), so full scale is 1.0 and -3 dBFS is `CLIP_THRESHOLD`; the codec's ADC digital volume is at 0 dB and its ALC off. Audio out: `float` to codec samples after it, saturating at full scale, never wrapping.
 - Controls in: eight raw ADS7830 codes into `PanelReader`, on the control core.
 - Between the cores: `PanelInbox`.
 - Indicator out: the clip flag to the LED driver, on the control core.
@@ -222,6 +222,8 @@ T16a built: `TapeDelay`'s `sendGain_`, `feedback_` and `level_` are `TwoStageSmo
 T16b built: `test_level_and_tone.cpp` and six other tests are gone. Two checks moved into the T12 tests first (the total TONE cut at 100 Hz, and the highs at 5 kHz), and the sweep now checks for subnormal output. The SPACE-maximum noise-burst tail test is kept: the sweep's exact-zero deadline for the same tail is strictly later (it counts from the drop, at least 0.5 s after the voice, plus the feedback smoothing, with a larger plate peak), so a tail ending between the two deadlines would pass the sweep and fail that test.
 
 **T17. Clip indicator.** `ClipMeter` tests: the flag comes on when the input peak passes -3 dBFS, stays on for 150 ms so a short peak is visible, and goes off after it.
+
+T17 built: `ClipMeter` (level 2, `effects/clip_meter.{h,cpp}`) is owned by `VocalFxBox` beside the `WetChain` and observes the voice block after the chain; `VocalFxBox::clipIndicator()` reads it (audio core, same context as `process`). A sample passes when `std::fabs(sample) > CLIP_THRESHOLD` (-3 dBFS, 0.7079; NaN never passes). The hold is an integer count of frames since the last passing sample, saturating at `CLIP_HOLD_FRAMES` (6615, 150 ms), so it is exact and cannot wrap. Constants and the `static_assert` that a control scan outlasts two audio blocks are in `fx::clip`, at the end of `fx_config.h`. The GPIO, the LED and the device loop (after each `process`, `reportClip()` when `clipIndicator()`; each scan, LED = `takeClip()`) are stage 2.
 
 ### Pedal (moved to the end by Jakub on 2026-12-15)
 
