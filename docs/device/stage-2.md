@@ -40,3 +40,21 @@ Claude's tests run on the rig of [docs/hardware-testing.md](../hardware-testing.
 - First timed blocks (cold cache after building a box), highest over the runs: `-Os` 424,315 to 529,781 cycles, `-O2` 283,023 to 386,173.
 - **Verdict for D3:** with `-Os` every block of every case misses the deadline; with `-O2` the average fits but every block is over the 70 % target, and `glide` misses the deadline in 378 blocks (the read head's search after a TIME jump). Even silence costs about 91 % with `-O2`: the cost is almost all per sample, whatever the signal. The architect's estimate before measuring was 80 to 100 % at `-Os`.
 - Repeat with the round 2 firmware (`8acfdc5`, `-O2`): every case within 0.2 points of the table above (glide 120.1 %, 379 blocks over the deadline), so the bench repeats to within a few hundred cycles. The bench task's stack: 6,720 of 8,192 bytes never used, so the deepest `setPanel` plus `process` call needs under 1.5 KB.
+
+## D3a - the fast build of the core, hot code in IRAM
+
+- [x] **The shipped build on the bench** (Claude, serial only), 2026-12-18, firmware of D03a round 2 (`494a023`), environment `device_bench`: `fx_core` alone at `-O2` with LTO on the ESP32, its per-block and per-frame functions in IRAM (`FX_HOT`); the report says `build=O2-iram`, from inside the core. Same conditions as D2: 240 MHz, 64-frame blocks, deadline 348,299 cycles, target 243,800 (70 %), three runs per case, nothing else running, each run's first timed block left out of the slowest.
+
+| Case | Average | Slowest | % of deadline | Blocks over target | Blocks over deadline | D2 `-O2` slowest % |
+|---|---|---|---|---|---|---|
+| silent | 214,567 | 220,177 | 63.2 | 0 | 0 | 91.1 |
+| typical | 219,267 | 225,228 | 64.7 | 0 | 0 | 93.1 |
+| plain | 201,962 | 207,479 | 59.6 | 0 | 0 | 87.4 |
+| loud | 226,570 | 236,050 | 67.8 | 0 | 0 | 96.1 |
+| tail | 219,311 | 226,003 | 64.9 | 0 | 0 | 92.6 |
+| glide | 220,826 | 325,181 | 93.4 | 390 | 0 | 120.2 |
+
+- Every case but `glide` is under the target; `glide`'s slow blocks (the read head after a TIME jump) are D3b's. The margin is small: `loud` is 2.2 points under the target before D4's sample conversion and D8's drivers. The round 1 firmware (`0931ee2`) gave the same numbers within 0.1 point. Bench task stack: 6,832 of 8,192 bytes never used.
+- `-O2` with LTO but without IRAM (the orchestrator's throwaway experiment, whole firmware) gave a lower average but slowest blocks of 117 to 149 %: the code from flash and the PSRAM delay share one cache per core (DEVICE_PLAN D3).
+- IRAM: `.iram0.text` 66,823 to 72,831 bytes, `_iram_end` 0x4009090C to 0x40092084, about 57 KB of the 128 KB segment free.
+- [x] **The box firmware still boots and its self check passes** (Claude, serial only), 2026-12-18, `esp32dev` of `494a023`: the boot report is the same as D1's to the byte (internal heap 267,608 free before, 132,432 after, largest block 47,092; every buffer at D1's address), and the self check gives 88,192 frames, 0 non-zero samples, pass.
