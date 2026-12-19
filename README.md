@@ -1,5 +1,9 @@
 # VocalFxBox
 
+> ## 🎛️ Musician? Start with the [sound guide](docs/guide/README.md)
+>
+> **This README is for developers.** The description for musicians is in the **[sound guide](docs/guide/README.md)**: how the box sounds and how to play it, one page per feature, with pictures of what goes in and what comes out.
+
 A tabletop effects box for voice and melodica (delay, tone and reverb, with an analog dry path), built on the ESP32 Audio Kit.
 
 This is the first playable version of the device. It goes to music tests now: the sound and the controls are still being tuned by ear, and the hardware (the analog board and the codec level) is not finished, so expect changes.
