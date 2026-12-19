@@ -196,7 +196,7 @@
 <text x="50" y="1414" font-size="12.5" font-weight="bold" text-anchor="start" fill="#1d1d1f" letter-spacing="0">TONE</text>
 <text x="140" y="1414" font-size="12.5" font-weight="normal" text-anchor="start" fill="#1d1d1f" letter-spacing="0">High-pass on repeats and reverb. Flat at minimum.</text>
 <text x="50" y="1433" font-size="12.5" font-weight="bold" text-anchor="start" fill="#1d1d1f" letter-spacing="0">SPACE</text>
-<text x="140" y="1433" font-size="12.5" font-weight="normal" text-anchor="start" fill="#1d1d1f" letter-spacing="0">Reverb level and length together.</text>
+<text x="140" y="1433" font-size="12.5" font-weight="normal" text-anchor="start" fill="#1d1d1f" letter-spacing="0">Reverb level.</text>
 <text x="540" y="1338" font-size="12.5" font-weight="bold" text-anchor="start" fill="#1d1d1f" letter-spacing="0">MODE</text>
 <text x="630" y="1338" font-size="12.5" font-weight="normal" text-anchor="start" fill="#1d1d1f" letter-spacing="0">SONG or CHAOS. CHAOS lets the delay self-oscillate.</text>
 <text x="540" y="1357" font-size="12.5" font-weight="bold" text-anchor="start" fill="#1d1d1f" letter-spacing="0">DRY</text>
