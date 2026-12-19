@@ -8,6 +8,10 @@ A tabletop effects box for voice and melodica (delay, tone and reverb, with an a
 
 This is the first playable version of the device. It goes to music tests now: the sound and the controls are still being tuned by ear, and the hardware (the analog board and the codec level) is not finished, so expect changes.
 
+## License
+
+VocalFxBox is available under the [MIT License](LICENSE).
+
 ## Building and testing
 
 The project uses [PlatformIO](https://platformio.org/). `make` lists the shortcuts:
