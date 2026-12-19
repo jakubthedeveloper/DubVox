@@ -30,4 +30,12 @@ SilenceCheck feedSilence(fx::panel::VocalFxBox& box, uint32_t silenceMs) {
     }
     return result;
 }
+
+SilenceCheck selfCheckThenRestart(std::optional<fx::panel::VocalFxBox>& box, fx::effects::FxMemory memory,
+                                  uint32_t silenceMs) {
+    box.emplace(memory);
+    const SilenceCheck result = feedSilence(*box, silenceMs);
+    box.emplace(memory);
+    return result;
+}
 }  // namespace fx::device

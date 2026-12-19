@@ -59,8 +59,9 @@ void buildBox() { box.emplace(coreMemory.fxMemory()); }
 
 void reportBootAndSelfCheck(HeapSnapshot before, PsramSnapshot psram, HeapSnapshot after) {
     fx::device::fillWithByte(coreMemory.blocks(), fx::device::GARBAGE_BYTE);
-    buildBox();
-    const auto selfCheck = fx::device::feedSilence(*box, fx::device::diagnostics::SELF_CHECK_SILENCE_MS);
+    // The box that plays is built again after the check: it starts at zero, not in the check's all-knobs-up state.
+    const auto selfCheck = fx::device::selfCheckThenRestart(box, coreMemory.fxMemory(),
+                                                           fx::device::diagnostics::SELF_CHECK_SILENCE_MS);
     fx::device::printBootReport({before, after, psram, coreMemory,
                                  {"box", sizeof(fx::panel::VocalFxBox), &*box}, {"inbox", sizeof(inbox), &inbox},
                                  selfCheck});
