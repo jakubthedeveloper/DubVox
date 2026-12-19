@@ -1,6 +1,6 @@
 # Tasks
 
-The firmware is built task by task from [FX_CORE_PLAN.md](../FX_CORE_PLAN.md). Each task is carried out by an agent that sees only the task's brief, then checked by review agents. The agents are defined in `.claude/agents/`; the orchestrator is the main Claude Code session, following the `fx-task` skill in `.claude/skills/fx-task/`.
+The firmware is built task by task from [FX_CORE_PLAN.md](../FX_CORE_PLAN.md) (the core, briefs `Tnn`) and [DEVICE_PLAN.md](../DEVICE_PLAN.md) (the device, briefs `Dnn`). Each task is carried out by an agent that sees only the task's brief, then checked by review agents. The agents are defined in `.claude/agents/`; the orchestrator is the main Claude Code session, following the `fx-task` skill in `.claude/skills/fx-task/`.
 
 ## Pending design changes
 

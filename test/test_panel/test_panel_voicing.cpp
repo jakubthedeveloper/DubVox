@@ -48,6 +48,9 @@ constexpr float SEND_FOR_THE_HELPER = 0.8f;
 constexpr float SEND_BELOW_THE_PEDAL_MINIMUM = 0.1f;
 constexpr float SEND_ABOVE_THE_PEDAL_MINIMUM_MIDWAY = 0.5f;
 constexpr float SOME_SEND = 0.3f;
+// The slope of the send curve changes by about 1.2 over half the knob: per step of 1/256 that is under 0.01 at the
+// steepest point of the knee; a corner would be above 1.
+constexpr float SEND_KNEE_MAX_SLOPE_CHANGE_PER_STEP = 0.02f;
 // The step bound in test 6 allows for the rounding of the knob steps and of the float products.
 constexpr float STEP_BOUND_ROUNDING = 1.01f;
 
@@ -179,16 +182,83 @@ void testASpaceOutsideTheKnobOrNanGivesAReverbLevelBetweenNoneAndFull() {
     for (float space : above) assertExactly(1.0f, parametersAtSpace(space).reverbLevel);
 }
 
-void testTheReverbDecayIsExactAtBothEndsOfTheSpaceKnob() {
-    assertExactly(PLATE_DECAY_AT_SPACE_MIN_S, parametersAtSpace(KNOB_MIN).reverbDecaySeconds);
-    assertExactly(PLATE_DECAY_AT_SPACE_MAX_S, parametersAtSpace(KNOB_MAX).reverbDecaySeconds);
+// Trial (2026-12-18): SPACE sets only the level of the reverb; its length is always the longest.
+void testTheReverbDecayIsTheLongestAtEverySpace() {
+    for (float space : {KNOB_MIN, 0.25f, 0.5f, 0.75f, KNOB_MAX, -1.0f, 2.0f, std::numeric_limits<float>::quiet_NaN()})
+        assertExactly(PLATE_DECAY_AT_SPACE_MAX_S, parametersAtSpace(space).reverbDecaySeconds);
+}
+
+// ================= The TONE resonance (2026-12-19) =================
+
+float resonanceAtTone(float tone) {
+    PanelState panel;
+    panel.tone = tone;
+    return fx::panel::parametersFor(panel).toneResonance;
+}
+
+void testTheToneResonanceIsExactlyZeroAtBothEndsOfTheKnob() {
+    assertExactly(0.0f, resonanceAtTone(KNOB_MIN));
+    assertExactly(0.0f, resonanceAtTone(KNOB_MAX));
+}
+
+void testTheToneResonanceIsFullInTheMiddleOfTheKnob() { TEST_ASSERT_FLOAT_WITHIN(VALUE_TOLERANCE, 1.0f, resonanceAtTone(HALF)); }
+
+void testTheToneResonanceRisesToTheMiddleAndFallsAfterIt() {
+    for (size_t step = 0; step < KNOB_STEPS / 2; ++step)
+        TEST_ASSERT_TRUE(resonanceAtTone(knobAtStep(step + 1, KNOB_STEPS)) > resonanceAtTone(knobAtStep(step, KNOB_STEPS)));
+    for (size_t step = KNOB_STEPS / 2; step < KNOB_STEPS; ++step)
+        TEST_ASSERT_TRUE(resonanceAtTone(knobAtStep(step + 1, KNOB_STEPS)) < resonanceAtTone(knobAtStep(step, KNOB_STEPS)));
 }
 
 // ================= SEND and the pedal (criterion 1) =================
 
-void testWithThePedalUnpluggedTheSendGainIsTheSendKnobExactly() {
+void testWithThePedalUnpluggedTheSendGainIsTheSendCurveOfTheKnobExactly() {
     for (float send : {KNOB_MIN, SOME_SEND, KNOB_MAX})
-        assertExactly(send, parametersAtSend(send, fx::panel::PEDAL_UNPLUGGED).sendGain);
+        assertExactly(fx::panel::sendCurveFor(send), parametersAtSend(send, fx::panel::PEDAL_UNPLUGGED).sendGain);
+}
+
+// The SEND curve (2026-12-19): the gain rises fast at the start of the knob and slowly at the end, with a soft knee in
+// the middle. Exact at both ends.
+void testTheSendCurveIsExactAtBothEndsOfTheKnob() {
+    assertExactly(0.0f, fx::panel::sendCurveFor(KNOB_MIN));
+    assertExactly(1.0f, fx::panel::sendCurveFor(KNOB_MAX));
+}
+
+void testTheSendCurveRisesStrictlyOverTheWholeKnob() {
+    for (size_t step = 0; step < KNOB_STEPS; ++step)
+        TEST_ASSERT_TRUE(fx::panel::sendCurveFor(knobAtStep(step + 1, KNOB_STEPS)) >
+                         fx::panel::sendCurveFor(knobAtStep(step, KNOB_STEPS)));
+}
+
+float sendSlopeAt(size_t step) {
+    const float below = fx::panel::sendCurveFor(knobAtStep(step, KNOB_STEPS));
+    const float above = fx::panel::sendCurveFor(knobAtStep(step + 1, KNOB_STEPS));
+    return (above - below) * static_cast<float>(KNOB_STEPS);
+}
+
+void testTheSendCurveIsSteepAtTheStartAndFlatAtTheEndByTheConfiguredRatio() {
+    const float atStart = sendSlopeAt(0);
+    const float atEnd = sendSlopeAt(KNOB_STEPS - 1);
+    TEST_ASSERT_TRUE_MESSAGE(atStart > 1.0f, "the curve is not above the straight line at the start");
+    TEST_ASSERT_TRUE_MESSAGE(atEnd < 1.0f, "the curve is not below the straight line at the end");
+    TEST_ASSERT_FLOAT_WITHIN(0.05f * fx::delay::SEND_CURVE_SLOPE_RATIO, fx::delay::SEND_CURVE_SLOPE_RATIO,
+                             atStart / atEnd);
+}
+
+void testTheSendCurveHasASoftKneeInTheMiddleNotACorner() {
+    float largestChange = 0.0f;
+    size_t whereAt = 0;
+    for (size_t step = 0; step + 2 < KNOB_STEPS; ++step) {
+        const float change = std::fabs(sendSlopeAt(step + 1) - sendSlopeAt(step));
+        if (change > largestChange) {
+            largestChange = change;
+            whereAt = step;
+        }
+    }
+    // A corner would change the slope by the whole difference of the two slopes (more than 1) in one step.
+    TEST_ASSERT_TRUE_MESSAGE(largestChange < SEND_KNEE_MAX_SLOPE_CHANGE_PER_STEP, "the knee of the send curve is a corner");
+    const float knob = static_cast<float>(whereAt) / static_cast<float>(KNOB_STEPS);
+    TEST_ASSERT_TRUE_MESSAGE(knob > 0.4f && knob < 0.6f, "the knee of the send curve is not in the middle of the knob");
 }
 
 void testWithThePedalAtZeroTheSendGainIsPedalMinExactly() {
@@ -215,17 +285,18 @@ void testTheSendHelperLetsThePedalWorkInReverseWhenSendIsBelowThePedalMinimum() 
 // ================= TIME (criterion 2) =================
 
 void testTheDelayTimeIsExactAtBothEndsOfTheTimeKnob() {
-    assertExactly(TIME_AT_KNOB_MIN_MS, parametersAtTime(KNOB_MIN).delayMs);
-    assertExactly(TIME_AT_KNOB_MAX_MS, parametersAtTime(KNOB_MAX).delayMs);
+    // The knob is a speed: its minimum is the longer delay.
+    assertExactly(TIME_AT_KNOB_MAX_MS, parametersAtTime(KNOB_MIN).delayMs);
+    assertExactly(TIME_AT_KNOB_MIN_MS, parametersAtTime(KNOB_MAX).delayMs);
 }
 
 void testTheDelayTimeAtHalfTheKnobIsTheGeometricMeanOfTheEnds() {
     assertWithinRelativeTolerance(geometricMeanOfTheTimeEnds(), parametersAtTime(HALF).delayMs);
 }
 
-void testTheDelayTimeRisesStrictlyOverTheWholeKnob() {
+void testTheDelayTimeFallsStrictlyOverTheWholeKnob() {
     for (size_t step = 0; step < KNOB_STEPS; ++step)
-        TEST_ASSERT_TRUE(parametersAtTime(knobAtStep(step + 1, KNOB_STEPS)).delayMs >
+        TEST_ASSERT_TRUE(parametersAtTime(knobAtStep(step + 1, KNOB_STEPS)).delayMs <
                          parametersAtTime(knobAtStep(step, KNOB_STEPS)).delayMs);
 }
 
@@ -354,6 +425,7 @@ void assertSameParameters(const fx::effects::FxParameters& expected, const fx::e
     const bool same = expected.sendGain == actual.sendGain && expected.delayMs == actual.delayMs &&
                       expected.feedback == actual.feedback && expected.delayLevel == actual.delayLevel &&
                       expected.toneHz == actual.toneHz && expected.toneAmount == actual.toneAmount &&
+                      expected.toneResonance == actual.toneResonance &&
                       expected.reverbLevel == actual.reverbLevel &&
                       expected.reverbDecaySeconds == actual.reverbDecaySeconds;
     if (!same) fx::test::failWith("%s read as %g does not give the parameters of its end of the knob", control,
@@ -401,14 +473,21 @@ void testAModeThatIsNeitherSongNorChaosIsSong() {
 }  // namespace
 
 void runPanelVoicingTests() {
-    RUN_TEST(testWithThePedalUnpluggedTheSendGainIsTheSendKnobExactly);
+    RUN_TEST(testWithThePedalUnpluggedTheSendGainIsTheSendCurveOfTheKnobExactly);
+    RUN_TEST(testTheToneResonanceIsExactlyZeroAtBothEndsOfTheKnob);
+    RUN_TEST(testTheToneResonanceIsFullInTheMiddleOfTheKnob);
+    RUN_TEST(testTheToneResonanceRisesToTheMiddleAndFallsAfterIt);
+    RUN_TEST(testTheSendCurveIsExactAtBothEndsOfTheKnob);
+    RUN_TEST(testTheSendCurveRisesStrictlyOverTheWholeKnob);
+    RUN_TEST(testTheSendCurveIsSteepAtTheStartAndFlatAtTheEndByTheConfiguredRatio);
+    RUN_TEST(testTheSendCurveHasASoftKneeInTheMiddleNotACorner);
     RUN_TEST(testWithThePedalAtZeroTheSendGainIsPedalMinExactly);
     RUN_TEST(testTheSendHelperIsExactAtBothEndsOfThePedal);
     RUN_TEST(testTheSendHelperFollowsThePedalFormulaInBetween);
     RUN_TEST(testTheSendHelperLetsThePedalWorkInReverseWhenSendIsBelowThePedalMinimum);
     RUN_TEST(testTheDelayTimeIsExactAtBothEndsOfTheTimeKnob);
     RUN_TEST(testTheDelayTimeAtHalfTheKnobIsTheGeometricMeanOfTheEnds);
-    RUN_TEST(testTheDelayTimeRisesStrictlyOverTheWholeKnob);
+    RUN_TEST(testTheDelayTimeFallsStrictlyOverTheWholeKnob);
     RUN_TEST(testTheSpeedDirectionIsExactAtBothEndsOfTheKnob);
     RUN_TEST(testTheSpeedDirectionAtHalfTheKnobIsTheGeometricMeanOfTheEnds);
     RUN_TEST(testTheSpeedDirectionFallsStrictlyOverTheWholeKnob);
@@ -429,7 +508,7 @@ void runPanelVoicingTests() {
     RUN_TEST(testTheReverbLevelAtHalfTheKnobFollowsTheAudioTaper);
     RUN_TEST(testTheReverbLevelRisesStrictlyOverTheWholeKnob);
     RUN_TEST(testASpaceOutsideTheKnobOrNanGivesAReverbLevelBetweenNoneAndFull);
-    RUN_TEST(testTheReverbDecayIsExactAtBothEndsOfTheSpaceKnob);
+    RUN_TEST(testTheReverbDecayIsTheLongestAtEverySpace);
     RUN_TEST(testAReadingBelowTheKnobOrNanGivesTheControlAtZero);
     RUN_TEST(testAReadingAboveTheKnobGivesTheControlAtOne);
     RUN_TEST(testABrokenTimeAlwaysGivesADelayBetweenTheTimeEnds);

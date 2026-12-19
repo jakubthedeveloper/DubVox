@@ -34,9 +34,8 @@ constexpr float LOUDER_STEP_MIN_DB = 0.5f;
 // The burst that is left to ring out, then the time for the longest tail to fall far enough to be measured.
 constexpr float BURST_SECONDS = 0.3f;
 constexpr float TAIL_RUN_SECONDS = 8.0f;
-// Assumption, not a measured threshold: a step of the knob should make the tail at least 3 % longer, so the steps are
-// clearly separate from the measurement's own spread.
-constexpr float LONGER_STEP_MIN_SHARE = 0.03f;
+// The tail measured at any SPACE is the same length as at the top within this share (the fit's own spread).
+constexpr float SAME_LENGTH_TOLERANCE_SHARE = 0.1f;
 // The knob means seconds: the measured T60 at the top is the configured one within this share. The tail is fitted
 // between -5 and -35 dB, where a comb plate's decay is not a straight line.
 constexpr float DECAY_VS_CONFIG_TOLERANCE = 0.25f;
@@ -88,7 +87,7 @@ PanelState panelWith(float send, float space, float tone = KNOB_MIN) {
 
 PanelState repeatAt(float space) {
     PanelState panel = panelWith(KNOB_MAX, space);
-    panel.time = KNOB_MAX;
+    panel.time = KNOB_MIN;  // the longest delay: TIME is a speed
     panel.level = KNOB_MAX;
     return panel;
 }
@@ -303,13 +302,13 @@ void testEachStepOfSpaceMakesTheReverbLouder() {
     }
 }
 
-void testEachStepOfSpaceMakesTheReverbLonger() {
-    float before = tailSecondsAt(SPACE_STEPS[1]);
-    for (size_t step = 2; step < STEP_COUNT; ++step) {
+// Trial (2026-12-18): SPACE sets only the level; the tail is as long at the bottom of the knob as at the top.
+void testSpaceDoesNotChangeTheLengthOfTheReverb() {
+    const float atTop = tailSecondsAt(KNOB_MAX);
+    for (size_t step = 1; step + 1 < STEP_COUNT; ++step) {
         const float now = tailSecondsAt(SPACE_STEPS[step]);
-        if (now < before * (1.0f + LONGER_STEP_MIN_SHARE))
-            failWithValue("a step of SPACE made the tail longer by too little (s)", now - before);
-        before = now;
+        if (std::fabs(now - atTop) > SAME_LENGTH_TOLERANCE_SHARE * atTop)
+            failWithValue("the tail at this SPACE differs from the tail at SPACE 1 (s)", now - atTop);
     }
 }
 
@@ -410,7 +409,7 @@ void testSpaceAlternatingEveryBlockMakesNoClick() {
 void runSpacePanelTests() {
     RUN_TEST(testSpaceAtMinimumAddsNothingToALoudVowel);
     RUN_TEST(testEachStepOfSpaceMakesTheReverbLouder);
-    RUN_TEST(testEachStepOfSpaceMakesTheReverbLonger);
+    RUN_TEST(testSpaceDoesNotChangeTheLengthOfTheReverb);
     RUN_TEST(testSpaceAtMaximumHasTheConfiguredDecayTime);
     RUN_TEST(testSpaceDoesNotChangeTheDelayRepeats);
     RUN_TEST(testPlateTailIsFarBelowTheRepeatAtTheRepeatTime);

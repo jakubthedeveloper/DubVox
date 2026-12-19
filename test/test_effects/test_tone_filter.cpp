@@ -56,6 +56,11 @@ constexpr float LOWEST_PROBE_HZ = 30.0f;
 constexpr float HIGHEST_PROBE_HZ = 15000.0f;
 constexpr float FLAT = 0.0f;
 constexpr float FULL_AMOUNT = 1.0f;
+constexpr float FULL_RESONANCE = 1.0f;
+// An amount at which the knob has resonance (the high-pass is 0.7 of the blend there).
+constexpr float RESONANT_AMOUNT = 0.7f;
+constexpr float RESONANT_BOOST_MIN_DB = 2.5f;
+constexpr float RESONANT_BOOST_MAX_DB = 5.5f;
 constexpr float AMOUNTS_THAT_MUST_NOT_BOOST[] = {0.1f, 0.25f, 0.5f, 0.75f, 1.0f};
 constexpr float TAIL_AMOUNTS[] = {0.7f, 1.0f};
 constexpr float STAYS_SILENT_SECONDS = 0.5f;
@@ -109,6 +114,7 @@ constexpr double LN_OF_ONE_HUNDRED = 4.605170185988091;
 struct ToneSetting {
     float hz;
     float amount;
+    float resonance = 0.0f;
 };
 
 size_t framesFor(float seconds) { return fx::test::framesFor(seconds); }
@@ -126,7 +132,7 @@ Signal throughToneOver(const Signal& input, const std::function<ToneSetting(size
     const size_t block = fx::audio::BLOCK_FRAMES;
     for (size_t start = 0; start < input.size(); start += block) {
         const ToneSetting setting = settingAt(start);
-        tone.set(setting.hz, setting.amount);
+        tone.set(setting.hz, setting.amount, setting.resonance);
         for (size_t n = start; n < input.size() && n < start + block; ++n) output.push_back(tone.process(input[n]));
     }
     return output;
@@ -584,9 +590,82 @@ void testOutOfRangeSettingsWhileRunningKeepTheOutputFinite() {
     TEST_ASSERT_FALSE_MESSAGE(fx::test::containsNanOrInf(output), "NaN or Inf in the output");
     TEST_ASSERT_TRUE(fx::test::peak(output) <= TONE_PEAK_GAIN_BOUND * FULL_SCALE);
 }
+
+// ---- The resonance (2026-12-19): a peak at the corner, from the high-pass's Q rising from the Butterworth's to
+// TONE_Q_AT_RESONANCE_PEAK; it never makes the filter less than flat at amount 0.
+
+float resonantGainDb(float toneHz, float amount, float resonance, float frequencyHz) {
+    const Signal input = fx::test::sine(framesFor(SINE_SECONDS), frequencyHz, FULL_SCALE);
+    const Signal output = throughToneOver(input, [=](size_t) { return ToneSetting{toneHz, amount, resonance}; });
+    return fx::test::gainDbAt(input, output, frequencyHz);
+}
+
+void testAtAmountZeroTheToneIsFlatWhateverTheResonance() {
+    const Signal noise = fullScaleNoise(NOISE_SECONDS);
+    for (float toneHz : SAMPLED_CORNERS_HZ) {
+        const Signal output =
+            throughToneOver(noise, [=](size_t) { return ToneSetting{toneHz, FLAT, FULL_RESONANCE}; });
+        TEST_ASSERT_EQUAL_size_t(0, framesThatDiffer(output, noise, 0));
+    }
+}
+
+void testWithResonanceZeroTheCornerIsStillMinusThreeDecibels() {
+    for (float cornerHz : SAMPLED_CORNERS_HZ)
+        TEST_ASSERT_FLOAT_WITHIN(CORNER_TOLERANCE_DB, CORNER_GAIN_DB,
+                                 resonantGainDb(cornerHz, FULL_AMOUNT, 0.0f, cornerHz));
+}
+
+// At the corner the blend of the input and a high-pass of quality Q is sqrt((1 - a)^2 + (a Q)^2): about +3.9 dB at
+// a = 0.7 and Q = 2.2; a few tenths of a dB either way for the window of the measurement.
+void testResonanceRaisesTheCornerAboveTheInput() {
+    for (float cornerHz : SAMPLED_CORNERS_HZ) {
+        const float withResonance = resonantGainDb(cornerHz, RESONANT_AMOUNT, FULL_RESONANCE, cornerHz);
+        const float without = resonantGainDb(cornerHz, RESONANT_AMOUNT, 0.0f, cornerHz);
+        TEST_ASSERT_TRUE_MESSAGE(without <= NO_BOOST_TOLERANCE_DB, "the Butterworth blend boosted");
+        TEST_ASSERT_TRUE_MESSAGE(withResonance >= RESONANT_BOOST_MIN_DB, "the resonance boosts too little");
+        TEST_ASSERT_TRUE_MESSAGE(withResonance <= RESONANT_BOOST_MAX_DB, "the resonance boosts too much");
+    }
+}
+
+void testResonanceLeavesTheFarAwayFrequenciesAlone() {
+    for (float cornerHz : SAMPLED_CORNERS_HZ) {
+        TEST_ASSERT_FLOAT_WITHIN(DECADE_ABOVE_TOLERANCE_DB, 0.0f,
+                                 resonantGainDb(cornerHz, RESONANT_AMOUNT, FULL_RESONANCE, cornerHz * DECADE));
+    }
+}
+
+// Out-of-range resonance is kept in 0..1; NaN is 0.
+void testOutOfRangeResonanceIsKeptInRange() {
+    const Signal noise = fullScaleNoise(NOISE_SECONDS);
+    const auto through = [&](float resonance) {
+        return throughToneOver(noise, [=](size_t) { return ToneSetting{MIDDLE_CORNER_HZ, RESONANT_AMOUNT, resonance}; });
+    };
+    assertSameOutput(through(0.0f), through(NAN_VALUE));
+    assertSameOutput(through(0.0f), through(BELOW_RANGE_AMOUNT));
+    assertSameOutput(through(FULL_RESONANCE), through(ABOVE_RANGE_AMOUNT));
+    assertSameOutput(through(FULL_RESONANCE), through(INFINITE));
+}
+
+// Moving the resonance every block, with the corner, never makes the output non-finite or beyond the peak bound.
+void testTheResonanceMovingEveryBlockKeepsTheOutputFinite() {
+    const Signal noise = fullScaleNoise(NOISE_SECONDS);
+    const Signal output = throughToneOver(noise, [](size_t start) {
+        const size_t block = start / fx::audio::BLOCK_FRAMES;
+        return ToneSetting{block % 2 == 0 ? TONE_AT_KNOB_MIN_HZ : TONE_AT_KNOB_MAX_HZ, RESONANT_AMOUNT,
+                           block % 3 == 0 ? FULL_RESONANCE : 0.0f};
+    });
+    TEST_ASSERT_FALSE_MESSAGE(fx::test::containsNanOrInf(output), "NaN or Inf in the output");
+    TEST_ASSERT_TRUE(fx::test::peak(output) <= TONE_PEAK_GAIN_BOUND * FULL_SCALE);
+}
 }  // namespace
 
 void runToneFilterTests() {
+    RUN_TEST(testAtAmountZeroTheToneIsFlatWhateverTheResonance);
+    RUN_TEST(testWithResonanceZeroTheCornerIsStillMinusThreeDecibels);
+    RUN_TEST(testResonanceRaisesTheCornerAboveTheInput);
+    RUN_TEST(testResonanceLeavesTheFarAwayFrequenciesAlone);
+    RUN_TEST(testOutOfRangeResonanceIsKeptInRange);
+    RUN_TEST(testTheResonanceMovingEveryBlockKeepsTheOutputFinite);
     RUN_TEST(testAtAmountZeroTheToneReturnsItsInputExactly);
     RUN_TEST(testAtAmountZeroANegativeZeroStaysANegativeZero);
     RUN_TEST(testBeforeItsFirstSettingTheToneIsFlatAndAtTheLowestCorner);

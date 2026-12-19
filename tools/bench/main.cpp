@@ -12,6 +12,7 @@
 #include <string>
 #include <vector>
 
+#include "device/bench_cases.h"
 #include "fx_config.h"
 #include "generators.h"
 #include "instruments.h"
@@ -20,7 +21,8 @@
 #include "throughput.h"
 
 namespace {
-using fx::panel::DelayMode;
+using fx::device::BenchCaseDefinition;
+using fx::device::BenchInput;
 using fx::panel::PanelState;
 using fx::test::BenchCase;
 using fx::test::BenchResult;
@@ -29,47 +31,12 @@ constexpr const char* USAGE = "usage: bench [--runs N] [--case NAME]...";
 constexpr const char* NOTE =
     "Host build with -O2: compare versions on the same computer; the ESP32 budget is measured in stage 2.";
 constexpr const char* TARGET_NAME = fx::test::BOX_TARGET_NAME;
-// The box without the tape character (T9c), so its cost shows beside `typical` in the same run.
+// The box without the tape character, so its cost shows beside `typical` in the same run.
 constexpr const char* PLAIN_TARGET_NAME = fx::test::BOX_PLAIN_TARGET_NAME;
 constexpr size_t DEFAULT_RUNS = 5;
 
-// Benchmark settings, not device tuning.
-constexpr float SILENT_SECONDS = 10.0f;
-constexpr float TYPICAL_SECONDS = 10.0f;
-constexpr float LOUD_SECONDS = 10.0f;
-constexpr float TAIL_WARM_UP_SECONDS = 2.0f;
-// The plate's tail reaches the denormal range after about 24 s at the longest decay.
-constexpr float TAIL_SECONDS = 30.0f;
-constexpr float VOWEL_HZ = 220.0f;
-constexpr float VOWEL_LEVEL = 0.5f;
 constexpr float FULL_SCALE = 1.0f;
 constexpr uint32_t NOISE_SEED = 1;
-
-constexpr float TYPICAL_SEND = 0.7f;
-constexpr float TYPICAL_TIME = 0.6f;
-constexpr float TYPICAL_LEVEL = 0.8f;
-constexpr float TYPICAL_TONE = 0.5f;
-constexpr float TYPICAL_SPACE = 0.6f;
-constexpr float LOUD_SEND = 1.0f;
-constexpr float LOUD_TIME = 0.3f;
-constexpr float LOUD_FEEDBACK = 1.0f;
-constexpr float LOUD_LEVEL = 1.0f;
-// Both TONE filters cutting: the worst case.
-constexpr float LOUD_TONE = 1.0f;
-constexpr float LOUD_SPACE = 1.0f;
-constexpr float TAIL_SEND = 1.0f;
-constexpr float TAIL_TIME = 0.6f;
-constexpr float TAIL_LEVEL = 1.0f;
-constexpr float TAIL_TONE = 0.0f;
-constexpr float TAIL_SPACE = 1.0f;
-// TIME jumps between the ends of the knob, each held long enough for the glide and the longer delay to pass: the read
-// head works hardest in the fast start of a glide to the shortest time.
-constexpr float GLIDE_SECONDS = 10.0f;
-constexpr float GLIDE_WARM_UP_SECONDS = 2.0f;
-constexpr float GLIDE_JUMP_EVERY_SECONDS = 2.0f;
-constexpr float GLIDE_FEEDBACK = 0.5f;
-constexpr float KNOB_MIN = 0.0f;
-constexpr float KNOB_MAX = 1.0f;
 constexpr double NANOSECONDS_PER_SECOND = 1e9;
 constexpr double MICROSECONDS_PER_SECOND = 1e6;
 
@@ -81,45 +48,6 @@ struct Arguments {
     size_t runs = DEFAULT_RUNS;
     std::vector<std::string> caseNames;
 };
-
-PanelState typicalPanel() {
-    PanelState panel;
-    panel.send = TYPICAL_SEND;
-    panel.time = TYPICAL_TIME;
-    panel.level = TYPICAL_LEVEL;
-    panel.tone = TYPICAL_TONE;
-    panel.space = TYPICAL_SPACE;
-    return panel;
-}
-
-// CHAOS at FEEDBACK 1: from T9a the loop self-oscillates under its clip, the worst case of the loop.
-PanelState loudPanel() {
-    PanelState panel;
-    panel.send = LOUD_SEND;
-    panel.time = LOUD_TIME;
-    panel.feedback = LOUD_FEEDBACK;
-    panel.level = LOUD_LEVEL;
-    panel.tone = LOUD_TONE;
-    panel.space = LOUD_SPACE;
-    panel.mode = DelayMode::Chaos;
-    return panel;
-}
-
-PanelState tailPanel() {
-    PanelState panel;
-    panel.send = TAIL_SEND;
-    panel.time = TAIL_TIME;
-    panel.level = TAIL_LEVEL;
-    panel.tone = TAIL_TONE;
-    panel.space = TAIL_SPACE;
-    return panel;
-}
-
-PanelState glidePanel() {
-    PanelState panel = typicalPanel();
-    panel.feedback = GLIDE_FEEDBACK;
-    return panel;
-}
 
 // The time of single blocks after the warm-up: the device must meet its deadline in every block, and a 1 s segment
 // would hide the one block where the read head catches up after a jump (the host clock resolves a block's 1.45 ms).
@@ -136,24 +64,20 @@ struct BlockTimes {
     }
 };
 
-// The box with TIME jumping between the ends of the knob every GLIDE_JUMP_EVERY_SECONDS, counted in blocks from its
-// first one (the warm-up's), whatever the case's panel says. It times each block after `untimedFrames` and adds its
+// The box with the panel of the shared case definition for each block (TIME jumping, for `glide`), counted in blocks
+// from its first one (the warm-up's). It times each block after `untimedFrames` and adds its
 // run's fastest and slowest block to `times` when the run ends.
 class TimeJumpingBox : public fx::test::RenderTarget {
  public:
-    TimeJumpingBox(BlockTimes& times, size_t untimedFrames) : times_(times), untimedFrames_(untimedFrames) {}
+    TimeJumpingBox(const BenchCaseDefinition& definition, BlockTimes& times, size_t untimedFrames)
+        : definition_(definition), times_(times), untimedFrames_(untimedFrames) {}
     TimeJumpingBox(const TimeJumpingBox&) = delete;
     TimeJumpingBox& operator=(const TimeJumpingBox&) = delete;
     ~TimeJumpingBox() override {
         if (timedBlocks_ > 0) times_.addRun(fastest_, slowest_);
     }
 
-    void setPanel(const PanelState& panel) override {
-        PanelState jumping = panel;
-        jumping.time = (blocks_ / blocksPerJump()) % 2 == 0 ? KNOB_MIN : KNOB_MAX;
-        ++blocks_;
-        box_->setPanel(jumping);
-    }
+    void setPanel(const PanelState&) override { box_->setPanel(fx::device::panelForBlock(definition_, blocks_++)); }
     void process(const float* input, float* output, size_t frames) override {
         const bool timed = framesSeen_ >= untimedFrames_;
         framesSeen_ += frames;
@@ -170,11 +94,8 @@ class TimeJumpingBox : public fx::test::RenderTarget {
     }
 
  private:
-    static size_t blocksPerJump() {
-        return fx::test::framesFor(GLIDE_JUMP_EVERY_SECONDS) / static_cast<size_t>(fx::audio::BLOCK_FRAMES);
-    }
-
     std::unique_ptr<fx::test::RenderTarget> box_ = fx::test::makeTarget(TARGET_NAME);
+    const BenchCaseDefinition& definition_;
     BlockTimes& times_;
     size_t untimedFrames_;
     size_t blocks_ = 0;
@@ -184,51 +105,33 @@ class TimeJumpingBox : public fx::test::RenderTarget {
     double slowest_ = 0.0;
 };
 
-fx::test::Signal vowelFor(float seconds) {
-    return fx::test::vowel(fx::test::framesFor(seconds), VOWEL_HZ, VOWEL_LEVEL);
+fx::test::Signal signalFor(BenchInput input, float seconds) {
+    const size_t frames = fx::test::framesFor(seconds);
+    if (frames == 0) return {};
+    switch (input) {
+        case BenchInput::Vowel:
+            return fx::test::vowel(frames, fx::device::BENCH_VOWEL_HZ, fx::device::BENCH_VOWEL_PEAK);
+        case BenchInput::Noise: return fx::test::whiteNoise(frames, FULL_SCALE, NOISE_SEED);
+        case BenchInput::Silence: break;
+    }
+    return fx::test::silence(frames);
 }
 
-BenchCase silentCase() {
-    return {"silent", PanelState{}, {}, fx::test::silence(fx::test::framesFor(SILENT_SECONDS))};
-}
-BenchCase typicalCase() { return {"typical", typicalPanel(), {}, vowelFor(TYPICAL_SECONDS)}; }
-BenchCase plainCase() { return {"plain", typicalPanel(), {}, vowelFor(TYPICAL_SECONDS)}; }
-BenchCase loudCase() {
-    return {"loud", loudPanel(), {}, fx::test::whiteNoise(fx::test::framesFor(LOUD_SECONDS), FULL_SCALE, NOISE_SEED)};
-}
-BenchCase tailCase() {
-    return {"tail", tailPanel(), vowelFor(TAIL_WARM_UP_SECONDS), fx::test::silence(fx::test::framesFor(TAIL_SECONDS))};
-}
-BenchCase glideCase() { return {"glide", glidePanel(), vowelFor(GLIDE_WARM_UP_SECONDS), vowelFor(GLIDE_SECONDS)}; }
-
-std::unique_ptr<fx::test::RenderTarget> makeBox(BlockTimes&, size_t) { return fx::test::makeTarget(TARGET_NAME); }
-std::unique_ptr<fx::test::RenderTarget> makePlainBox(BlockTimes&, size_t) {
-    return fx::test::makeTarget(PLAIN_TARGET_NAME);
-}
-std::unique_ptr<fx::test::RenderTarget> makeTimeJumpingBox(BlockTimes& times, size_t untimedFrames) {
-    return std::make_unique<TimeJumpingBox>(times, untimedFrames);
+// A case's signals are made only when it runs.
+BenchCase benchCaseFor(const BenchCaseDefinition& definition) {
+    return {definition.name, definition.panel, signalFor(definition.warmUpInput, definition.warmUpSeconds),
+            signalFor(definition.timedInput, definition.timedSeconds)};
 }
 
-// The one place that lists the cases, in table order. A case's signals are made only when it runs. A target may time
-// single blocks after the case's warm-up into the BlockTimes it gets.
-struct CaseEntry {
-    const char* name;
-    BenchCase (*build)();
-    std::unique_ptr<fx::test::RenderTarget> (*makeTarget)(BlockTimes&, size_t untimedFrames);
-};
-const std::vector<CaseEntry>& allCases() {
-    static const std::vector<CaseEntry> entries = {{"silent", silentCase, makeBox},
-                                                   {"typical", typicalCase, makeBox},
-                                                   {"plain", plainCase, makePlainBox},
-                                                   {"loud", loudCase, makeBox},
-                                                   {"tail", tailCase, makeBox},
-                                                   {"glide", glideCase, makeTimeJumpingBox}};
-    return entries;
+std::unique_ptr<fx::test::RenderTarget> makeTargetFor(const BenchCaseDefinition& definition, BlockTimes& times,
+                                                      size_t untimedFrames) {
+    if (definition.timeJumps) return std::make_unique<TimeJumpingBox>(definition, times, untimedFrames);
+    return fx::test::makeTarget(definition.tapeCharacter ? TARGET_NAME : PLAIN_TARGET_NAME);
 }
 
 bool isCaseName(const std::string& name) {
-    for (const CaseEntry& entry : allCases()) {
-        if (name == entry.name) return true;
+    for (const BenchCaseDefinition& definition : fx::device::benchCases()) {
+        if (name == definition.name) return true;
     }
     return false;
 }
@@ -304,15 +207,15 @@ int run(const Arguments& arguments) {
     const fx::test::SecondsClock clock = fx::test::steadyClock();
     std::vector<CaseBlockTimes> blockTimes;
     printHeader();
-    for (const CaseEntry& entry : allCases()) {
-        if (!requested(arguments, entry.name)) continue;
-        const BenchCase benchCase = entry.build();
+    for (const BenchCaseDefinition& definition : fx::device::benchCases()) {
+        if (!requested(arguments, definition.name)) continue;
+        const BenchCase benchCase = benchCaseFor(definition);
         BlockTimes times;
-        const auto makeTarget = [&entry, &times, &benchCase] {
-            return entry.makeTarget(times, benchCase.warmUp.size());
+        const auto makeTarget = [&definition, &times, &benchCase] {
+            return makeTargetFor(definition, times, benchCase.warmUp.size());
         };
         printRow(benchCase, arguments.runs, fx::test::measure(benchCase, makeTarget, arguments.runs, clock));
-        if (times.runs > 0) blockTimes.push_back({entry.name, times});
+        if (times.runs > 0) blockTimes.push_back({definition.name, times});
     }
     printBlockTimes(blockTimes);
     std::printf("%s\n", NOTE);

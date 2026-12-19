@@ -23,6 +23,16 @@ The code reads top-down. Each level uses only the level directly below it, and l
 
 Tests mirror the levels: `test/test_panel/`, `test/test_effects/`, `test/test_dsp/`, `test/test_controls/`.
 
+The device code sits beside the core, not inside it:
+
+| Code | Folder | Holds |
+|---|---|---|
+| Device logic | `lib/fx_device/` | hardware-free device logic (memory plan, address regions); native tests in `test/test_device/` |
+| Device drivers | `lib/fx_device_drivers/` | thin esp32-only drivers that call the platform and calculate nothing; built for `esp32dev` only |
+| Orchestration | `src/main.cpp` | the order of the steps and nothing else |
+
+Dependencies go one way: `src/main.cpp` to `fx_device_drivers` to `fx_device` to `fx_core`. The core and `fx_device` are hardware-free (no Arduino, ESP-IDF, FreeRTOS or driver headers); `tools/check.sh` fails when one is included. Device constants (address ranges, diagnostics switches, the self check) live in `lib/fx_device/src/device_config.h`, not in `fx_config.h`, with a unit in the name and a `static_assert` on the range where one makes sense. Serial diagnostics are off by default and switched on per category there.
+
 `lib/fx_test_support/` and `test/test_support/` hold the test tools and their own tests.
 
 One exception: `PanelReader` and `PanelInbox` (controls, level 3) may include `panel/panel_state.h`, the plain data type that crosses the hardware seam (FX_CORE_PLAN.md section 4.5), and nothing else from higher levels. `PanelState` stays a plain struct with no behaviour and no includes of its own.
@@ -36,7 +46,9 @@ One exception: `PanelReader` and `PanelInbox` (controls, level 3) may include `p
 - C++17. Samples are `float` in the range -1..1, mono, 44.1 kHz.
 - The core is hardware-free: no Arduino, ESP-IDF or driver headers under `lib/fx_core/`.
 - Real-time code (`process()` and everything it calls) allocates no memory, takes no locks, does no I/O and throws no exceptions.
+- A function of `fx_core` that runs on the audio core per block or per frame carries `FX_HOT` (`fx_hot.h`) on its definition, in the `.cpp`, never in a header; on the ESP32 build it goes to internal RAM, because flash code is evicted from the cache by the PSRAM delay line. `tools/hot_code_check.sh` enforces it on the ESP32 build.
 - State lives in objects, never in globals or namespace-level variables, so each test gets a fresh instance.
+- The one place for static storage is `src/main.cpp`: it owns the firmware's long-lived objects (the core's memory, the box, the audio port and the like), whole objects that live as long as the firmware and so sit in internal RAM. No loose counters, buffers or handles there: they belong inside those objects. The only other static state is what an interrupt handler in a driver writes (for example the I2S overflow counters), because the handler gets no object.
 - Buffers are passed in from outside, never allocated by the effect.
 - Control values arrive once per block. Every parameter the audio can hear is smoothed per sample inside the effect, so no control change makes a click.
 - Long silent tails end in exact zeros, never in denormals.

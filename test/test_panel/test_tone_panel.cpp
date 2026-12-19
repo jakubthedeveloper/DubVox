@@ -3,6 +3,7 @@
 // repeats (after LEVEL) and on the voice on its way into the reverb. The corner itself is not measured here.
 #include <unity.h>
 
+#include <algorithm>
 #include <cmath>
 #include <cstddef>
 #include <cstdio>
@@ -13,7 +14,9 @@
 #include "click_detector.h"
 #include "fx_config.h"
 #include "generators.h"
+#include "effects/tone_filter.h"
 #include "panel/panel_state.h"
+#include "panel/panel_voicing.h"
 #include "render_target.h"
 #include "targets.h"
 #include "tone_measuring.h"
@@ -25,6 +28,7 @@ using LevelAt = float (*)(float hz, float tone);
 
 constexpr float PROBE_HZ[] = {50.0f, 100.0f, 220.0f, 500.0f, 1000.0f, 2000.0f, 5000.0f, 10000.0f};
 constexpr float LOW_PROBE_HZ[] = {100.0f, 220.0f};
+constexpr float STEP_PROBE_HZ[] = {100.0f};
 // 5 kHz is nearer the TONE corner than 10 kHz, so it is the stricter probe.
 constexpr float HIGH_PROBE_HZ[] = {5000.0f, 10000.0f};
 
@@ -50,6 +54,17 @@ constexpr float TOTAL_CUT_PROBE_HZ = 100.0f;
 constexpr float HALF_TONE_MIN_CUT_DB = 3.0f;
 constexpr float FULL_TONE_MIN_CUT_DB = 15.0f;
 constexpr float TONES_THAT_MUST_NOT_BOOST[] = {0.0f, 0.1f, 0.25f, 0.5f, 0.75f, 0.9f, 1.0f};
+// The resonance (2026-12-19) lifts the region of the corner in the middle of the knob, by this much at most; near the
+// ends of the knob it is gone.
+constexpr float RESONANCE_MAX_BOOST_DB = 5.5f;
+constexpr float RESONANCE_MIN_PEAK_DB = 2.0f;
+constexpr float KNOB_END_MARGIN = 0.05f;
+constexpr float NO_RESONANCE_AT_THE_ENDS_DB = 0.5f;
+constexpr size_t RESONANCE_KNOB_STEPS = 40;
+constexpr float RESONANCE_PEAK_FROM_KNOB = 0.25f;
+constexpr float RESONANCE_PEAK_TO_KNOB = 0.85f;
+constexpr float RESONANCE_SINE_SECONDS = 1.0f;
+constexpr double RESONANCE_IMPULSE_SECONDS = 1.5;
 // An RMS over a finite time has this much error on a steady sine.
 constexpr float NO_BOOST_TOLERANCE_DB = 0.1f;
 // The plate is linear, so the ratio to TONE 0 isolates the filter; its own spread of level in a steady sine is wider.
@@ -95,8 +110,11 @@ float repeatGainDb(float hz, float tone) {
     return dbOf(repeatLevelAt(hz, tone) / lastRms(steadySine(REPEATS_RUN_SECONDS, hz, SINE_LEVEL)));
 }
 
+// The resonance (2026-12-19) lifts the region of the corner, which sweeps over 220 Hz in the middle of the knob, so a
+// step there may raise 220 Hz a little: a step must cut at 100 Hz, below the corner of every position the knob has
+// resonance at.
 void assertEachStepCutsMore(const char* what, LevelAt levelAt) {
-    for (const float hz : LOW_PROBE_HZ) {
+    for (const float hz : STEP_PROBE_HZ) {
         float before = levelAt(hz, TONE_STEPS[0]);
         for (size_t step = 1; step < STEP_COUNT; ++step) {
             const float now = levelAt(hz, TONE_STEPS[step]);
@@ -219,16 +237,60 @@ void testToneKeepsTheHighsOfTheRepeats() { assertHighsStay("repeats highs", repe
 
 void testToneKeepsTheHighsOfTheReverb() { assertHighsStay("reverb highs", reverbLevelAt); }
 
-void testNoToneSettingBoostsTheRepeats() {
+void testNoToneSettingBoostsTheRepeatsMoreThanTheResonance() {
     for (const float tone : TONES_THAT_MUST_NOT_BOOST)
         for (const float hz : PROBE_HZ)
-            assertAtMost("repeats boosted", hz, repeatGainDb(hz, tone), NO_BOOST_TOLERANCE_DB);
+            assertAtMost("repeats boosted", hz, repeatGainDb(hz, tone), RESONANCE_MAX_BOOST_DB);
 }
 
-void testNoToneSettingBoostsTheVoiceIntoTheReverb() {
+void testNoToneSettingBoostsTheVoiceIntoTheReverbMoreThanTheResonance() {
     for (const float hz : PROBE_HZ)
         for (const float tone : TONES_THAT_MUST_NOT_BOOST)
-            assertAtMost("reverb boosted", hz, changeDb(reverbLevelAt, hz, tone), NO_BOOST_REVERB_TOLERANCE_DB);
+            assertAtMost("reverb boosted", hz, changeDb(reverbLevelAt, hz, tone),
+                         RESONANCE_MAX_BOOST_DB + NO_BOOST_REVERB_TOLERANCE_DB);
+}
+
+// The filter as the knob sets it, run on its own: the gain of a sine at the corner of that knob position.
+float toneGainAtTheCornerDb(float tone) {
+    PanelState panel;
+    panel.tone = tone;
+    const fx::effects::FxParameters parameters = fx::panel::parametersFor(panel);
+    const Signal input = steadySine(RESONANCE_SINE_SECONDS, parameters.toneHz, SINE_LEVEL);
+    fx::effects::ToneFilter filter;
+    filter.set(parameters.toneHz, parameters.toneAmount, parameters.toneResonance);
+    Signal output;
+    for (size_t n = 0; n < input.size(); ++n) output.push_back(filter.process(input[n]));
+    return dbOf(lastRms(output) / lastRms(input));
+}
+
+void testTheResonancePeaksInTheMiddleOfTheKnobAndIsGoneAtItsEnds() {
+    float peakDb = 0.0f;
+    for (size_t step = 0; step <= RESONANCE_KNOB_STEPS; ++step) {
+        const float tone = static_cast<float>(step) / static_cast<float>(RESONANCE_KNOB_STEPS);
+        const float gainDb = toneGainAtTheCornerDb(tone);
+        if (tone >= RESONANCE_PEAK_FROM_KNOB && tone <= RESONANCE_PEAK_TO_KNOB) peakDb = std::max(peakDb, gainDb);
+        if (gainDb > RESONANCE_MAX_BOOST_DB) failWith("the corner is boosted too much", tone, gainDb);
+        if (tone <= KNOB_END_MARGIN || tone >= 1.0f - KNOB_END_MARGIN)
+            if (gainDb > NO_RESONANCE_AT_THE_ENDS_DB) failWith("the corner is boosted near an end of the knob", tone, gainDb);
+    }
+    if (peakDb < RESONANCE_MIN_PEAK_DB) failWith("the resonance peak in the middle of the knob is too small", 0.0f, peakDb);
+}
+
+// The most a sample peak can grow through TONE is the sum of the absolute values of its impulse response; the bound
+// in the configuration has to cover it at every position of the knob.
+void testNoKnobPositionGrowsASamplePeakBeyondTheBound() {
+    for (size_t step = 0; step <= RESONANCE_KNOB_STEPS; ++step) {
+        PanelState panel;
+        panel.tone = static_cast<float>(step) / static_cast<float>(RESONANCE_KNOB_STEPS);
+        const fx::effects::FxParameters parameters = fx::panel::parametersFor(panel);
+        fx::effects::ToneFilter filter;
+        filter.set(parameters.toneHz, parameters.toneAmount, parameters.toneResonance);
+        double sum = 0.0;
+        const size_t frames = framesOf(static_cast<float>(RESONANCE_IMPULSE_SECONDS));
+        for (size_t n = 0; n < frames; ++n) sum += std::fabs(static_cast<double>(filter.process(n == 0 ? 1.0f : 0.0f)));
+        if (sum > static_cast<double>(fx::tone::TONE_PEAK_GAIN_BOUND))
+            failWith("the impulse response of TONE sums above the peak bound", panel.tone, static_cast<float>(sum));
+    }
 }
 
 void testBothFiltersFollowTheSameKnob() {
@@ -272,8 +334,10 @@ void runTonePanelTests() {
     RUN_TEST(testEachStepOfToneCutsMoreLowEndFromTheVoiceIntoTheReverb);
     RUN_TEST(testToneKeepsTheHighsOfTheRepeats);
     RUN_TEST(testToneKeepsTheHighsOfTheReverb);
-    RUN_TEST(testNoToneSettingBoostsTheRepeats);
-    RUN_TEST(testNoToneSettingBoostsTheVoiceIntoTheReverb);
+    RUN_TEST(testNoToneSettingBoostsTheRepeatsMoreThanTheResonance);
+    RUN_TEST(testNoToneSettingBoostsTheVoiceIntoTheReverbMoreThanTheResonance);
+    RUN_TEST(testTheResonancePeaksInTheMiddleOfTheKnobAndIsGoneAtItsEnds);
+    RUN_TEST(testNoKnobPositionGrowsASamplePeakBeyondTheBound);
     RUN_TEST(testBothFiltersFollowTheSameKnob);
     RUN_TEST(testTurningToneUpAtOnceMakesNoClickInRepeats);
     RUN_TEST(testTurningToneDownAtOnceMakesNoClickInRepeats);

@@ -8,7 +8,7 @@ Draft 0.3, 2026-12-14. A plan for the hardware-independent firmware core: everyt
 
 In scope: the digital section of the spec (send, pedal, delay, level, tone, reverb, soft clip), the meaning of the panel controls, conditioning of the raw 8-bit control values, the handoff of control values to the audio core, and the clip indicator logic.
 
-Out of scope here: ES8388, ADS7830, I2S and LED drivers, task setup on the two CPU cores, PSRAM allocation, the analog board, measurements on the device. These attach to the core through narrow seams (section 4.5) in later stages. Section 8 lists what to take from RudeBox for them.
+Out of scope here: ES8388, ADS7830, I2S and LED drivers, task setup on the two CPU cores, PSRAM allocation, the analog board, measurements on the device. These attach to the core through narrow seams (section 4.5) in later stages. Section 8 lists what to take from RudeBox for them. They are planned in [DEVICE_PLAN.md](DEVICE_PLAN.md).
 
 ## 2. Working rules
 
@@ -86,6 +86,9 @@ lib/fx_core/                 hardware-free core, built for native and esp32
   src/dsp/                   level 3, audio
   src/controls/              level 3, controls and core handoff
   src/fx_config.h            all tuning constants
+  src/fx_hot.h               FX_HOT: per-block and per-frame functions in IRAM on the ESP32 (D03a)
+  src/fx_build.{h,cpp}       how the core was compiled, as the device bench reports it
+  library.json, esp32_fast_build.py   on the ESP32 only: the core at -O2 with LTO and FX_HOT_IN_IRAM
 lib/fx_test_support/         generators, analyzers, WAV and SVG writers, tests only
 test/test_panel/             level 1 tests
 test/test_effects/           level 2 tests
@@ -114,6 +117,7 @@ Buffers are passed in from outside (`FxMemory`), so the ESP32 code can put the d
 - Controls in: eight raw ADS7830 codes into `PanelReader`, on the control core.
 - Between the cores: `PanelInbox`.
 - Indicator out: the clip flag to the LED driver, on the control core.
+- **The build that ships (D03a, 2026-12-18):** on the ESP32 `fx_core` alone is compiled at `-O2` with LTO, and its per-block and per-frame functions carry `FX_HOT`, which puts them in IRAM (`tools/hot_code_check.sh` enforces it); the host build is unchanged. Measured on the box: the slowest block of every bench case but `glide` is 59.6 to 67.8 % of the deadline (`docs/device/stage-2.md`). This is step 1 of the fix orders below for the plate, TONE and the delay's gains; their `-Os` and no-LTO estimates are history.
 - The stage 2 CPU check (from T5): run the full chain with a tail decaying into silence for about 30 s after the input stops (whether the ESP32 FPU is slow on denormals is unverified), and with an input loud enough to keep the output above the soft clip knee on every sample (`tanhf` per sample; T9 adds a second clip in the loop, since T9c the cubic, a polynomial without `tanhf`, plus the tape wobble per sample; their cost on the ESP32 is unverified). In the cubic, `x * x` is subnormal for |x| of about 3e-23 to 1.1e-19, which the last pass of a decaying tail can reach (nothing subnormal is stored: the loop write goes through `flushToZero`); if stage 2 measures a cost there, the fix is a guard at the top of `CubicSaturation::process`: `if (magnitude < EXACT_ZERO_BELOW) return x;` (below it the cubic term is far under one float step of x).
 - Stage 2 also plays again after a tail has reached exact zeros (from T6a): no pop (ES8388 register 0x19 = 0x22, section 8.2).
 - Stage 2 runs the four T6 bench cases (`silent`, `typical`, `loud`, `tail`) on the ESP32. Their signals do not fit there (30 s of silence is 5.3 MB of `float`), so the device harness generates the input per block, and reports both the average and the slowest block against the 1.45 ms deadline of a 64-frame block. It also runs the T9b `glide` case (repeated jumps between the TIME ends, the read head searching up to about 24 tape positions per sample in PSRAM) and reports its slowest block.
@@ -227,7 +231,7 @@ T17 built: `ClipMeter` (level 2, `effects/clip_meter.{h,cpp}`) is owned by `Voca
 
 ### Pedal (moved to the end by Jakub on 2026-12-15)
 
-**T18. Pedal channel.** The pedal formula, its smoothing and its click tests are done (T7, T8, T9a). What is left, level 3 tests on the pedal channel of `PanelReader` and `KnobConditioner`: the pedal channel at full scale reads as 1.0 (pedal unplugged, spec section 7 proposal); a pedal at rest with ±1 LSB of noise does not move; a fast sweep reaches its target within the configured time. The model and wiring of the pedal (spec section 12) come first. Not started (2026-12-18, the overnight run stopped here): the M-Audio EX-P's resistance and which contact of its plug carries the wiper are still not recorded (SPEC section 12, `docs/analog/README.md`); they decide whether the pedal reaches full scale on CH7 and reads 0 at heel down. Jakub measures them first.
+**T18. Pedal channel.** The pedal formula, its smoothing and its click tests are done (T7, T8, T9a). What is left, level 3 tests on the pedal channel of `PanelReader` and `KnobConditioner`: the pedal channel at full scale reads as 1.0 (pedal unplugged, spec section 7 proposal); a pedal at rest with ±1 LSB of noise does not move; a fast sweep reaches its target within the configured time. The model and wiring of the pedal (spec section 12) come first. Not started (2026-12-18, the overnight run stopped here): the M-Audio EX-P's resistance and which contact of its plug carries the wiper are still not recorded (SPEC section 12, `docs/analog/README.md`); they decide whether the pedal reaches full scale on CH7 and reads 0 at heel down. Jakub measures them first. Postponed by Jakub on 2026-12-18: the pedal is not at hand yet; T18 resumes once it is measured.
 
 ## 7. Decisions
 

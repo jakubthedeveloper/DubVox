@@ -15,6 +15,8 @@ struct FxParameters {
     float toneHz = fx::tone::TONE_AT_KNOB_MIN_HZ;
     // 0..1: 0 exactly flat, 1 the high-pass alone.
     float toneAmount = 0.0f;
+    // 0..1: 0 the plain high-pass, 1 the full resonance at its corner (strongest in the middle of the knob).
+    float toneResonance = 0.0f;
     // 0..1, the level of the reverb added to the repeats.
     float reverbLevel = 0.0f;
     // The decay time (T60) of the reverb.

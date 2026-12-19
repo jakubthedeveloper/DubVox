@@ -24,7 +24,7 @@ using fx::test::Signal;
 
 namespace {
 constexpr float FULL_SEND = 1.0f;
-constexpr float TAIL_TIME = 0.6f;
+constexpr float TAIL_TIME = 0.4f;
 constexpr float FULL_LEVEL = 1.0f;
 constexpr float FULL_TONE = 1.0f;
 constexpr float FULL_SPACE = 1.0f;
@@ -101,7 +101,7 @@ void testNoOutputSampleOfTheTailIsADenormal() { TEST_ASSERT_FALSE(fx::test::cont
 // ---- T9c criterion 11: a SONG tail at the top of FEEDBACK ends in exact zeros with the configured character.
 
 constexpr float SONG_VOWEL_SECONDS = 1.0f;
-constexpr float SHORTEST_TIME = 0.0f;
+constexpr float SHORTEST_TIME = 1.0f;
 constexpr float FULL_FEEDBACK = 1.0f;
 // The output must have been exact 0 this long, beyond a pass, before a run may stop.
 constexpr float QUIET_TO_STOP_SECONDS = 2.0f;

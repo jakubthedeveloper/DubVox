@@ -59,7 +59,7 @@ void testTheReverbGetsTheVoiceAlsoWithSendAtZero() {
 void testTheVoiceNeverComesOutDirectly() {
     PanelState panel;
     panel.send = 1.0f;
-    panel.time = 0.0f;
+    panel.time = 1.0f;  // the shortest delay: TIME is a speed
     panel.space = 1.0f;
     panel.tone = 0.0f;
     panel.level = 1.0f;

@@ -4,6 +4,7 @@
 #include <cstdint>
 
 #include "fx_config.h"
+#include "fx_hot.h"
 
 namespace fx::dsp {
 namespace {
@@ -21,7 +22,7 @@ static_assert((TAPE_BETWEEN_HEADS_FIXED >> FRACTION_BITS) <= uint64_t{INT32_MAX}
               "the integer part of the fastest speed must fit an int32_t");
 
 // Within +-TAPE_WOBBLE_MAX_DEPTH; NaN fails both comparisons and gives 0.
-float keptWithinTheMaximum(float deviation) {
+FX_HOT float keptWithinTheMaximum(float deviation) {
     if (deviation > MAX_DEVIATION) return MAX_DEVIATION;
     if (deviation < -MAX_DEVIATION) return -MAX_DEVIATION;
     return deviation == deviation ? deviation : 0.0f;
@@ -29,7 +30,7 @@ float keptWithinTheMaximum(float deviation) {
 
 // The steady speed of a delay of `frames` whole frames: L / frames, rounded up, so the tape over `frames` frames is
 // always L or L + 1 units and never L - 1 (the read head snaps an excess of 1 to the whole frame).
-uint64_t steadySpeedOf(size_t frames) {
+FX_HOT uint64_t steadySpeedOf(size_t frames) {
     const uint64_t delay = std::max<uint64_t>(1, frames);
     return (TAPE_BETWEEN_HEADS_FIXED + delay - 1) / delay;
 }
@@ -44,7 +45,7 @@ TapeMotor::TapeMotor(size_t delayFramesBeforeTheFirstTarget)
 
 // The glide share restarts at 1 only when the whole-frame target changes, from the speed of the moment: a one-pole on
 // the speed that stays continuous when a new target arrives mid-glide.
-void TapeMotor::setTargetDelayFrames(size_t delayFrames) {
+FX_HOT void TapeMotor::setTargetDelayFrames(size_t delayFrames) {
     if (hasTarget_ && delayFrames == targetFrames_) return;
     targetFrames_ = delayFrames;
     targetSpeed_ = steadySpeedOf(delayFrames);
@@ -58,7 +59,7 @@ void TapeMotor::setTargetDelayFrames(size_t delayFrames) {
     glideShare_.setTarget(0.0f);
 }
 
-uint32_t TapeMotor::advance() {
+FX_HOT uint32_t TapeMotor::advance() {
     speed_ = speedFrom(targetSpeed_, glideShare_.next());
     position_ += speed_;
     return static_cast<uint32_t>(position_ >> FRACTION_BITS);
@@ -66,7 +67,7 @@ uint32_t TapeMotor::advance() {
 
 // Wow and flutter add their offset to the position step, never to speed_, which stays the glided motor speed that a
 // new target starts from. The offset is a share of this frame's speed.
-uint32_t TapeMotor::advance(float speedDeviation) {
+FX_HOT uint32_t TapeMotor::advance(float speedDeviation) {
     speed_ = speedFrom(targetSpeed_, glideShare_.next());
     position_ += speed_ + static_cast<uint64_t>(offsetFor(speedDeviation));
     return static_cast<uint32_t>(position_ >> FRACTION_BITS);
@@ -78,18 +79,18 @@ uint32_t TapeMotor::advance(float speedDeviation) {
 // fraction costs a relative error of at most 2^32 / speed of the offset (about 6e-5 at 1.5 s); d = 0 gives exactly 0.
 // Both truncations go towards zero, so |offset| <= |d| speed: the tape is never slowed more than d says, and the
 // memory's one headroom frame for rounding holds. The step stays positive: |d| <= TAPE_WOBBLE_MAX_DEPTH < 1.
-int64_t TapeMotor::offsetFor(float speedDeviation) const {
+FX_HOT int64_t TapeMotor::offsetFor(float speedDeviation) const {
     const float deviation = keptWithinTheMaximum(speedDeviation);
     const auto fixedDeviation = static_cast<int64_t>(static_cast<int32_t>(deviation * DEVIATION_ONE));
     return fixedDeviation * static_cast<int64_t>(static_cast<int32_t>(speed_ >> FRACTION_BITS));
 }
 
-uint64_t TapeMotor::speed() const { return speed_; }
+FX_HOT uint64_t TapeMotor::speed() const { return speed_; }
 
 // target + share (from - target): a one-pole on the speed (e.g. Smith, Introduction to Digital Filters, "One-pole"),
 // with the share in float and the speed in integers. The share is below 1, so the product never passes the start; it
 // truncates towards the target, so it never passes the target either, and a share of 0 gives the target exactly.
-uint64_t TapeMotor::speedFrom(uint64_t target, float share) const {
+FX_HOT uint64_t TapeMotor::speedFrom(uint64_t target, float share) const {
     // The same result, without the float-to-int64 conversion (a libgcc call on the ESP32) once the glide has settled.
     if (share == 0.0f) return target;
     return target + static_cast<uint64_t>(static_cast<int64_t>(share * glideDistance_));

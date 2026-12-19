@@ -4,6 +4,7 @@
 
 #include "dsp/flush_to_zero.h"
 #include "dsp/read_point.h"
+#include "fx_hot.h"
 
 namespace fx::dsp {
 namespace {
@@ -20,7 +21,7 @@ size_t below(size_t centre, size_t excursion) { return centre > excursion ? cent
 // A delay of d = i + f frames (0 <= f < 1) lies between the frame i back and the newer one before it: on the frame
 // itself at f = 0, otherwise from frame i + 1 a share 1 - f towards frame i (ReadPoint counts towards the newer
 // frame). The delay is at least 1, so the truncation is a floor.
-ReadPoint readPointFor(float delayFrames) {
+FX_HOT ReadPoint readPointFor(float delayFrames) {
     const size_t whole = static_cast<size_t>(delayFrames);
     const float fraction = delayFrames - static_cast<float>(whole);
     if (fraction == 0.0f) return {whole, 0.0f};
@@ -34,14 +35,14 @@ ModulatedAllpass::ModulatedAllpass(float* memory, size_t frames, size_t centreDe
       shortest_(delayKeptInLine(below(centreDelayFrames, excursionFrames), line_)),
       longest_(delayKeptInLine(centreDelayFrames + excursionFrames, line_)) {}
 
-void ModulatedAllpass::setGain(float gain) { gain_ = gain; }
+FX_HOT void ModulatedAllpass::setGain(float gain) { gain_ = gain; }
 
 // The Schroeder allpass (Schroeder, "Natural sounding artificial reverberation", 1962), y = -g x + d and x + g y into
 // the line, with d read between frames by linear interpolation at a moving delay: the modulated allpass of the
 // Dattorro plate tank (Dattorro, "Effect Design Part 1", JAES 45(9), 1997, section 1.3.7). Read before write, so x is
 // not yet in the line. The value written is fed back, so it is flushed: a silent tail ends in exact zeros.
 // NaN fails the first compare and gives the shortest delay.
-float ModulatedAllpass::process(float x, float offsetFrames) {
+FX_HOT float ModulatedAllpass::process(float x, float offsetFrames) {
     if (line_.frames() == 0) return 0.0f;
     const float wanted = centre_ + offsetFrames;
     const float delay = wanted > shortest_ ? std::min(wanted, longest_) : shortest_;
@@ -51,5 +52,5 @@ float ModulatedAllpass::process(float x, float offsetFrames) {
     return y;
 }
 
-float ModulatedAllpass::tap(size_t framesBack) const { return line_.read(std::min(framesBack, line_.longestDelay())); }
+FX_HOT float ModulatedAllpass::tap(size_t framesBack) const { return line_.read(std::min(framesBack, line_.longestDelay())); }
 }  // namespace fx::dsp

@@ -7,7 +7,7 @@ Every picture below shows what goes in on top and what comes out below, on the s
 ## How to play it
 
 - **SEND** sets how much of your sound goes into the delay. The pedal works from `PEDAL_MIN` (0 unless it was changed) up to this value.
-- **TIME** sets the time between a sound and its repeat, from 50 ms to 1.5 s.
+- **TIME** sets the time between a sound and its repeat, from 1.5 s with the knob turned all the way down to 50 ms with it turned all the way up, like the speed of a tape.
 - **FEEDBACK** sets how many times a repeat comes back. At the bottom you hear one repeat. Turn it up for more repeats.
 - **LEVEL** sets how loud the repeats are. It never boosts above the original.
 - **SONG / CHAOS** changes what the top of FEEDBACK does (see below).

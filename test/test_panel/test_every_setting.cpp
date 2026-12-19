@@ -350,11 +350,11 @@ constexpr float TOO_HIGH = 2.0f;
 constexpr float BROKEN_READINGS[] = {NOT_A_NUMBER, INFINITY_UP, TOO_HIGH};
 constexpr float BROKEN_RUN_SECONDS = 1.5f;
 
-// SEND, FEEDBACK, LEVEL, SPACE and the pedal at 1, TIME and TONE at 0, CHAOS: the loudest the box can be.
+// SEND, FEEDBACK, LEVEL, SPACE and the pedal at 1, TONE at 0, TIME at 1 (the shortest delay), CHAOS: the loudest the box can be.
 PanelState loudCorner() {
     PanelState panel;
     panel.send = KNOB_MAX;
-    panel.time = KNOB_MIN;
+    panel.time = KNOB_MAX;  // the shortest delay: TIME is a speed
     panel.feedback = KNOB_MAX;
     panel.level = KNOB_MAX;
     panel.tone = KNOB_MIN;

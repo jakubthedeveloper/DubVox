@@ -1,5 +1,7 @@
 #include "dsp/xorshift_noise.h"
 
+#include "fx_hot.h"
+
 namespace fx::dsp {
 namespace {
 // Any non-zero state works; this one stands in for a seed of 0, where xorshift would stay at 0 for good.
@@ -16,7 +18,7 @@ XorshiftNoise::XorshiftNoise(uint32_t seed) : state_(seed != 0 ? seed : SEED_FOR
 // xorshift32 with the shifts 13, 17, 5 (Marsaglia, "Xorshift RNGs", J. Stat. Software 8(14), 2003): period 2^32 - 1.
 // Every step of the float is exact (k 2^-23 - 1 for k < 2^24), so the value is below 1 and never rounds up to it.
 // Through int32_t, not straight from uint32_t: the device's FPU converts a signed integer in one instruction.
-float XorshiftNoise::next() {
+FX_HOT float XorshiftNoise::next() {
     state_ ^= state_ << 13;
     state_ ^= state_ >> 17;
     state_ ^= state_ << 5;

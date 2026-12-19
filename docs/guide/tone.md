@@ -14,7 +14,7 @@ TONE works on two things at once, with the same setting: the delay repeats (afte
 
 ## On the repeats
 
-Here SEND is at 1, TIME about 0.3, LEVEL at 1, FEEDBACK at 0.5 and SPACE at 0, so you hear only the repeats. First TONE at the bottom.
+Here SEND is at 1, TIME about 0.7, LEVEL at 1, FEEDBACK at 0.5 and SPACE at 0, so you hear only the repeats. First TONE at the bottom.
 
 ![TONE at 0: the repeats keep their full body](img/tone-repeats-0.svg)
 

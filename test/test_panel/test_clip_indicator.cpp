@@ -114,7 +114,7 @@ void testAVoiceJustBelowTheThresholdDoesNotLightItWhileTheWetOutputIsLoud() {
     const Signal voice = fx::test::whiteNoise(fx::test::framesFor(LOUD_NOISE_SECONDS), BELOW_THRESHOLD, NOISE_SEED);
     BoxUnderTest box;
     PanelState panel = chaosWithEverythingUp();
-    panel.time = 0.0f;
+    panel.time = 1.0f;  // the shortest delay: TIME is a speed
     const Signal wet = box.outputFor(voice, panel);
     TEST_ASSERT_TRUE_MESSAGE(fx::test::peak(wet) > CLIP_THRESHOLD, "the wet output must be loud for this test to mean anything");
     TEST_ASSERT_FALSE(box.box().clipIndicator());
@@ -123,7 +123,7 @@ void testAVoiceJustBelowTheThresholdDoesNotLightItWhileTheWetOutputIsLoud() {
 void testTheOutputIsThatOfTheChainAloneForALoudInput() {
     const Signal loud = fx::test::whiteNoise(fx::test::framesFor(LOUD_NOISE_SECONDS), 1.0f, NOISE_SEED);
     PanelState panel = chaosWithEverythingUp();
-    panel.time = 0.0f;  // the shortest delay brings the loop up within the noise
+    panel.time = 1.0f;  // the shortest delay brings the loop up within the noise
     BoxUnderTest box;
     const Signal fromBox = box.outputFor(loud, panel);
 

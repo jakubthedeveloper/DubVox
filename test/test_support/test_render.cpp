@@ -176,7 +176,7 @@ void testAScenarioWithTheBoxTargetRendersAsLongAsTheInputWithoutNanOrInf() {
 // T9c criterion 17: every listening target exists and renders a short scenario with repeats, CHAOS included.
 void testEveryListeningTargetRendersWithoutNanOrInf() {
     const Scenario scenario = parsed(
-        "length 1.5\ninput vowel 220 at 0 for 0.5\nset SEND 1\nset TIME 0\nset LEVEL 1\nset FEEDBACK 1\n"
+        "length 1.5\ninput vowel 220 at 0 for 0.5\nset SEND 1\nset TIME 1\nset LEVEL 1\nset FEEDBACK 1\n"
         "set MODE CHAOS\nset MODE SONG at 1\n");
     const Signal input = *fx::test::buildInput(scenario);
     for (const char* name : {fx::test::BOX_TARGET_NAME, fx::test::BOX_PLAIN_TARGET_NAME}) {
@@ -193,7 +193,7 @@ void testEveryListeningTargetRendersWithoutNanOrInf() {
 // ---- T9c: box-plain is box without the tape character: its repeats hold their pitch, box's waver.
 
 // A steady tone into the delay at FEEDBACK 0: from the first repeat on, the output is the tone through the moving tape.
-const char* const STEADY_TONE_SCENARIO = "length 3\ninput sine 1000 level 0.3\nset SEND 1\nset TIME 0.3\nset LEVEL 1\n";
+const char* const STEADY_TONE_SCENARIO = "length 3\ninput sine 1000 level 0.3\nset SEND 1\nset TIME 0.7\nset LEVEL 1\n";
 constexpr float PITCH_FROM_SECONDS = 0.5f;
 constexpr float PITCH_WINDOW_SECONDS = 0.05f;
 // A delayed sine without wobble: the zero-crossing estimate of its pitch is steady to far below this.

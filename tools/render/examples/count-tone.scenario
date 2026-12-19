@@ -6,7 +6,7 @@ input wav ../../../docs/guide/samples/count-one.wav at 0.2
 input wav ../../../docs/guide/samples/count-two.wav at 2.7
 input wav ../../../docs/guide/samples/count-three.wav at 5.2
 set SEND 1
-set TIME 0.3
+set TIME 0.7
 set LEVEL 1
 set FEEDBACK 0.5
 set SPACE 0

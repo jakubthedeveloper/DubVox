@@ -59,7 +59,7 @@ Notice that the reverb is silent while SPACE is at the bottom, grows over a frac
 
 ## Together with the delay
 
-Here a short burst goes into the delay (SEND at 1, TIME 0.3, FEEDBACK 0.4) and SPACE is at the bottom.
+Here a short burst goes into the delay (SEND at 1, TIME 0.7, FEEDBACK 0.4) and SPACE is at the bottom.
 
 ![The delay alone: the burst and three repeats, each one quieter than the one before](img/reverb-delay-0.svg)
 
