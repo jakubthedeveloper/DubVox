@@ -74,7 +74,7 @@ Done when: no FILTER or FOCUS is left in code, tests or tools, and `native`, `es
 Built (2026-12-15): round 1 rendered every candidate (wow strength, hiss at the read head or in the loop, the knee, cubic and rational tanh loop curves, loop low-pass corners of 6000, 4500 and 3500 Hz), and Jakub chose by ear. What shipped, in one `TapeCharacter` (level 2, `effects/tape_character.h`) that `VocalFxBox` hands to `WetChain` and `TapeDelay` once, when it is built (`configured()` by default; `none()` for the exact tests, bit for bit the T9b delay at the T9b corner, proven by a golden checksum recorded on 0ed34e6):
 - wow, flutter and drift at the configured depths (0.2 %, 0.05 % and 0.1 %; the strong wobble was too obvious): level 3 `TapeWobble` (two `QuadratureOscillator`s and `XorshiftNoise` through a one-pole), added to the position step by `TapeMotor::advance(float)`; the memory headroom above (section 4.4);
 - saturation: the cubic (level 3 `CubicSaturation`, its coefficient computed once); the knee (`SoftClip`) stays only for `none()`;
-- bandwidth: the loop low-pass at 4500 Hz (`DELAY_LOOP_LOWPASS_HZ`; 3500 Hz was too dark), to be checked with a real voice for repeats that die too fast;
+- bandwidth: the loop low-pass at 4500 Hz (`DELAY_LOOP_LOWPASS_HZ`; 3500 Hz was too dark); confirmed by ear on the device on 2026-12-19: it stays, and the repeats die at a good pace;
 - no hiss: removed after listening;
 - listening: render targets `box` and `box-plain`, `render --target`, `tools/render-candidates.sh` and the scenarios `tape-character-feedback`, `tape-character-chaos` and `tape-character-count` (the recorded voice); the bench case `plain`.
 

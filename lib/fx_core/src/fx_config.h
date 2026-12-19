@@ -102,8 +102,8 @@ static_assert(LEVEL_SMOOTHING_MS >= 50.0f && LEVEL_SMOOTHING_MS <= 500.0f,
               "LEVEL_SMOOTHING_MS must be between 50 and 500");
 
 // The low-pass and the high-pass inside the feedback loop; they only cut. The low-pass is the tape's loss of highs:
-// 4500 Hz chosen by ear on 2026-12-15 (T9c; 3500 was too dark, T9b had 6000), to be checked with a real voice for
-// repeats that die too fast.
+// 4500 Hz chosen by ear on 2026-12-15 (T9c; 3500 was too dark, T9b had 6000). Confirmed by ear on the device on 2026-12-19: the
+// repeats die at a good pace.
 inline constexpr float DELAY_LOOP_LOWPASS_HZ = 4500.0f;
 static_assert(DELAY_LOOP_LOWPASS_HZ >= 1000.0f && DELAY_LOOP_LOWPASS_HZ <= 18000.0f,
               "DELAY_LOOP_LOWPASS_HZ must be between 1000 and 18000");
