@@ -71,7 +71,7 @@ General: mono, 44.1 kHz, wet only at the output, analog bypass in the codec disa
 - TIME works like tape: while the time changes, the repeats change pitch, and the change glides with inertia. No sudden jumps. It is modelled on a tape motor: the tape speed glides with inertia and the delay time follows from it, so the pitch of the repeats moves by the ratio of the speeds, whatever the absolute time. The glide time is a constant in the firmware configuration.
 - Time range 50 ms to 1.5 s to start with, set in the firmware configuration.
 - The time you hear is the time that is set: the latency of the codec and the audio buffers is subtracted from the internal delay.
-- The TIME knob has an exponential curve to start with. Since 2026-12-18 (trial) it is a SPEED knob: long times at the minimum and short times at the maximum.
+- The TIME knob is a SPEED knob (decided on 2026-12-19, after a trial that began on 2026-12-18): long times at the minimum and short times at the maximum. The curve is exponential to start with.
 - FEEDBACK in two modes:
   - SONG: maximum 0.95 to start with.
   - The lower part of the FEEDBACK knob (0.8 of its travel to start with) works the same in both modes. Only the top part differs: it goes up to 0.95 in SONG and above 1 in CHAOS. So the switch matters only at high feedback, and no part of the knob is dead.
@@ -79,20 +79,21 @@ General: mono, 44.1 kHz, wet only at the output, analog bypass in the codec disa
 - SONG/CHAOS is a switch.
 - A low-pass and a high-pass filter inside the feedback loop shape the repeats. Their frequencies are set in the firmware configuration.
 - LEVEL sets how loud the repeats are, from none to unity gain; it never boosts **(proposal for the maximum)**. SEND and the pedal set what goes into the delay.
-- One repeat sound that works well, instead of several TYPE options: tape character, chosen by ear on 2026-12-15 from rendered candidates. The tape speed wavers slightly (wow about 0.2 %, flutter about 0.05 %, a slow random drift about 0.1 %), so no two repeats are exactly alike. The loop saturates gently with a cubic curve that never raises a repeat above the one before. The loop low-pass is at 4.5 kHz: with a recorded voice the repeats do not die too fast (accepted by ear on 2026-12-16; Jakub confirms it once more on the device, stage 3). No tape hiss. No panel control for it. The delay line is read between frames with linear interpolation: a cubic (Hermite) read was rendered beside it on 2026-12-15, the difference was not audible with the tape character, so the cheaper one stays.
+- One repeat sound that works well, instead of several TYPE options: tape character, chosen by ear on 2026-12-15 from rendered candidates. The tape speed wavers slightly (wow about 0.2 %, flutter about 0.05 %, a slow random drift about 0.1 %), so no two repeats are exactly alike. The loop saturates gently with a cubic curve that never raises a repeat above the one before. The loop low-pass is at 4.5 kHz: with a recorded voice the repeats do not die too fast (accepted by ear on 2026-12-16 and confirmed on the device on 2026-12-19: the repeats die at a good pace). The light wow and flutter stay as they are, and there is no WOBBLE (decided on 2026-12-19). No tape hiss. No panel control for it. The delay line is read between frames with linear interpolation: a cubic (Hermite) read was rendered beside it on 2026-12-15, the difference was not audible with the tape character, so the cheaper one stays.
 
 ### Tone
 
 - TONE is a high-pass filter on one knob: flat at minimum, turning up cuts more of the low end.
 - The corner goes up to about 2 kHz to start with, set in the firmware configuration **(proposal)**. The slope is chosen by ear.
-- It only cuts: no resonance, no boost.
+- It has a resonance: a peak at the corner of the high-pass, about +4 dB, strongest in the middle of the knob and gone at both ends (`TONE_Q_AT_RESONANCE_PEAK` in the firmware configuration). Jakub changed his first decision (a plain cut) on 2026-12-19, heard it on the device and kept it; he may reduce it by ear. TONE sits outside the feedback loop; the filters inside the loop only cut.
+- TONE has no modulation (decided on 2026-12-19).
 - Smoothing while turning.
 
 ### Reverb
 
 - One plate algorithm, with a long DECAY suitable for pads.
-- SPACE: one knob that raises the level and length of the reverb. The delay repeats stay unchanged.
-- Voicing (chosen by ear, T15b): the level follows a taper (SPACE squared), the decay (T60) a straight line from 0.55 s to 1.9 s, the knob glides over 100 ms, and the reverb has a gentle one-pole high-cut at 6 kHz on its output, so the sibilance of a voice does not turn harsh in it.
+- SPACE: one knob that sets the level of the reverb. The decay is always the longest. Jakub chose this on purpose on 2026-12-19, after a trial that began on 2026-12-18. The delay repeats stay unchanged. The sound of the reverb is still to be discussed.
+- Voicing (chosen by ear, T15b): the level follows a taper (SPACE squared), the decay (T60) is always 1.9 s (it was a straight line from 0.55 s to 1.9 s until 2026-12-18), the knob glides over 100 ms, and the reverb has a gentle one-pole high-cut at 6 kHz on its output, so the sibilance of a voice does not turn harsh in it.
 
 ### Protection
 
@@ -109,7 +110,7 @@ General: mono, 44.1 kHz, wet only at the output, analog bypass in the codec disa
 | FEEDBACK | knob | yes | delay feedback |
 | LEVEL | knob | yes | level of the delay repeats |
 | TONE | knob | yes | high-pass on the repeats and on the reverb input |
-| SPACE | knob | yes | reverb level and length |
+| SPACE | knob | yes | reverb level |
 | VOLUME | knob | no (analog) | output level, dry and wet together |
 | DRY | switch | no (analog) | dry on/off |
 | GAIN | knob | no (analog) | input level, before the dry and effects split |
@@ -157,13 +158,8 @@ General: mono, 44.1 kHz, wet only at the output, analog bypass in the codec disa
 ## 12. Open questions
 
 - The plate algorithm: chosen by ear from rendered candidates. (The repeat sound and the delay interpolation were chosen this way: see Delay, tape character.)
-- TONE modulation, to be considered.
 - Wiring of the expression pedal. The model is known: M-Audio EX-P (decided 2026-12-17); its resistance and which contact carries the wiper are not recorded yet.
-
-## Nice-to-have
-
-- WOBBLE: modulation like MOD in the current delay with depth and speed at max.
 
 ## Out of scope
 
-Tap tempo and BPM counter, analog limiter, DI electronics inside the enclosure, multiple delay types.
+Tap tempo and BPM counter, analog limiter, DI electronics inside the enclosure, multiple delay types, WOBBLE (modulation like MOD in the old delay, with depth and speed at max), modulation of TONE.

@@ -6,7 +6,7 @@ The firmware is built task by task from [FX_CORE_PLAN.md](../FX_CORE_PLAN.md) (t
 
 Decided, written into the specification, not yet in the code. Check this list before writing a brief. The task that applies a change removes its entry.
 
-None at the moment.
+- Sound guide pages out of date (decided on 2026-12-19, written into the specification): `docs/guide/tone.md` still says TONE only ever cuts, and TONE now has a resonance; `docs/guide/reverb.md` still says SPACE makes the reverb louder and longer, and its pictures at SPACE 0.3, 0.6 and 1 use the old tail lengths. Rewrite the text and render the pictures again (`fx-guide-writer`).
 
 ## Files
 

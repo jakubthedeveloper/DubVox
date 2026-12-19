@@ -38,8 +38,8 @@ FX_HOT float toneAmountFor(float tone) { return tone; }
 // The resonance of the TONE filter is full in the middle of the knob and exactly 0 at both ends: 4 t (1 - t).
 FX_HOT float toneResonanceFor(float tone) { return 4.0f * tone * (1.0f - tone); }
 
-// Trial (2026-12-18): SPACE sets only the level of the reverb; its length is always the longest. (The spec, section 6,
-// has SPACE raise the level and the length together; the straight line from PLATE_DECAY_AT_SPACE_MIN_S is the way back.)
+// Decided (2026-12-19, after a trial that began on 2026-12-18): SPACE sets only the level of the reverb; its length is
+// always the longest, as the spec, section 6, says. (The straight line from PLATE_DECAY_AT_SPACE_MIN_S is the way back.)
 // The level is an audio taper, so the lower half of the knob is gentle; exact at both ends. A reading outside the knob, or NaN, gives none below and full
 // above, so the plate always gets a level it can take.
 FX_HOT float reverbLevelFor(float space) {
