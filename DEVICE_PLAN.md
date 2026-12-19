@@ -16,7 +16,7 @@ In scope here:
 - a test console over serial, so the box can be tested on the rig without hands on the panel;
 - the tests Claude runs on the rig (section 5) and the checklist Jakub runs by hand (section 6).
 
-Out of scope: the pedal channel (T18, waits for the pedal), the CLIP LED driver until the LED is wired (its GPIO is not chosen yet; the clip flag is tested over serial), the 4.5 kHz loop low-pass by ear (stage 3), the enclosure and the rehearsal tuning (stage 5).
+Out of scope: the pedal channel (T18, waits for the pedal), the CLIP LED driver until the LED is wired (its GPIO is not chosen yet; the clip flag is tested over serial), the 4.5 kHz loop low-pass (confirmed by ear on the device on 2026-12-19, nothing left to do), the enclosure and the rehearsal tuning (stage 5).
 
 ## 2. Working rules
 

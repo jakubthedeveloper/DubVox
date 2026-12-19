@@ -145,7 +145,7 @@ General: mono, 44.1 kHz, wet only at the output, analog bypass in the codec disa
 | 0 | Open the box: measure 9 V and 5 V, remove the pad circuit | Facts written into this specification |
 | 1 | Analog board on a breadboard: gain, DRY switch, summing, VOLUME, protection | The SM58 sounds clean and loud enough at rehearsal volume, with no hum or whine while the ESP32 is on |
 | 2 | Pass-through via the codec in the wet path, plus a CPU load test with a preliminary delay, TONE filter and plate | Noise and level accepted, CPU headroom confirmed |
-| 3 | Delay: send, pedal, tape-like TIME, SONG limit, clipper | TIME works smoothly, the pedal works plugged in and unplugged; by ear on the device, the repeats with the 4.5 kHz loop low-pass do not die too fast |
+| 3 | Delay: send, pedal, tape-like TIME, SONG limit, clipper | TIME works smoothly, the pedal works plugged in and unplugged; by ear on the device, the repeats with the 4.5 kHz loop low-pass die at a good pace (confirmed by Jakub, 2026-12-19) |
 | 4 | TONE and reverb | Long pads with TONE movement, without uncontrolled ringing |
 | 5 | Panel and enclosure, tuning at a rehearsal | Every extreme setting is safe with the microphone on; settled: SONG feedback, GAIN range, TONE range, TIME glide time |
 

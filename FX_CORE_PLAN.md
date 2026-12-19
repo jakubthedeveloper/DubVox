@@ -246,7 +246,7 @@ T17 built: `ClipMeter` (level 2, `effects/clip_meter.{h,cpp}`) is owned by `Voca
 | FEEDBACK knob | The lower part of the knob (`FEEDBACK_SHARED_KNOB_RANGE`, 0.8 to start with) is the same in both modes. Only the top part differs: up to 0.95 in SONG, up to about 1.1 in CHAOS. No dead zone, and the switch matters only at high feedback |
 | Glide | Tape motor model: the speed (1/time) glides with inertia over `TIME_GLIDE_MS` and the delay time follows from it, so the pitch of the repeats moves by the ratio of the speeds, like on tape. Compared by ear with a plain time glide in T2 |
 | Delay interpolation | Linear: the cubic Hermite was compared in T10, no audible difference with the tape character, the linear read costs less (Jakub, 2026-12-15) |
-| Tape character | Wow 0.2 %, flutter 0.05 % and drift 0.1 % on the tape speed; the cubic loop saturation; loop low-pass at 4.5 kHz (accepted with a recorded voice, to be confirmed by ear on the device in stage 3); no hiss. One sound, no panel control (T9c, chosen by Jakub by ear) |
+| Tape character | Wow 0.2 %, flutter 0.05 % and drift 0.1 % on the tape speed; the cubic loop saturation; loop low-pass at 4.5 kHz (stays: Jakub confirmed by ear on the device on 2026-12-19 that the repeats die at a good pace); no hiss. One sound, no panel control (T9c, chosen by Jakub by ear) |
 | Plate algorithm | Candidates rendered and chosen by ear |
 | I/O latency | Subtracted from the internal delay, so the first repeat comes when TIME says. The latency is a configuration constant measured in stage 2 |
 | Audio block size | Smaller than the 256 frames in RudeBox (for example 64 or 128), to keep the wet latency low, if the CPU allows |
