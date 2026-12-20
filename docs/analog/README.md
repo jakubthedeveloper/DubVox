@@ -236,7 +236,7 @@ To check next, on the hardware: which pad or jack the wire to the analog board's
 
 Next, to find the load (untested):
 
-- [ ] Power off, ohmmeter from INR to AGND: about 15 kΩ expected (it may creep up while C13 charges). Much less means a resistive load: a wrong value in the 15 kΩ position (for example 150 Ω or 1.5 kΩ), or a solder bridge.
+- [x] Power off, ohmmeter from INR to AGND: **14.69 kΩ, measured 2026-12-20**, the 15 kΩ within tolerance. No resistive load at INR and no wrong value in the divider at DC. What loads the node does so only for AC: behind C13, which the ohmmeter does not see through (the codec pin and the MIC2 network's capacitors), or the codec's input impedance being much lower than the 20 kΩ assumed.
 - [ ] Disconnect the wire at INR and probe its open end, the 12 kΩ and 15 kΩ alone: about −5 dB from PRE expected. If the large drop stays, the divider itself is wrong; if it goes, the load is on the Audio Kit side (C13, the codec pin and the MIC2 network).
 - [ ] With the wire connected, the drop at a low tone (100 Hz) against a high one (4 kHz): a much larger drop at the high tone points to capacitors to ground behind C13, such as C23 or C20.
 
