@@ -180,7 +180,7 @@ Qualitative checks on the assembled board, with no instruments, so none of the c
 - GAIN and VOLUME work, each over its whole range.
 - **GAIN pot: 100 kΩ stays.** Its range of adjustment is good in use, so the value chosen in the previous section is confirmed.
 - No interference from the ESP32 in the audio path was noticed.
-- All panel potentiometers and switches are wired. The SONG/CHAOS switch is on ADS7830 CH6, to GND with a 16 kΩ pull-up to 3.3 V on the input (pedal: CH7). The pedal is an M-Audio EX-P expression pedal. Measured on 2026-12-20: with its sensitivity knob at minimum the resistance across the pedal's travel is 1 kΩ to 12 kΩ. Its M-Audio/Other switch chooses the contacts of the TRS plug: M-Audio works between sleeve and tip, Other between sleeve and ring. Not recorded yet: which end of the travel gives 1 kΩ, and the range with the sensitivity knob at maximum. Not yet wired: the pedal and the CLIP LED.
+- All panel potentiometers and switches are wired. The SONG/CHAOS switch is on ADS7830 CH6, to GND with a 16 kΩ pull-up to 3.3 V on the input (pedal: CH7). The pedal is an M-Audio EX-P expression pedal. Measured on 2026-12-20: with its sensitivity knob at minimum the resistance across the pedal's travel is 1 kΩ to 12 kΩ. Its M-Audio/Other switch chooses the contacts of the TRS plug: M-Audio works between sleeve and tip, Other between sleeve and ring. Heel down gives 1 kΩ, toe down 12 kΩ, so with a pull-up to 3.3 V the reading rises toward the toe. Not recorded yet: the range with the sensitivity knob at maximum. Not yet wired: the pedal and the CLIP LED.
 
 ### CLIP LED (decided 2026-12-17)
 
