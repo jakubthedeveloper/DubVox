@@ -281,7 +281,9 @@ To check next (untested):
   - **Digital node**, the converter's output minus: the ESP32 supply minus, an ESP32 GND pin (removing this wire did not change the hum), the ADS7830 supply minus.
   - **Analog node**, the minus of the 9 V input ahead of the converter: the potentiometers, the analog board GND, the input jack sleeve, the output jack sleeve.
   - Not recorded yet: where the panel pots of the ADS7830 take their 3.3 V from, and whether the wires to and from the codec (send to INR, return from the codec output) carry a ground of their own.
-- [ ] Box powered as usual, GAIN up: disconnect the wire from the codec output to SUM (at the 1 µF). Then, separately, the send wire to INR. If the hum goes with either, it travels on that wire, not through the ground.
+- [x] Box powered as usual: the wire from the codec output disconnected from the analog board: **silence at the output, no hum** (2026-12-20). So the hum travels on the codec output wire into SUM, not through the box's ground wiring.
+- [ ] How that fits the hum growing with GAIN is not known. Either it is in the digital audio the firmware sends (the wet path carries PRE, which GAIN scales), or the noise on the codec output wire couples into the input side of U1A on its way. To tell: with the input shorted, turn the wet path's levels in the firmware to zero; and, separately, turn the DRY switch off and check whether the hum still follows GAIN.
+- [ ] The codec's output registers are already at 0 dB (LOUT1 and LOUT2, register 0x2E and 0x30, lib/fx_device/src/device/codec_settings.cpp), so the quiet wet level found on 2026-12-18 is not a low volume setting. Which point the wire is soldered to (J2, R21, the power amplifier) is still open, and so is whether the wire has a shield and where it is grounded.
 - [ ] Disconnect the 3.3 V feed of the ADS7830 panel pots, with the ESP32 running.
 - [ ] AC voltage between the digital node and the analog node (converter output minus against input minus), ESP32 running and in reset.
 - [ ] The wires from the board to the GAIN pot: length, and whether they run past the converter or the Audio Kit.
