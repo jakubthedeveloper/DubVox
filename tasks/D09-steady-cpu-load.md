@@ -126,3 +126,32 @@ None: it removes a fault, it adds nothing to play.
   - Only busy tasks on both cores, with no idle task running anywhere, remove the 100 Hz line. Why is not known.
 - Listening files at +25 dB, all at the same gain: `renders/hum-d9/` (git-ignored).
 - Stopped for Jakub's decision on the method.
+
+### Round 2 (2026-12-20)
+
+- Jakub chose the spinning callback (1,000 nops) from the round 1 recordings: it best removes the 689 Hz tone, the most annoying one. The brief was updated in `d502cb4`, and criterion 8 changed to 689 Hz at least 30 dB lower and 100 Hz at least 10 dB lower.
+- Implementer: DONE. The spin was added, and A1 (callback in flash), A2 and A3 were applied. `test_device` 108 passed, `esp32dev` builds. Commit `06e75da`.
+- Rig, with the callback in flash:
+  - 100 Hz at −57.0 dBFS, 689 Hz at −54.5 dBFS. Criterion 8 failed: 689 Hz is only 12 dB lower.
+  - Smoke run: worst block 93.9 %, `dropouts=0`.
+- The same code with `IRAM_ATTR` gave 689 Hz at −81.5 dBFS. The placement decides the tone.
+
+### Round 3 (2026-12-20)
+
+- `IRAM_ATTR` is back, with the measured reason in the comment. Commit `bf79b34`.
+- `fx-architect`: APPROVE.
+  - A1 to A3 are resolved.
+  - A4, minor: the spin is a three-instruction loop, so at least 12.5 µs, not 4 µs.
+  - A5, minor: no check keeps the callback in IRAM. `tools/hot_code_check.sh` does not cover `fx::device`.
+  - Brief changes: the IRAM bullet, the watchdog figures, and a criterion 7 run on the spinning build.
+  - Added one line to FACTS.md.
+- Rig, round 3:
+  - 689 Hz at −82.1 dBFS and 100 Hz at −57.3 dBFS. Criterion 8 passes: 689 Hz is 40 dB lower, 100 Hz 11 dB lower.
+  - **Criterion 7 failed.** Worst block 105.1 % of the deadline, median 92.2 % against 80.0 % without the fix. Nine report periods were over 95 %, but there were no dropouts, thanks to the one block of slack.
+  - Likely cause, not proven: core 0 fetches its spin loop from IRAM without pause, and core 1 runs its hot code from IRAM (D3a), so the two cores contend for IRAM.
+- Experiment, not committed: the spin in IRAM on core 1 only, in flash on core 0.
+  - 689 Hz at −68.2 dBFS (26 dB lower) and 100 Hz at −55.9 dBFS.
+  - Worst block 94.3 %, median 80.4 %, the same as without the fix.
+  - Neither variant meets both criteria 7 and 8.
+- Listening files in `renders/hum-d9/` (git-ignored), all at +25 dB: `5-round3-iram-both-cores.wav` and `6-iram-core1-flash-core0.wav`.
+- Stopped for Jakub's decision.
