@@ -1,21 +1,26 @@
 #include "steady_load.h"
 
-#include <esp_attr.h>
+#include <freertos/FreeRTOS.h>
+
 #include <esp_freertos_hooks.h>
+
+#include "device_config.h"
 
 namespace fx::device {
 namespace {
-// Returning false makes the idle task call this again at once instead of executing WAITI, so the core never stops
-// and the module's supply current stays steady. It does nothing else and never blocks.
-// IRAM_ATTR: the idle task may run while the flash cache is off (a flash write), when code in flash cannot execute.
-// To be confirmed by the architect.
-bool IRAM_ATTR keepAwake() { return false; }
-
-constexpr unsigned CORES = 2;
+// Spins, then returns false, so the idle task calls this again instead of executing WAITI: the core never stops and
+// the module's supply current stays steady. Spinning between returns also feeds the idle task's watchdog less often
+// (see tasks/D09-steady-cpu-load.md). It does nothing else and never blocks.
+// In flash, like ESP-IDF's idle-hook dispatcher that calls it: no task runs while the flash cache is off (a flash
+// write suspends both schedulers), and this short loop stays in the core's own cache.
+bool keepAwake() {
+    for (uint32_t i = 0; i < IDLE_SPIN_NOPS; ++i) __asm__ __volatile__("nop");
+    return false;
+}
 }  // namespace
 
 bool keepCoresAwake() {
-    for (unsigned core = 0; core < CORES; ++core) {
+    for (UBaseType_t core = 0; core < portNUM_PROCESSORS; ++core) {
         if (esp_register_freertos_idle_hook_for_cpu(keepAwake, core) != ESP_OK) return false;
     }
     return true;
