@@ -252,14 +252,18 @@ Pin 6 sits 40 mV below VREF, more than the TL074C offset (13 mV maximum, TI SLOS
 - [x] Input shorted at the jack (tip tied to sleeve), GAIN turned up: **the hum is gone.** So it comes in with the input, not from inside the box: the gain leg's ground, VREF and the supply are not the cause.
 - [x] Box powered from a power bank instead of the mains adapter: **the hum stays.** So the adapter is not the cause.
 
-What is left (untested): what is plugged into the input and the cable to it. Either the source itself carries the hum (the mixer's aux send, the DI), or a ground loop through the mixer (aux send → DI → box input, box output → mixer channel, mixer → USB → computer) puts a voltage between the input tip and the box's ground, or, with an open input, the 470 kΩ input picks it up. The ESP32's 689 Hz in the recording also fits a loop: its return current can share the cable shields with the mixer.
+**Test setup for these tests:** no DI on either side. The mixer's aux send goes straight to the box input, the box output to a mixer channel. In the last test the laptop was disconnected and away from the box, so the mixer was the only device on the mains.
+
+What is left (untested): the mixer and the two cables between it and the box. Either the aux send itself carries the hum, or the two cable shields form a ground loop (mixer → input cable shield → box ground → output cable shield → mixer). Current in that loop puts a voltage between the input jack sleeve and the ground the gain stage refers to, and GAIN amplifies it. The ESP32's 689 Hz in the recording fits a loop too: its return current can share the cable shields.
+
+In the target setup (SPEC sections 3 and 4) the box sits between two passive DIs: the reversed DI at the input and a DI at the output. A transformer DI can separate the grounds (with a ground lift, if it has one), so that loop may not exist there and this hum may belong to the test setup. Not checked.
 
 To check next (untested):
 
-- [ ] What was plugged into the input when the hum was heard: the DI from the mixer, a cable with an open end, or nothing.
-- [ ] DI ground lift on and off.
-- [ ] Aux send (or aux master) muted with the DI still connected. Hum stays: a ground loop. Hum goes: it is in the send itself, from the mixer or the computer.
-- [ ] Computer on battery, charger unplugged; if possible, the mixer away from the computer's USB.
+- [ ] Aux master all the way down, cable still in the box. Hum goes: it is in the aux send. Hum stays: a ground loop or pickup on the cable.
+- [ ] Box output to headphones instead of the mixer, the input still from the aux send. This breaks the loop; if the hum goes, it is the loop.
+- [ ] The send to the aux on the channel that brings the box back is all the way down (see [Test setup with a mixer](#test-setup-with-a-mixer)).
+- [ ] Inside the box: whether the ground wire between the input and output jack sleeves runs past the 47 µF of the gain leg or the common ground point, so that loop current flows through the ground the gain stage refers to.
 - [ ] Record the hum again with the settings written down (GAIN, VOLUME, input), and compare.
 
 ### Not verified
