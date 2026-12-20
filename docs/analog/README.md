@@ -272,7 +272,7 @@ What is left (untested): the hum is made inside the box and amplified by U1A. Wi
 To check next (untested):
 
 - [x] Record the hum now: noise-no-ads.wav, above.
-- [ ] Hold the ESP32 in reset (the EN or RST button) while listening. If the hum stops, it comes from the ESP32's currents. A firmware test instead: a build with `DMA_FRAMES = 128` should move the 689 Hz tone to 345 Hz if it comes from the block rate.
+- [ ] Hold the ESP32 in reset (the EN or RST button) while listening. If the hum stops, it comes from the ESP32's currents. A firmware test instead: a build with 128-frame blocks (`BLOCK_FRAMES` and `DMA_FRAMES`, which must stay equal) should move the 689 Hz tone to 345 Hz if it comes from the block rate.
 - [ ] AC voltage on V+ (pin 4) and on VREF, with a meter on its AC millivolt range, or a scope.
 - [ ] Ground wiring inside the box: where the input jack sleeve, the 47 µF of the gain leg, the 100 pF at the input, the bottom of the VREF divider, the output jack sleeve, the converter and the Audio Kit each join ground. The input sleeve and the 47 µF should meet at one point, and the ESP32 and converter current should not flow through the wire between them. A test: a short wire from the 47 µF ground straight to the input jack sleeve.
 - [ ] The wires from the board to the GAIN pot: length, and whether they run past the converter or the Audio Kit.
