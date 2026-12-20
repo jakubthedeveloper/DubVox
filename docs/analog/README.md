@@ -252,12 +252,27 @@ Pin 6 sits 40 mV below VREF, more than the TL074C offset (13 mV maximum, TI SLOS
 - [x] Box powered from a power bank instead of the mains adapter: **the hum stays.** So the adapter is not the cause.
 - [x] Input jack shorted (tip tied to sleeve), and then with no plug in the input at all; the only cable connected is the box output to the mixer: **the hum stays, and still grows with GAIN.** So it is not a ground loop through the cables and not in the mixer's send: it is made inside the box. (An earlier note that shorting removed the hum was wrong: the output had been shorted, not the input.)
 
+**Recording noise-no-ads.wav, 2026-12-20**, with the ADS7830 supply disconnected (box output on the mixer, recorded over USB). VOLUME and GAIN start at zero; VOLUME is raised to maximum, then GAIN. Analysed 2026-12-20:
+
+| Component | Level at full VOLUME and GAIN | Share of the noise power |
+|---|---|---|
+| 689 Hz (44.1 kHz / 64, the firmware's audio block rate) | −44.7 dBFS | 50 % |
+| 1378 Hz, its 2nd harmonic; then 2756, 3445, 4824, 5513 Hz | −51.2 dBFS | 11 %, the rest about 3 % |
+| Multiples of 16.7 Hz (a 60 ms period): 16.7, 33, 50, 67 Hz and up | −51.4 dBFS at 16.7 Hz, −55.8 dBFS at 50 Hz | about 25 % |
+| 100 Hz | −71.3 dBFS | 0.1 % |
+| All together | −41.6 dBFS RMS | |
+
+- Turning GAIN from minimum to maximum raises every component by the same 10.6 dB, which matches the calculated GAIN range of about 11 dB: all of it enters at U1A or ahead of it.
+- The hum stays with the ADS7830 unpowered, so the ADS7830 is not its source.
+- Most of it is the ESP32's audio block rate: current drawn at every I2S block reaching the input of U1A through ground or supply.
+- The 100 Hz that led in noise.wav (mains adapter, 2026-12-19) is almost gone. The 60 ms series is not explained: nothing in the firmware runs every 60 ms (the control scan is 10 ms, the report 500 ms). How the box was powered and what was in the input were not recorded.
+
 What is left (untested): the hum is made inside the box and amplified by U1A. With the input shorted, U1A amplifies whatever lies between the ground at the input jack and the ground at the bottom of its gain leg (the 47 µF), by up to about 4 times, plus noise on VREF reaching pin 3 and noise picked up by the wires to the GAIN pot. The likely sources are the currents of the ESP32 and the 5 V converter: the recording above shows the firmware's 689 Hz block rate. The 100 Hz in it is not explained by a power bank supply; the recording was made on the mains adapter, and the hum heard now has not been recorded.
 
 To check next (untested):
 
-- [ ] Record the hum now: input shorted, GAIN at maximum, VOLUME at a written-down setting, on the power bank. The spectrum tells mains (100 Hz) from the ESP32 (689 Hz and 1 kHz).
-- [ ] Hold the ESP32 in reset (the EN or RST button) while listening. If the hum stops, it comes from the ESP32's currents.
+- [x] Record the hum now: noise-no-ads.wav, above.
+- [ ] Hold the ESP32 in reset (the EN or RST button) while listening. If the hum stops, it comes from the ESP32's currents. A firmware test instead: a build with `DMA_FRAMES = 128` should move the 689 Hz tone to 345 Hz if it comes from the block rate.
 - [ ] AC voltage on V+ (pin 4) and on VREF, with a meter on its AC millivolt range, or a scope.
 - [ ] Ground wiring inside the box: where the input jack sleeve, the 47 µF of the gain leg, the 100 pF at the input, the bottom of the VREF divider, the output jack sleeve, the converter and the Audio Kit each join ground. The input sleeve and the 47 µF should meet at one point, and the ESP32 and converter current should not flow through the wire between them. A test: a short wire from the 47 µF ground straight to the input jack sleeve.
 - [ ] The wires from the board to the GAIN pot: length, and whether they run past the converter or the Audio Kit.
