@@ -11,7 +11,7 @@ Every number is marked as **calculated** or **measured**. A calculated number ha
 | Old pad input circuit (RudeBox), with its Schottky clamps | Removed | - |
 | Test input: direct connection through a reversed DI box | Chosen, not built | [Test input](#test-input-direct-through-a-reversed-di) |
 | Gain stage with a GAIN knob, dry path, DRY switch, summing, VOLUME, output buffer (SPEC section 5) | Assembled; dry path, GAIN and VOLUME checked by ear and by hand (2026-12-16); numbers not measured yet | [Analog board](#analog-board-one-tl074) |
-| CLIP LED | Decided: driven from an ESP32 GPIO by the firmware, not wired yet | [CLIP LED](#clip-led-decided-2026-12-17) |
+| CLIP LED | Wired to GPIO22 and driven by the firmware (D10); checked by eye and ear 2026-12-20 | [CLIP LED](#clip-led-decided-2026-12-17) |
 | Wet path through the codec | Measured 2026-12-18: works, but returns about 35 dB below the dry path at 1 kHz, with a low-frequency tilt; cause not found | [Codec path check](#codec-path-check-2026-12-18) |
 | Hum at the output | 2026-12-20: carried by the codec output itself, from the ESP32's pulsing supply current; a firmware trial with a steady CPU load removes it by ear (13 dB less noise in all, the 100 Hz line gone, 689 Hz 18 dB lower); not in the firmware yet | [Hum](#hum-2026-12-20) |
 
@@ -197,9 +197,14 @@ Clipping in the TL074 before the codec is still shown: the clipped peak reaches 
 
 Not decided yet (all untested until measured):
 
-- Which GPIO. RudeBox uses 0, 18, 23, 25, 26, 27, 32, 33 and 35 on this board (docs/platform/FACTS.md); GPIO 34 to 39 are input-only. Avoid the strapping pins (0, 2, 12, 15) unless the LED does not disturb start-up. Record the choice in FACTS.md.
-- The series resistor: about 1 kΩ for a red LED from 3.3 V gives a few mA (calculated); check the real current and brightness in the box.
-- The LED already in the box (SPEC section 7): its wiring is not recorded yet.
+Wired (Jakub, 2026-12-20):
+
+- A red LED, GPIO22 → series resistor → anode, cathode → GND: lit when the pin is high. It is the LED already in the box from RudeBox.
+- The series resistor is 680 Ω according to the RudeBox README (it is under heat-shrink, not checked). That gives a few mA, far below the pin's limits (calculated).
+- The board's own LED4 is on the same pin, from 3.3 V through R14, so it lights when the pin is low. From reset until the firmware drives the pin, both glow dimly in series (docs/platform/FACTS.md).
+- The firmware (D10) writes the pin only when the state changes, at most about 6 times a second. Jakub heard no click at the output when it switches.
+
+Still open: the GPIO22 check against the −3 dBFS threshold in the checklist below.
 
 ### Codec path check (2026-12-18)
 
