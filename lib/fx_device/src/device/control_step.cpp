@@ -12,7 +12,8 @@ void ControlStep::scanned(bool ok, const std::array<uint8_t, fx::controls::ADC_C
     } else {
         state_.errors += 1;
     }
-    if (inbox_.takeClip()) state_.clipScans += 1;
+    state_.clipLit = inbox_.takeClip();
+    if (state_.clipLit) state_.clipScans += 1;
     if (scanMicros > state_.scanMicrosMax) state_.scanMicrosMax = scanMicros;
 }
 
@@ -36,13 +37,13 @@ size_t formatPanelLine(const ControlReport& report, char* out, size_t capacity) 
     const int length = std::snprintf(
         out, capacity,
         "panel send=%.2f time=%.2f feedback=%.2f level=%.2f tone=%.2f space=%.2f mode=%s "
-        "codes=%u,%u,%u,%u,%u,%u,%u,%u control_errors=%u clips=%u scan_us_max=%u",
+        "codes=%u,%u,%u,%u,%u,%u,%u,%u control_errors=%u clips=%u scan_us_max=%u clip_led=%d",
         asDouble(panel.send), asDouble(panel.time), asDouble(panel.feedback), asDouble(panel.level),
         asDouble(panel.tone), asDouble(panel.space), modeName(panel.mode), static_cast<unsigned>(c[0]),
         static_cast<unsigned>(c[1]), static_cast<unsigned>(c[2]), static_cast<unsigned>(c[3]),
         static_cast<unsigned>(c[4]), static_cast<unsigned>(c[5]), static_cast<unsigned>(c[6]),
         static_cast<unsigned>(c[7]), static_cast<unsigned>(report.errors), static_cast<unsigned>(report.clipScans),
-        static_cast<unsigned>(report.scanMicrosMax));
+        static_cast<unsigned>(report.scanMicrosMax), report.clipLit ? 1 : 0);
     if (length < 0) return 0;
     const auto written = static_cast<size_t>(length);
     return written < capacity ? written : capacity - 1;

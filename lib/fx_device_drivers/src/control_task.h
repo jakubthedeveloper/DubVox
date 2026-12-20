@@ -25,10 +25,12 @@ class ControlTask {
     static void run(void* self);
     [[noreturn]] void loop();
     void scanOnce();
+    void driveClipLed();
 
     ControlStep& step_;
     ControlBus bus_;
     QueueHandle_t reports_ = nullptr;
     TaskHandle_t handle_ = nullptr;
+    bool clipLedLit_ = false;  // what the pin was last driven to (clipLedOff() at start-up)
 };
 }  // namespace fx::device

@@ -90,16 +90,55 @@ void testThePanelLineHasTheAgreedFormat() {
     const size_t length = formatPanelLine(report, line, sizeof(line));
     const char* expected =
         "panel send=0.50 time=0.25 feedback=0.40 level=0.70 tone=0.50 space=0.30 mode=song "
-        "codes=128,64,102,179,128,77,255,255 control_errors=0 clips=0 scan_us_max=812";
+        "codes=128,64,102,179,128,77,255,255 control_errors=0 clips=0 scan_us_max=812 clip_led=0";
     TEST_ASSERT_EQUAL_STRING(expected, line);
     TEST_ASSERT_EQUAL_size_t(std::strlen(expected), length);
 
     report.panel.mode = fx::panel::DelayMode::Chaos;
     report.errors = 3;
     report.clipScans = 12;
+    report.clipLit = true;
     formatPanelLine(report, line, sizeof(line));
     TEST_ASSERT_NOT_NULL(std::strstr(line, "mode=chaos "));
     TEST_ASSERT_NOT_NULL(std::strstr(line, "control_errors=3 clips=12 "));
+    TEST_ASSERT_NOT_NULL(std::strstr(line, " clip_led=1"));
+}
+
+void testTheClipLedFollowsWhetherTheScanTookAClip() {
+    PanelInbox inbox;
+    ControlStep step(inbox);
+    TEST_ASSERT_FALSE(step.clipLit());
+    inbox.reportClip();
+    step.scanned(true, MIDDLE, SCAN_US);
+    TEST_ASSERT_TRUE(step.clipLit());
+    step.scanned(true, MIDDLE, SCAN_US);
+    TEST_ASSERT_FALSE(step.clipLit());
+    inbox.reportClip();
+    step.scanned(false, OTHER, SCAN_US);
+    TEST_ASSERT_TRUE(step.clipLit());
+    step.scanned(false, OTHER, SCAN_US);
+    TEST_ASSERT_FALSE(step.clipLit());
+}
+
+void testTheClipLedStaysOnWhileClipsComeEveryScanAndGoesOutAtTheFirstScanWithoutOne() {
+    PanelInbox inbox;
+    ControlStep step(inbox);
+    for (int scan = 0; scan < 15; ++scan) {
+        inbox.reportClip();
+        step.scanned(true, MIDDLE, SCAN_US);
+        TEST_ASSERT_TRUE(step.clipLit());
+    }
+    step.scanned(true, MIDDLE, SCAN_US);
+    TEST_ASSERT_FALSE(step.clipLit());
+    TEST_ASSERT_FALSE(step.report().clipLit);
+}
+
+void testTheReportCarriesTheLastScansClipLed() {
+    PanelInbox inbox;
+    ControlStep step(inbox);
+    inbox.reportClip();
+    step.scanned(true, MIDDLE, SCAN_US);
+    TEST_ASSERT_TRUE(step.report().clipLit);
 }
 }  // namespace
 
@@ -109,4 +148,7 @@ void runControlStepTests() {
     RUN_TEST(testAReportedClipIsCountedOnceByTheScanThatTakesIt);
     RUN_TEST(testTheLongestScanStartsOverWithEachReport);
     RUN_TEST(testThePanelLineHasTheAgreedFormat);
+    RUN_TEST(testTheClipLedFollowsWhetherTheScanTookAClip);
+    RUN_TEST(testTheClipLedStaysOnWhileClipsComeEveryScanAndGoesOutAtTheFirstScanWithoutOne);
+    RUN_TEST(testTheReportCarriesTheLastScansClipLed);
 }

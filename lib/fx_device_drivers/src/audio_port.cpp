@@ -81,6 +81,16 @@ void switchPowerAmplifierOff() {
     digitalWrite(board::POWER_AMPLIFIER_PIN, LOW);
 }
 
+void setClipLed(bool lit) {
+    const bool high = lit == board::CLIP_LED_ON_LEVEL;
+    digitalWrite(board::CLIP_LED_PIN, high ? HIGH : LOW);
+}
+
+void clipLedOff() {
+    pinMode(board::CLIP_LED_PIN, OUTPUT);
+    setClipLed(false);
+}
+
 AudioStart AudioPort::start() {
     if (!startI2s()) return {AudioStart::Result::I2sFailed, 0};
     if (!codecWire_.begin(board::CODEC_SDA_PIN, board::CODEC_SCL_PIN, board::CODEC_I2C_FREQUENCY_HZ)) {

@@ -2,6 +2,7 @@
 
 #include <esp_timer.h>
 
+#include "audio_port.h"
 #include "device_config.h"
 
 namespace fx::device {
@@ -31,11 +32,20 @@ void ControlTask::loop() {
     }
 }
 
+// The pin is written when the state changes only.
+void ControlTask::driveClipLed() {
+    const bool lit = step_.clipLit();
+    if (lit == clipLedLit_) return;
+    clipLedLit_ = lit;
+    setClipLed(lit);
+}
+
 void ControlTask::scanOnce() {
     std::array<uint8_t, fx::controls::ADC_CHANNELS> codes{};
     const int64_t start = esp_timer_get_time();
     const bool ok = bus_.scan(codes);
     const auto micros = static_cast<uint32_t>(esp_timer_get_time() - start);
     step_.scanned(ok, codes, micros);
+    driveClipLed();
 }
 }  // namespace fx::device
