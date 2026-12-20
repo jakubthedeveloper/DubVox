@@ -232,6 +232,14 @@ To check next, on the hardware: which pad or jack the wire to the analog board's
 - The codec input. The send divider has a source impedance of about 6.7 kΩ (12 k ∥ 15 k). The capsule of the onboard microphone MIC2 has been off the board since the start of the project (Jakub, 2026-12-20), but its network is not: the schematic shows, on the module pin MIC2N, which shares the codec input RIN2 with LINEINR (see [Where to connect](#where-to-connect)), C23 straight to MGND, and C20 into M2N, which goes to MGND through C32 and through R44 and R45 (esp32-audio-kit-v2.2-schematic p2, MIC section; values not shown). So the send sees capacitors to ground on the codec pin, one of them in series with resistors: a load of the kind that loses more at high frequencies and flattens where the resistors take over. The same on MIC2P (C19, C24) concerns only LIN2, which the firmware powers down. Not measured; the part values are not known.
 - The headphone side of the board: R21, R20 and any capacitors on the J2 lines.
 
+**Found 2026-12-20 (Jakub, with an audio probe, by ear):** the signal drops a lot across the 12 kΩ of the codec send, from PRE (after the 1 µF) to LINE IN. So the loss is at the codec input, not on the J2 side: the node at INR is loaded by much less than the 15 kΩ ∥ 20 kΩ the calculation assumes. Not measured yet: how much, against frequency, and the probe's own input impedance, which also loads the node.
+
+Next, to find the load (untested):
+
+- [ ] Power off, ohmmeter from INR to AGND: about 15 kΩ expected (it may creep up while C13 charges). Much less means a resistive load: a wrong value in the 15 kΩ position (for example 150 Ω or 1.5 kΩ), or a solder bridge.
+- [ ] Disconnect the wire at INR and probe its open end, the 12 kΩ and 15 kΩ alone: about −5 dB from PRE expected. If the large drop stays, the divider itself is wrong; if it goes, the load is on the Audio Kit side (C13, the codec pin and the MIC2 network).
+- [ ] With the wire connected, the drop at a low tone (100 Hz) against a high one (4 kHz): a much larger drop at the high tone points to capacitors to ground behind C13, such as C23 or C20.
+
 Measurements that split the path, with the codec check firmware playing a 1 kHz sine and a meter on its AC millivolt range:
 
 - [ ] AC at PRE and at INR (jack side of C13). Expected −7.5 dB between them; much more points to the codec input.
