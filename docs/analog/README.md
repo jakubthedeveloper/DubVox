@@ -13,7 +13,7 @@ Every number is marked as **calculated** or **measured**. A calculated number ha
 | Gain stage with a GAIN knob, dry path, DRY switch, summing, VOLUME, output buffer (SPEC section 5) | Assembled; dry path, GAIN and VOLUME checked by ear and by hand (2026-12-16); numbers not measured yet | [Analog board](#analog-board-one-tl074) |
 | CLIP LED | Decided: driven from an ESP32 GPIO by the firmware, not wired yet | [CLIP LED](#clip-led-decided-2026-12-17) |
 | Wet path through the codec | Measured 2026-12-18: works, but returns about 35 dB below the dry path at 1 kHz, with a low-frequency tilt; cause not found | [Codec path check](#codec-path-check-2026-12-18) |
-| Hum at the output | Measured 2026-12-20: present, grows with GAIN; cause not found | [Hum](#hum-2026-12-20) |
+| Hum at the output | 2026-12-20: present, grows with GAIN, gone with the input shorted, stays on a power bank: it comes in with the input; source not found | [Hum](#hum-2026-12-20) |
 
 ## Test input: direct through a reversed DI
 
@@ -241,17 +241,25 @@ Pin 6 sits 40 mV below VREF, more than the TL074C offset (13 mV maximum, TI SLOS
 - The hum grows as GAIN is turned up. So it enters at the gain stage U1A or ahead of it: the input jack and its wire, the input ground, the bias to VREF, or the ground end of the gain leg (3k3, GAIN pot, 47 µF). Hum entering after U1A would not follow GAIN.
 - Moving the ground wire of the VOLUME pot from the ground of another pot straight to the common ground point did not remove it. That fits: VOLUME comes after the gain stage.
 
-**Recording noise.wav, 2026-12-19** (box output on the mixer, recorded over USB; the knob settings and what was plugged into the input were not recorded). Its spectrum, analysed 2026-12-20:
+**Recording noise.wav, 2026-12-19**, before the VOLUME ground was moved (box output on the mixer, recorded over USB; VOLUME turned up and down during it; GAIN and what was plugged into the input were not recorded). Its spectrum, analysed 2026-12-20:
 
 - 100 Hz with harmonics at 200 and 300 Hz; very little at 50 Hz. Twice the mains frequency points to rectifier charging currents or supply ripple returning through a shared ground, not to 50 Hz picked up by a high-impedance wire.
 - 689 Hz with a harmonic at 1378 Hz: 44.1 kHz / 64, the rate of the firmware's audio blocks (`DMA_FRAMES = 64`, lib/fx_device/src/device_config.h). That is ESP32 current at each I2S block reaching the analog path through ground or supply.
-- Both rise and fall together by about 40 dB while a knob is turned, so they enter at the same point. 40 dB is more than the GAIN range (about 11 dB, calculated), so that knob was probably VOLUME or a mixer fader.
+- Both rise and fall together by about 40 dB while VOLUME is turned, so they enter at the same point, ahead of VOLUME.
 
-To check next, in this order (untested):
+**Tests, 2026-12-20** (by ear):
 
-- [ ] Short the input at the jack (a plug with tip tied to sleeve) and turn GAIN up. Hum gone: it comes in with the input, from the DI or a ground loop through the mixer (try the DI ground lift). Hum stays: it is inside the box.
-- [ ] Power the box from a 9 V battery. If the 100 Hz goes, it comes from the mains adapter or a loop through it.
-- [ ] Where the 47 µF of the gain leg, the 100 pF at the input and the input jack sleeve go to ground. Any voltage between the 47 µF ground and the input jack sleeve is amplified by 10 k / (3.3 k + GAIN pot): about 3 times at full GAIN. They belong on one point, the ground of the input jack, with the ESP32, converter and codec grounds joining the analog ground at one place only.
+- [x] Input shorted at the jack (tip tied to sleeve), GAIN turned up: **the hum is gone.** So it comes in with the input, not from inside the box: the gain leg's ground, VREF and the supply are not the cause.
+- [x] Box powered from a power bank instead of the mains adapter: **the hum stays.** So the adapter is not the cause.
+
+What is left (untested): what is plugged into the input and the cable to it. Either the source itself carries the hum (the mixer's aux send, the DI), or a ground loop through the mixer (aux send → DI → box input, box output → mixer channel, mixer → USB → computer) puts a voltage between the input tip and the box's ground, or, with an open input, the 470 kΩ input picks it up. The ESP32's 689 Hz in the recording also fits a loop: its return current can share the cable shields with the mixer.
+
+To check next (untested):
+
+- [ ] What was plugged into the input when the hum was heard: the DI from the mixer, a cable with an open end, or nothing.
+- [ ] DI ground lift on and off.
+- [ ] Aux send (or aux master) muted with the DI still connected. Hum stays: a ground loop. Hum goes: it is in the send itself, from the mixer or the computer.
+- [ ] Computer on battery, charger unplugged; if possible, the mixer away from the computer's USB.
 - [ ] Record the hum again with the settings written down (GAIN, VOLUME, input), and compare.
 
 ### Not verified
