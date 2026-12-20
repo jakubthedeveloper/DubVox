@@ -13,7 +13,7 @@ Every number is marked as **calculated** or **measured**. A calculated number ha
 | Gain stage with a GAIN knob, dry path, DRY switch, summing, VOLUME, output buffer (SPEC section 5) | Assembled; dry path, GAIN and VOLUME checked by ear and by hand (2026-12-16); numbers not measured yet | [Analog board](#analog-board-one-tl074) |
 | CLIP LED | Decided: driven from an ESP32 GPIO by the firmware, not wired yet | [CLIP LED](#clip-led-decided-2026-12-17) |
 | Wet path through the codec | Measured 2026-12-18: works, but returns about 35 dB below the dry path at 1 kHz, with a low-frequency tilt; cause not found | [Codec path check](#codec-path-check-2026-12-18) |
-| Hum at the output | 2026-12-20: present, grows with GAIN, stays with the input shorted and on a power bank: made inside the box; source not found | [Hum](#hum-2026-12-20) |
+| Hum at the output | 2026-12-20: carried by the codec output itself, from the ESP32's pulsing supply current; a firmware trial with a steady CPU load removes it by ear (13 dB less noise in all, the 100 Hz line gone, 689 Hz 18 dB lower); not in the firmware yet | [Hum](#hum-2026-12-20) |
 
 ## Test input: direct through a reversed DI
 
@@ -301,7 +301,19 @@ To check next (untested):
 - [ ] Disconnect the 3.3 V feed of the ADS7830 panel pots, with the ESP32 running.
 - [x] Listen to J2 alone: the analog board's wire off J2, a cable from J2 straight to a mixer channel, the box output not connected: **the hum is there** (2026-12-20). So the codec output itself carries it, against its own ground; the analog board and the box's ground wiring are not the cause.
 - On this board the ES8388 sits inside the ESP32-A1S module, which has one 3.3 V pin for both (esp32-audio-kit-v2.2-schematic p2: M1 pin 2). J2 takes HPOUTL and HPOUTR through R21 and R20, with its sleeve on AGND. So the ESP32's supply current, pulsing with the audio blocks and the control scans, reaches the codec's output drivers inside the module. Not verified: it is the likely path, not a measured one.
-- [ ] Trial firmware `flat_load` (branch `firmware/headphone-both-channels`): a busy task on each core keeps the CPU from stopping between blocks, so the current should not pulse. Flash with `pio run -e flat_load -t upload` and listen at J2 or at the box output. If the 689 Hz and 100 Hz lines drop, the fix can be in the firmware.
+- [x] Trial firmware `flat_load` (branch `firmware/headphone-both-channels`): a busy task on each core keeps the CPU from stopping between blocks, so the current does not pulse. **By ear the hum is gone** (2026-12-20). Recording noise-flat-load.wav, VOLUME at maximum, analysed against noise-lr.wav under the same setup:
+
+  | Component | noise-flat-load.wav | noise-lr.wav | Change |
+  |---|---|---|---|
+  | 100 Hz, the control scan | −87.3 dBFS | −44.1 dBFS | −43 dB, gone |
+  | 689 Hz, the audio block rate | −57.8 dBFS | −40.0 dBFS | −18 dB, still the largest line |
+  | 1378 Hz | −65.5 dBFS | −48.8 dBFS | −17 dB |
+  | 20 to 500 Hz | −63.3 dBFS | −43.5 dBFS | −20 dB |
+  | 4 to 20 kHz (hiss) | −52.5 dBFS | −49.1 dBFS | −3 dB |
+  | All together | −50.1 dBFS RMS | −37.0 dBFS RMS | −13 dB, now mostly hiss |
+
+  A faint new series at about 190, 380 and 570 Hz (−69 to −75 dBFS) is not explained. What is left of the 689 Hz line may be the I2S DMA and PSRAM traffic at every block, which a busy CPU does not hide.
+- Cause, as far as tested: the CPU stopping in the idle tasks between audio blocks and control scans makes the supply current of the ESP32-A1S module pulse, and the codec output inside the module carries it. Costs of the trial, not measured: a higher steady current from the 3.3 V supply, and the idle tasks' watchdogs are off.
 - [ ] If not: a low-ESR capacitor of 100 to 470 µF with 10 µF ceramic on the module's 3.3 V pin (M1 pin 2, at C11 and C9), to lower the ripple there.
 - [ ] Compare the hum at J2 with a full-scale wet signal there: the wet level found on 2026-12-18 was about 28 dB too low, and the 3.6 kΩ at SUM raises the hum by about 15.7 dB to make up for it. With a full-level wet signal the 22 kΩ could go back.
 - [ ] AC voltage between the J2 sleeve and the analog board GND, ESP32 running and in reset: the ground difference that adds to the codec output on its way to SUM.
