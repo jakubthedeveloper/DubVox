@@ -129,6 +129,8 @@ D6 and D7 done 2026-12-18 as one task (tasks/D06-controls-and-the-box.md, docs/d
 
 Each task's rig results are written to the checklist with the date and the firmware commit.
 
+**D9. Steady CPU load against the hum** (`tasks/D09-steady-cpu-load.md`, added 2026-12-20). The box's output hummed at 689 Hz (one audio block) and 100 Hz (one control scan): the idle tasks stop the CPU between blocks and scans, the ESP32-A1S module's supply current pulses, and the codec inside the module carries it (docs/analog/README.md, Hum). A trial with a busy task on each core removed the hum by ear. D9 ships it as an idle callback on both cores that keeps the idle task from stopping the CPU, with no watchdog switched off, and a constant to switch it off for the A/B. Rig test: two minutes without dropouts, and Jakub's recording against the build with it off.
+
 ## 5. Claude's tests on the rig
 
 The rig is in [docs/hardware-testing.md](docs/hardware-testing.md): the box on USB serial, the ZEDi-10 as the sound card, USB out 1-2 → mixer channel 3 → aux → reversed DI → box input; box output → mixer channel 1 → USB in 1.
