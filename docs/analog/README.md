@@ -267,6 +267,9 @@ Pin 6 sits 40 mV below VREF, more than the TL074C offset (13 mV maximum, TI SLOS
 - Most of it is the ESP32's audio block rate: current drawn at every I2S block reaching the input of U1A through ground or supply.
 - The 100 Hz that led in noise.wav (mains adapter, 2026-12-19) is almost gone. The 60 ms series is not explained: nothing in the firmware runs every 60 ms (the control scan is 10 ms, the report 500 ms). How the box was powered and what was in the input were not recorded.
 
+- [x] Audio Kit powered alone from a power bank through its USB port, the mains adapter disconnected, so the analog board has no supply at all: **the hum is still heard** (2026-12-20). So at least part of it reaches the output without U1A: through the codec output wire into SUM and the unpowered op amp and its resistors, or through the grounds. Whether it changed with GAIN or VOLUME in this test was not recorded.
+- The 100 Hz series in noise.wav (2026-12-19) is probably the ADS7830 scan, every 10 ms, not the mains: it is almost gone in noise-no-ads.wav, recorded with the ADS7830 unpowered. Not checked under the same settings.
+
 What is left (untested): the hum is made inside the box by the running Audio Kit and amplified by U1A. Which way it reaches U1A is not known yet: through ground, through the 9 V supply shared with the converter, or picked up by the wires of the GAIN pot. With the input shorted, U1A amplifies whatever lies between the ground at the input jack and the ground at the bottom of its gain leg (the 47 µF), by up to about 4 times, plus noise on VREF reaching pin 3 and noise picked up by the wires to the GAIN pot. The likely sources are the currents of the ESP32 and the 5 V converter: the recording above shows the firmware's 689 Hz block rate. The 100 Hz in it is not explained by a power bank supply; the recording was made on the mains adapter, and the hum heard now has not been recorded.
 
 To check next (untested):
@@ -274,7 +277,13 @@ To check next (untested):
 - [x] Record the hum now: noise-no-ads.wav, above.
 - [x] Hold the ESP32 in reset (the EN or RST button) while listening: **the hum disappears completely** (2026-12-20). So all of it, the 689 Hz series and the 16.7 Hz series alike, comes from the running Audio Kit: the ESP32's (and the codec's) currents, not the mains.
 - [ ] AC voltage on V+ (pin 4) and on VREF, with a meter on its AC millivolt range, or a scope. Also between the input jack sleeve and the 47 µF ground. Each with the ESP32 running and in reset.
-- [ ] Ground wiring inside the box. Known 2026-12-20: the common ground point is the output jack sleeve. Not recorded yet: which wires reach it, and whether the Audio Kit has a second ground path to the analog board besides its supply ground (the grounds of the codec send and return wires, the ADS7830 pots). Two ground paths make a loop through the analog ground, and the ESP32's return current then flows partly through it. Where the input jack sleeve, the 47 µF of the gain leg, the 100 pF at the input, the bottom of the VREF divider, the output jack sleeve, the converter and the Audio Kit each join ground. The input sleeve and the 47 µF should meet at one point, and the ESP32 and converter current should not flow through the wire between them. A test: a short wire from the 47 µF ground straight to the input jack sleeve.
+- [x] Ground wiring inside the box, as wired on 2026-12-20. Two ground nodes, joined only through the DC converter (its input and output minus are one node inside a non-isolated converter):
+  - **Digital node**, the converter's output minus: the ESP32 supply minus, an ESP32 GND pin (removing this wire did not change the hum), the ADS7830 supply minus.
+  - **Analog node**, the minus of the 9 V input ahead of the converter: the potentiometers, the analog board GND, the input jack sleeve, the output jack sleeve.
+  - Not recorded yet: where the panel pots of the ADS7830 take their 3.3 V from, and whether the wires to and from the codec (send to INR, return from the codec output) carry a ground of their own.
+- [ ] Box powered as usual, GAIN up: disconnect the wire from the codec output to SUM (at the 1 µF). Then, separately, the send wire to INR. If the hum goes with either, it travels on that wire, not through the ground.
+- [ ] Disconnect the 3.3 V feed of the ADS7830 panel pots, with the ESP32 running.
+- [ ] AC voltage between the digital node and the analog node (converter output minus against input minus), ESP32 running and in reset.
 - [ ] The wires from the board to the GAIN pot: length, and whether they run past the converter or the Audio Kit.
 - [ ] Pin 5 against pin 6 directly, and the DC at pin 7 (see the table above).
 
