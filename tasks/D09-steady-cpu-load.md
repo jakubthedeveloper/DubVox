@@ -33,9 +33,9 @@ esp_err_t esp_register_freertos_idle_hook_for_cpu(esp_freertos_idle_cb_t new_idl
 
 From the header: the callback "should return true if it should be called by the idle hook once per interrupt (or FreeRTOS tick), and return false if it should be called repeatedly as fast as possible by the idle hook", and it must never call anything that might block. A callback that returns `false` keeps the idle task from executing WAITI: the idle task loops, calling the callback again, and the core never stops. The idle task itself still runs, so its watchdog is fed and its housekeeping still happens. The registration returns `ESP_OK`, `ESP_ERR_NO_MEM` (no free slot on that core) or `ESP_ERR_INVALID_ARG` (a bad core).
 
-- The callback spins `IDLE_SPIN_NOPS` `nop` instructions, then returns `false`. One callback, registered for core 0 and for core 1. **Decided by Jakub on 2026-12-20** from the round 1 recordings: a callback that returns at once left the 689 Hz line at −59.6 dBFS; one that first spins 1,000 nops took it to −82.1 dBFS, the line he found most annoying, while the 100 Hz line stayed at about −57 dBFS (−46.5 without the fix). Spinning between returns also feeds the task watchdog (on core 0) about a hundred times less often.
+- The callback spins `IDLE_SPIN_NOPS` `nop` instructions, then returns `false`. One callback, registered for core 0 and for core 1. **Decided by Jakub on 2026-12-20** from the round 1 recordings: a callback that returns at once left the 689 Hz line at −59.6 dBFS; one that first spins 1,000 nops took it to −82.1 dBFS, the line he found most annoying, while the 100 Hz line stayed at about −57 dBFS (−46.5 without the fix). Spinning between returns also feeds the task watchdog (on core 0) less often: every 13 to 20 µs instead of every pass.
 - It is registered in `setup()` after the console task starts, the last step before `vTaskDelete(nullptr)`. If either registration fails, the firmware halts with `error idle hook` through the existing `haltWithError`, so a box that would hum does not run silently.
-- The callback stays in flash, without `IRAM_ATTR` (architect, round 1): no task runs while the flash cache is off, because a flash write suspends both schedulers, and ESP-IDF's idle dispatcher that calls it is in flash too. Round 1 measured the spinning callback in IRAM; round 2 measures it in flash.
+- The callback is in IRAM (`IRAM_ATTR`), for the sound and not for safety: no task runs while the flash cache is off. On the box, 689 Hz measured −81.5 dBFS with the callback in IRAM and −54.5 dBFS in flash (rounds 2 and 3). `tools/hot_code_check.sh` keeps it there for the `esp32dev` build. Cost, measured: the audio core's blocks take about 12 points of the deadline more, probably because both cores fetch from IRAM. Jakub chose this sound on 2026-12-20, knowing the cost; moving the plate to core 0 is to win the margin back (DEVICE_PLAN D10).
 - Nothing else changes: no task is added, no watchdog is touched, the priorities, cores and stacks of the audio, control and console tasks stay as they are.
 
 ### The switch
@@ -71,12 +71,12 @@ void printReady(HeapSnapshot heap);  // the line gains steady_load=<0|1>
 ## Files
 
 - **Read:** `src/main.cpp`, `lib/fx_device/src/device_config.h`, `lib/fx_device_drivers/src/console.h`, `lib/fx_device_drivers/src/console.cpp`, `~/.platformio/packages/framework-arduinoespressif32-libs/esp32/include/esp_system/include/esp_freertos_hooks.h`, `CODING_STANDARDS.md`.
-- **Create or change:** `lib/fx_device/src/device_config.h`, `lib/fx_device_drivers/src/steady_load.h`, `lib/fx_device_drivers/src/steady_load.cpp`, `lib/fx_device_drivers/src/console.cpp`, `src/main.cpp`.
+- **Create or change:** `tools/hot_code_check.sh`, `lib/fx_device/src/device_config.h`, `lib/fx_device_drivers/src/steady_load.h`, `lib/fx_device_drivers/src/steady_load.cpp`, `lib/fx_device_drivers/src/console.cpp`, `src/main.cpp`.
 
 ## Configuration
 
 `STEADY_CPU_LOAD`, bool, `true`. No range.
-`IDLE_SPIN_NOPS`, count of `nop` instructions, `1000`; valid 1 to 100,000 (a `static_assert`: at the upper end about 0.4 ms between the watchdog feeds of core 0, far under its 5 s timeout).
+`IDLE_SPIN_NOPS`, count of `nop` instructions, `1000`; valid 1 to 100,000 (a `static_assert`: at the upper end at least 1.25 ms between the watchdog feeds of core 0, far under its 5 s timeout).
 
 ## Acceptance criteria
 
@@ -86,8 +86,9 @@ void printReady(HeapSnapshot heap);  // the line gains steady_load=<0|1>
 4. No watchdog is disabled and no task is added: `disableCore0WDT`, `disableCore1WDT`, `esp_task_wdt_*` and `xTaskCreate*` do not appear in the change.
 5. The `ready` line ends with `steady_load=1` or `steady_load=0`, matching the constant.
 6. `pio test -e native -f test_device` passes and the `esp32dev` build succeeds.
-7. Rig, smoke (Claude, serial): the box boots, prints `ready ... steady_load=1`, and runs two minutes with `dropouts=0`, `errors=0`, no watchdog reset, and `block_cycles_max` no more than 3 points of the deadline above the same run with `STEADY_CPU_LOAD` false.
-8. Rig, hum (Claude records the box output through the mixer over USB, with the mixer and the box's knobs as Jakub left them for his noise-*.wav recordings, VOLUME at full): against a recording of the same setup with `STEADY_CPU_LOAD` false, the 689 Hz line is at least 30 dB lower and the 100 Hz line at least 10 dB lower (changed by Jakub's choice, 2026-12-20). Jakub notes the current at the 9 V input both ways, when he has time.
+7. Rig, smoke (Claude, serial): the box boots and prints `ready ... steady_load=1`. Over two minutes, and over five minutes while Jakub turns TIME end to end, it shows `dropouts=0`, `errors=0` and no watchdog reset. The worst block is recorded. Changed on 2026-12-20: the original limit of 3 points above the build without the fix cannot hold with the IRAM callback Jakub chose (rounds 2 and 3).
+8. Rig, hum (Claude records the box output through the mixer over USB, with the mixer and the box's knobs as Jakub left them for his noise-*.wav recordings, VOLUME at full): against a recording of the same setup with `STEADY_CPU_LOAD` false, the 689 Hz line is at least 30 dB lower and the 100 Hz line at least 10 dB lower (changed by Jakub's choice, 2026-12-20).
+9. `tools/hot_code_check.sh` fails the `esp32dev` build when the callback is not in IRAM (added 2026-12-20 from the architect's A5). Jakub notes the current at the 9 V input both ways, when he has time.
 
 ## Sound guide
 
@@ -155,3 +156,17 @@ None: it removes a fault, it adds nothing to play.
   - Neither variant meets both criteria 7 and 8.
 - Listening files in `renders/hum-d9/` (git-ignored), all at +25 dB: `5-round3-iram-both-cores.wav` and `6-iram-core1-flash-core0.wav`.
 - Stopped for Jakub's decision.
+
+### Close (2026-12-20)
+
+- Jakub chose the round 3 sound from `5-round3-iram-both-cores.wav` over the mixed variant (`6-iram-core1-flash-core0.wav`). He accepted the cost to the audio core.
+- Tried and dropped: the core-0 callback in RTC fast memory (`RTC_IRAM_ATTR`). It left the audio core's timing unchanged (worst block 93.6 %, median 80.7 %), but 689 Hz stayed at −61.1 dBFS. The tone's drop seems to come with the IRAM fetches themselves.
+- Criterion 7, round 3 build:
+  - Two minutes: `dropouts=0`, `errors=0`, no reset. Worst block 105.1 %, median 92.2 %.
+  - Five minutes while Jakub turned TIME end to end 78 times: `dropouts=0`, `errors=0`, and he heard no dropouts. Worst block 129.4 %, median 92.5 %; 35 of 595 report periods had a block over the deadline. The one block of slack absorbs it.
+  - **The margin of the audio core is gone until the plate moves to core 0 (DEVICE_PLAN D11).**
+- Criterion 8: 689 Hz −82.1 dBFS, 40 dB lower than without the fix. 100 Hz −57.3 dBFS, 11 dB lower.
+- Criterion 9 and A5: `tools/hot_code_check.sh` now requires `keepAwake` in IRAM in the `esp32dev` build. A build without `IRAM_ATTR` fails the check (tried).
+- A4: the comment on `IDLE_SPIN_NOPS` now says at least 12.5 µs. The brief takes the architect's other changes.
+- `tools/check.sh`: native 836 passed, pending 157 passed, every build ok, hot code check ok.
+- Not done: the 9 V current with and without the fix (Jakub, when he has time).

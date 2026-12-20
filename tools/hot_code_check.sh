@@ -65,6 +65,11 @@ boxFirmwareMustBeInIram=(
     'fx::controls::PanelInbox::latest()'
     'fx::controls::PanelInbox::reportClip()'
 )
+# Device functions the box firmware needs in IRAM, outside the core's pattern: looked up among all symbols.
+# keepAwake: in flash the 689 Hz tone at the box output is 27 dB louder (tasks/D09-steady-cpu-load.md).
+boxFirmwareDeviceMustBeInIram=(
+    'fx::device::(anonymous namespace)::keepAwake()'
+)
 # Functions in IRAM when the firmware uses them. The linker drops a function nothing calls, so the bench firmware, which
 # has no panel inbox, does not have these; in flash they fail the check like any other. The box firmware (esp32dev) links
 # them: for it they are in mustBeInIram.
@@ -175,6 +180,19 @@ checkFirmware() {
             failed=1
         fi
     done
+
+    if [[ "$elf" == */esp32dev/* ]]; then
+        for wanted in "${boxFirmwareDeviceMustBeInIram[@]}"; do
+            local where
+            where="$(awk -F'\t' -v name="$wanted" '$5 == name { print $1; exit }' "$workDir/symbols.tsv")"
+            if [[ -n "$where" && ! "$where" < "$IRAM_FIRST" && ! "$where" > "$IRAM_LAST" ]]; then
+                echo "  in IRAM: $wanted"
+            else
+                echo "  FAIL not found in IRAM: $wanted"
+                failed=1
+            fi
+        done
+    fi
 
     for wanted in "${iramWhenLinked[@]}"; do
         [[ " ${required[*]} " == *" $wanted "* ]] && continue

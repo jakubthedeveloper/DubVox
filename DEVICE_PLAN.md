@@ -129,7 +129,15 @@ D6 and D7 done 2026-12-18 as one task (tasks/D06-controls-and-the-box.md, docs/d
 
 Each task's rig results are written to the checklist with the date and the firmware commit.
 
-**D9. Steady CPU load against the hum** (`tasks/D09-steady-cpu-load.md`, added 2026-12-20). The box's output hummed at 689 Hz (one audio block) and 100 Hz (one control scan): the idle tasks stop the CPU between blocks and scans, the ESP32-A1S module's supply current pulses, and the codec inside the module carries it (docs/analog/README.md, Hum). A trial with a busy task on each core removed the hum by ear. D9 ships it as an idle callback on both cores that keeps the idle task from stopping the CPU, with no watchdog switched off, and a constant to switch it off for the A/B. Rig test: two minutes without dropouts, and Jakub's recording against the build with it off.
+**D9. Steady CPU load against the hum** (`tasks/D09-steady-cpu-load.md`, added 2026-12-20). The box's output hummed at 689 Hz (one audio block) and 100 Hz (one control scan): the idle tasks stop the CPU between blocks and scans, the ESP32-A1S module's supply current pulses, and the codec inside the module carries it (docs/analog/README.md, Hum). A trial with a busy task on each core removed the hum by ear.
+
+D9 ships an idle callback on both cores, in IRAM, that spins 1,000 passes before it returns, so the idle task never stops the CPU. No watchdog is switched off, and a constant switches the callback off for the A/B.
+- **Done 2026-12-20:** 689 Hz is 40 dB lower and 100 Hz 11 dB lower.
+- **Cost:** the audio core's blocks take about 12 points of the deadline more. The worst block was 129 % while TIME was turned, with no dropouts. Jakub chose this sound knowing the cost.
+
+**D10. The CLIP LED** (`tasks/D10-clip-led.md`, added 2026-12-20). The panel LED on GPIO22 (to ground, lit when high; the board's LED4 on the same pin lights when low) follows the core's clip indicator. The control task drives it after each scan, from the inbox's clip flag.
+
+**D11. The plate on core 0** (D3 step 5, allowed by Jakub on 2026-12-18), to win back the audio core's margin after D9. The task repeats D9's hum recording, because core 0 then works instead of spinning.
 
 ## 5. Claude's tests on the rig
 
