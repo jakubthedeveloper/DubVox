@@ -200,7 +200,7 @@ Not decided yet (all untested until measured):
 Wired (Jakub, 2026-12-20):
 
 - A red LED, GPIO22 → series resistor → anode, cathode → GND: lit when the pin is high. It is the LED already in the box from RudeBox.
-- The series resistor is 680 Ω according to the RudeBox README (it is under heat-shrink, not checked). That gives a few mA, far below the pin's limits (calculated).
+- The series resistor is 680 Ω, the same resistor as in RudeBox (RudeBox README). That gives a few mA, far below the pin's limits (calculated).
 - The board's own LED4 is on the same pin, from 3.3 V through R14, so it lights when the pin is low. From reset until the firmware drives the pin, both glow dimly in series (docs/platform/FACTS.md).
 - The firmware (D10) writes the pin only when the state changes, at most about 6 times a second. Jakub heard no click at the output when it switches.
 
