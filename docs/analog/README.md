@@ -13,7 +13,7 @@ Every number is marked as **calculated** or **measured**. A calculated number ha
 | Gain stage with a GAIN knob, dry path, DRY switch, summing, VOLUME, output buffer (SPEC section 5) | Assembled; dry path, GAIN and VOLUME checked by ear and by hand (2026-12-16); numbers not measured yet | [Analog board](#analog-board-one-tl074) |
 | CLIP LED | Decided: driven from an ESP32 GPIO by the firmware, not wired yet | [CLIP LED](#clip-led-decided-2026-12-17) |
 | Wet path through the codec | Measured 2026-12-18: works, but returns about 35 dB below the dry path at 1 kHz, with a low-frequency tilt; cause not found | [Codec path check](#codec-path-check-2026-12-18) |
-| Hum at the output | 2026-12-20: present, grows with GAIN, gone with the input shorted, stays on a power bank: it comes in with the input; source not found | [Hum](#hum-2026-12-20) |
+| Hum at the output | 2026-12-20: present, grows with GAIN, stays with the input shorted and on a power bank: made inside the box; source not found | [Hum](#hum-2026-12-20) |
 
 ## Test input: direct through a reversed DI
 
@@ -249,22 +249,19 @@ Pin 6 sits 40 mV below VREF, more than the TL074C offset (13 mV maximum, TI SLOS
 
 **Tests, 2026-12-20** (by ear):
 
-- [x] Input shorted at the jack (tip tied to sleeve), GAIN turned up: **the hum is gone.** So it comes in with the input, not from inside the box: the gain leg's ground, VREF and the supply are not the cause.
 - [x] Box powered from a power bank instead of the mains adapter: **the hum stays.** So the adapter is not the cause.
+- [x] Input jack shorted (tip tied to sleeve), and then with no plug in the input at all; the only cable connected is the box output to the mixer: **the hum stays, and still grows with GAIN.** So it is not a ground loop through the cables and not in the mixer's send: it is made inside the box. (An earlier note that shorting removed the hum was wrong: the output had been shorted, not the input.)
 
-**Test setup for these tests:** no DI on either side. The mixer's aux send goes straight to the box input, the box output to a mixer channel. In the last test the laptop was disconnected and away from the box, so the mixer was the only device on the mains.
-
-What is left (untested): the mixer and the two cables between it and the box. Either the aux send itself carries the hum, or the two cable shields form a ground loop (mixer → input cable shield → box ground → output cable shield → mixer). Current in that loop puts a voltage between the input jack sleeve and the ground the gain stage refers to, and GAIN amplifies it. The ESP32's 689 Hz in the recording fits a loop too: its return current can share the cable shields.
-
-In the target setup (SPEC sections 3 and 4) the box sits between two passive DIs: the reversed DI at the input and a DI at the output. A transformer DI can separate the grounds (with a ground lift, if it has one), so that loop may not exist there and this hum may belong to the test setup. Not checked.
+What is left (untested): the hum is made inside the box and amplified by U1A. With the input shorted, U1A amplifies whatever lies between the ground at the input jack and the ground at the bottom of its gain leg (the 47 µF), by up to about 4 times, plus noise on VREF reaching pin 3 and noise picked up by the wires to the GAIN pot. The likely sources are the currents of the ESP32 and the 5 V converter: the recording above shows the firmware's 689 Hz block rate. The 100 Hz in it is not explained by a power bank supply; the recording was made on the mains adapter, and the hum heard now has not been recorded.
 
 To check next (untested):
 
-- [ ] Aux master all the way down, cable still in the box. Hum goes: it is in the aux send. Hum stays: a ground loop or pickup on the cable.
-- [ ] Box output to headphones instead of the mixer, the input still from the aux send. This breaks the loop; if the hum goes, it is the loop.
-- [ ] The send to the aux on the channel that brings the box back is all the way down (see [Test setup with a mixer](#test-setup-with-a-mixer)).
-- [ ] Inside the box: whether the ground wire between the input and output jack sleeves runs past the 47 µF of the gain leg or the common ground point, so that loop current flows through the ground the gain stage refers to.
-- [ ] Record the hum again with the settings written down (GAIN, VOLUME, input), and compare.
+- [ ] Record the hum now: input shorted, GAIN at maximum, VOLUME at a written-down setting, on the power bank. The spectrum tells mains (100 Hz) from the ESP32 (689 Hz and 1 kHz).
+- [ ] Hold the ESP32 in reset (the EN or RST button) while listening. If the hum stops, it comes from the ESP32's currents.
+- [ ] AC voltage on V+ (pin 4) and on VREF, with a meter on its AC millivolt range, or a scope.
+- [ ] Ground wiring inside the box: where the input jack sleeve, the 47 µF of the gain leg, the 100 pF at the input, the bottom of the VREF divider, the output jack sleeve, the converter and the Audio Kit each join ground. The input sleeve and the 47 µF should meet at one point, and the ESP32 and converter current should not flow through the wire between them. A test: a short wire from the 47 µF ground straight to the input jack sleeve.
+- [ ] The wires from the board to the GAIN pot: length, and whether they run past the converter or the Audio Kit.
+- [ ] Pin 5 against pin 6 directly, and the DC at pin 7 (see the table above).
 
 ### Not verified
 
