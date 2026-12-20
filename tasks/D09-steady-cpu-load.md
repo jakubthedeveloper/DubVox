@@ -33,9 +33,9 @@ esp_err_t esp_register_freertos_idle_hook_for_cpu(esp_freertos_idle_cb_t new_idl
 
 From the header: the callback "should return true if it should be called by the idle hook once per interrupt (or FreeRTOS tick), and return false if it should be called repeatedly as fast as possible by the idle hook", and it must never call anything that might block. A callback that returns `false` keeps the idle task from executing WAITI: the idle task loops, calling the callback again, and the core never stops. The idle task itself still runs, so its watchdog is fed and its housekeeping still happens. The registration returns `ESP_OK`, `ESP_ERR_NO_MEM` (no free slot on that core) or `ESP_ERR_INVALID_ARG` (a bad core).
 
-- The callback does nothing and returns `false`. One callback, registered for core 0 and for core 1.
+- The callback spins `IDLE_SPIN_NOPS` `nop` instructions, then returns `false`. One callback, registered for core 0 and for core 1. **Decided by Jakub on 2026-12-20** from the round 1 recordings: a callback that returns at once left the 689 Hz line at −59.6 dBFS; one that first spins 1,000 nops took it to −82.1 dBFS, the line he found most annoying, while the 100 Hz line stayed at about −57 dBFS (−46.5 without the fix). Spinning between returns also feeds the task watchdog (on core 0) about a hundred times less often.
 - It is registered in `setup()` after the console task starts, the last step before `vTaskDelete(nullptr)`. If either registration fails, the firmware halts with `error idle hook` through the existing `haltWithError`, so a box that would hum does not run silently.
-- Whether the callback must be placed in IRAM (`IRAM_ATTR`) is the architect's call: the idle task may run while the flash cache is off. Record the answer in the code comment.
+- The callback stays in flash, without `IRAM_ATTR` (architect, round 1): no task runs while the flash cache is off, because a flash write suspends both schedulers, and ESP-IDF's idle dispatcher that calls it is in flash too. Round 1 measured the spinning callback in IRAM; round 2 measures it in flash.
 - Nothing else changes: no task is added, no watchdog is touched, the priorities, cores and stacks of the audio, control and console tasks stay as they are.
 
 ### The switch
@@ -57,6 +57,8 @@ Read: `src/main.cpp` (`setup()`, `haltWithError`), `lib/fx_device/src/device_con
 // Keeps each core's idle task from stopping the CPU between blocks and scans: the module's supply current then stays
 // steady and the codec output carries no tone at the block rate (docs/analog/README.md, Hum).
 inline constexpr bool STEADY_CPU_LOAD = true;
+// How many nop instructions the idle callback spins before it returns: about 4 µs at 240 MHz.
+inline constexpr uint32_t IDLE_SPIN_NOPS = 1000;
 
 // lib/fx_device_drivers/src/steady_load.h  (driver)
 // Registers the keep-awake idle callback on both cores; false if either registration fails.
@@ -74,17 +76,18 @@ void printReady(HeapSnapshot heap);  // the line gains steady_load=<0|1>
 ## Configuration
 
 `STEADY_CPU_LOAD`, bool, `true`. No range.
+`IDLE_SPIN_NOPS`, count of `nop` instructions, `1000`; valid 1 to 100,000 (a `static_assert`: at the upper end about 0.4 ms between the watchdog feeds of core 0, far under its 5 s timeout).
 
 ## Acceptance criteria
 
-1. With `STEADY_CPU_LOAD` true, `setup()` registers one idle callback for core 0 and one for core 1 with `esp_register_freertos_idle_hook_for_cpu`; the callback returns `false` and does nothing else.
+1. With `STEADY_CPU_LOAD` true, `setup()` registers one idle callback for each core (`portNUM_PROCESSORS`) with `esp_register_freertos_idle_hook_for_cpu`; the callback spins `IDLE_SPIN_NOPS` nops, returns `false` and does nothing else.
 2. If either registration does not return `ESP_OK`, the firmware prints `error idle hook` and halts.
 3. With `STEADY_CPU_LOAD` false, no callback is registered.
 4. No watchdog is disabled and no task is added: `disableCore0WDT`, `disableCore1WDT`, `esp_task_wdt_*` and `xTaskCreate*` do not appear in the change.
 5. The `ready` line ends with `steady_load=1` or `steady_load=0`, matching the constant.
 6. `pio test -e native -f test_device` passes and the `esp32dev` build succeeds.
 7. Rig, smoke (Claude, serial): the box boots, prints `ready ... steady_load=1`, and runs two minutes with `dropouts=0`, `errors=0`, no watchdog reset, and `block_cycles_max` no more than 3 points of the deadline above the same run with `STEADY_CPU_LOAD` false.
-8. Rig, hum (Claude records the box output through the mixer over USB, with the mixer and the box's knobs as Jakub left them for his noise-*.wav recordings, VOLUME at full): against a recording of the same setup with `STEADY_CPU_LOAD` false, the 100 Hz line is at least 30 dB lower and the 689 Hz line at least 15 dB lower. Jakub notes the current at the 9 V input both ways, when he has time.
+8. Rig, hum (Claude records the box output through the mixer over USB, with the mixer and the box's knobs as Jakub left them for his noise-*.wav recordings, VOLUME at full): against a recording of the same setup with `STEADY_CPU_LOAD` false, the 689 Hz line is at least 30 dB lower and the 100 Hz line at least 10 dB lower (changed by Jakub's choice, 2026-12-20). Jakub notes the current at the 9 V input both ways, when he has time.
 
 ## Sound guide
 
