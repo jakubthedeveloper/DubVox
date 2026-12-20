@@ -284,9 +284,22 @@ To check next (untested):
 - [x] Box powered as usual: the wire from the codec output disconnected from the analog board: **silence at the output, no hum** (2026-12-20). So the hum travels on the codec output wire into SUM, not through the box's ground wiring.
 - [x] SEND and SPACE at zero: **the hum stays** (2026-12-20). The host tests (test/test_panel/test_silent_box.cpp) check that the firmware's output is exactly zero then, for the pedal positions that send nothing; the pedal is not wired yet, so its reading is not known. So the hum is most likely electrical noise on the codec output, not in the digital audio.
 - [ ] **Likely cause, untested:** the wire sits on the right channel of J2, which the firmware leaves without signal (see [Codec path check](#codec-path-check-2026-12-18)). Then the wet signal is only crosstalk, about 28 dB too low, and the 3.6 kΩ at SUM amplifies the codec's own noise by about 6 times to make up for it. Test: move the wire to the other contact of J2 (tip against ring). If the wet level rises by about 28 dB, put the 22 kΩ back and listen to the hum again.
-- [ ] How that fits the hum growing with GAIN is not known. Either it is in the digital audio the firmware sends (the wet path carries PRE, which GAIN scales), or the noise on the codec output wire couples into the input side of U1A on its way. To tell: with the input shorted, turn the wet path's levels in the firmware to zero; and, separately, turn the DRY switch off and check whether the hum still follows GAIN.
+- [x] Firmware with both channels of J2 driven (branch `firmware/headphone-both-channels`: right DAC to the right mixer, ROUT1 at 0 dB, both DACs on): **the hum stays** (2026-12-20). Whether the wet level changed was not recorded.
+- [x] GAIN checked again (2026-12-20): **it does not change the hum, only VOLUME does.** The earlier observation was wrong. This fits the hum arriving on the codec output wire into SUM, after GAIN.
+- **Recording noise-lr.wav, 2026-12-20**, VOLUME at maximum, the firmware above, ADS7830 powered. Analysed 2026-12-20, against noise-no-ads.wav at the same VOLUME:
+
+  | Component | noise-lr.wav | noise-no-ads.wav |
+  |---|---|---|
+  | 689 Hz, the audio block rate | −40.0 dBFS | −44.7 dBFS |
+  | 1378 Hz | −48.8 dBFS | −51.2 dBFS |
+  | 100 Hz, with 200, 300, 500, 600, 900 Hz | −44.1 dBFS | −71.3 dBFS |
+  | Multiples of 16.7 Hz | −92.5 dBFS at 16.7 Hz | −51.4 dBFS |
+  | All together | −37.0 dBFS RMS | −41.6 dBFS RMS |
+
+  The 100 Hz series is back with the ADS7830 powered: it is most likely the control scan, which reads the ADS7830 every 10 ms. The 16.7 Hz series came only with the ADS7830 unpowered. So both lines come from digital activity on the Audio Kit side: the audio blocks and the I2C scans.
 - [ ] The codec's output registers are already at 0 dB (LOUT1 and LOUT2, register 0x2E and 0x30, lib/fx_device/src/device/codec_settings.cpp), so the quiet wet level found on 2026-12-18 is not a low volume setting. The wire is soldered to one channel of the headphone jack J2 (2026-12-20). Disconnecting the ground of J2 from the box's ground changed neither the wet signal nor the hum, so a ground loop through J2 is not the cause.
 - [ ] Disconnect the 3.3 V feed of the ADS7830 panel pots, with the ESP32 running.
+- [ ] Listen to J2 alone: the analog board's wire off J2, a cable from J2 straight to a mixer channel, the box output not connected. Hum there: the codec output itself carries it (its supply). No hum: it is the ground difference between J2 and the analog board.
 - [ ] AC voltage between the J2 sleeve and the analog board GND, ESP32 running and in reset: the ground difference that adds to the codec output on its way to SUM.
 - [ ] AC voltage between the digital node and the analog node (converter output minus against input minus), ESP32 running and in reset.
 - [ ] The wires from the board to the GAIN pot: length, and whether they run past the converter or the Audio Kit.
