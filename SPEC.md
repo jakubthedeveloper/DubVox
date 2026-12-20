@@ -158,7 +158,7 @@ General: mono, 44.1 kHz, wet only at the output, analog bypass in the codec disa
 ## 12. Open questions
 
 - The plate algorithm: chosen by ear from rendered candidates. (The repeat sound and the delay interpolation were chosen this way: see Delay, tape character.)
-- Wiring of the expression pedal. The model is known: M-Audio EX-P (decided 2026-12-17); its resistance and which contact carries the wiper are not recorded yet.
+- Wiring of the expression pedal. The model is known: M-Audio EX-P (decided 2026-12-17); measured 2026-12-20: 1 kΩ to 12 kΩ over its travel with the sensitivity knob at minimum; its switch puts it between sleeve and tip (M-Audio) or sleeve and ring (Other), see docs/analog/README.md. Open: the input circuit on CH7 and the direction of travel.
 
 ## Out of scope
 
