@@ -1,11 +1,21 @@
 #include "control_task.h"
 
+#include <Arduino.h>
 #include <esp_timer.h>
 
-#include "audio_port.h"
 #include "device_config.h"
 
 namespace fx::device {
+void setClipLed(bool lit) {
+    const bool high = lit == board::CLIP_LED_ON_LEVEL;
+    digitalWrite(board::CLIP_LED_PIN, high ? HIGH : LOW);
+}
+
+void clipLedOff() {
+    pinMode(board::CLIP_LED_PIN, OUTPUT);
+    setClipLed(false);
+}
+
 bool ControlTask::start() {
     reports_ = xQueueCreate(1, sizeof(ControlReport));
     if (reports_ == nullptr) return false;

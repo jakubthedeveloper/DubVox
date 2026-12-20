@@ -84,3 +84,21 @@ None: a panel indicator, not a sound.
 - Moving the plate to core 0 (DEVICE_PLAN D11).
 
 ## Log
+
+### Round 1 (2026-12-20)
+
+- Implementer `fx-implementer`: DONE. `test_device` 111 passed; `esp32dev` and `device_bench` build; hot code check ok.
+- Deviation accepted: `clipLedOff()` and `setClipLed()` are free functions in `audio_port.h`/`.cpp`, next to `switchPowerAmplifierOff()`, instead of a new `clip_led` file. They are the same kind of one-pin board setup.
+- Criterion 8 (Jakub, by eye and ear): the LED is dark at rest, lights on a loud input, goes out shortly after, and makes no click. Passed.
+- Criterion 7 (Claude, serial, two minutes): `ready ... steady_load=1`. At rest `clip_led=0`; 4 of 235 report periods showed `clip_led=1`, while Jakub was driving the input hard for criterion 8. `dropouts=0`, `errors=0`. Worst block 98.8 % of the deadline, the same range as D9 round 3.
+- Reviewer `fx-architect`: APPROVE, with two minor findings, both applied by the orchestrator:
+  - A1: the LED functions moved from `audio_port` to `control_task.h`/`.cpp`, which no longer includes `audio_port.h`.
+  - A2: the `device_config.h` comment now says both LEDs glow dimly from reset until `setup()` drives the pin.
+  - After the fixes: `test_device` 111 passed, both builds ok, hot code check ok.
+- The architect added three lines to `docs/platform/FACTS.md`: GPIO22 and LED4, the reset state and strapping, and the drive strength.
+- Panel LED (Jakub): red. Series resistor 680 Ω, the same as in RudeBox (RudeBox README). Recorded in `docs/analog/README.md` on its branch (b3aeb26).
+
+### Close (2026-12-20)
+
+- `tools/check.sh` after the A1 and A2 fixes: native 839 passed, pending 157 passed, every build ok, hot code check ok.
+- All criteria met: 1-6 by tests and builds, 7 on the rig over serial, 8 by Jakub.

@@ -19,10 +19,6 @@ struct AudioStart {
 // Drives the on-board power amplifier's enable low (off); it stays low.
 void switchPowerAmplifierOff();
 
-// The CLIP LED pin becomes an output at the off level; setClipLed() then lights it or not (device_config.h, board).
-void clipLedOff();
-void setClipLed(bool lit);
-
 // I2S full duplex with the ES8388 behind it (block sizes and pins in device_config.h). The firmware owns one.
 class AudioPort {
  public:
