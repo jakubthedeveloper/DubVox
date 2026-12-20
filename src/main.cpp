@@ -16,6 +16,7 @@
 #include "device/self_check.h"
 #include "device_config.h"
 #include "panel/vocal_fx_box.h"
+#include "steady_load.h"
 
 namespace {
 using fx::device::HeapSnapshot;
@@ -108,6 +109,10 @@ void startConsoleTask() {
     if (!consoleTask->start()) haltWithError("task console");
     fx::device::printReady(fx::device::internalHeap());
 }
+
+void keepCoresAwakeIfConfigured() {
+    if (fx::device::STEADY_CPU_LOAD && !fx::device::keepCoresAwake()) haltWithError("idle hook");
+}
 }  // namespace
 
 void setup() {
@@ -127,6 +132,7 @@ void setup() {
     startAudioTask();
     startControlTask();
     startConsoleTask();
+    keepCoresAwakeIfConfigured();
     // loopTask (core 1, priority 1) has nothing left to do; loop() stays defined for the Arduino core but never runs.
     vTaskDelete(nullptr);
 }

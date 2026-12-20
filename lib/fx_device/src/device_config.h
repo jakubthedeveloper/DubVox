@@ -24,6 +24,10 @@ inline constexpr unsigned char GARBAGE_BYTE = 0xFF;
 // How long a halted or idle firmware sleeps between wake-ups.
 inline constexpr uint32_t IDLE_PERIOD_MS = 1000;
 
+// Keeps each core's idle task from stopping the CPU between blocks and scans: the module's supply current then stays
+// steady and the codec output carries no tone at the block rate (docs/analog/README.md, Hum). False for comparison.
+inline constexpr bool STEADY_CPU_LOAD = true;
+
 // Serial diagnostics are off unless a category is switched on here.
 namespace diagnostics {
 // The report of the memory at boot and the self check that goes with it.

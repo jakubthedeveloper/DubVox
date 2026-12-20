@@ -75,9 +75,9 @@ bool ConsoleTask::start() {
 }
 
 void printReady(HeapSnapshot heap) {
-    Serial.printf("ready delay_ms=%u sample_rate=%u internal_free=%u internal_largest=%u\n",
+    Serial.printf("ready delay_ms=%u sample_rate=%u internal_free=%u internal_largest=%u steady_load=%u\n",
                   static_cast<unsigned>(bypass::DELAY_MS), static_cast<unsigned>(fx::audio::SAMPLE_RATE_HZ),
-                  static_cast<unsigned>(heap.internalFree), static_cast<unsigned>(heap.internalLargest));
+                  static_cast<unsigned>(heap.internalFree), static_cast<unsigned>(heap.internalLargest), STEADY_CPU_LOAD ? 1u : 0u);
 }
 
 void printStartError(const char* what) { Serial.printf("error %s\n", what); }
