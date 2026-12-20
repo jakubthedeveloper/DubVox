@@ -91,6 +91,14 @@ static_assert(CODEC_ADDRESS < 0x80, "an I2C address has 7 bits");
 // The on-board power amplifier stays off.
 inline constexpr int POWER_AMPLIFIER_PIN = 21;
 static_assert(POWER_AMPLIFIER_PIN >= 0 && POWER_AMPLIFIER_PIN < GPIO_COUNT, "the amplifier pin is a GPIO number");
+// The panel's CLIP LED: GPIO22 -> resistor -> LED -> GND, lit when the pin is high. The board's own LED4 shares the pin
+// (3.3 V -> R14 -> LED4 -> GPIO22), so it lights when the pin is low: once the pin is driven the two are always opposite, which is
+// harmless. From reset until setup() drives it, the pin floats and both glow dimly in series.
+// 22 is an output-capable pin (the input-only ones are 34 to 39).
+inline constexpr int CLIP_LED_PIN = 22;
+inline constexpr bool CLIP_LED_ON_LEVEL = true;  // high
+static_assert(CLIP_LED_PIN >= 0 && CLIP_LED_PIN < GPIO_COUNT && (CLIP_LED_PIN < 34 || CLIP_LED_PIN > 39),
+              "the CLIP LED pin is an output-capable GPIO number of the ESP32");
 }  // namespace board
 
 // The audio path through the codec: I2S buffers, the audio task.

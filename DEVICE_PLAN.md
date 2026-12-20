@@ -135,7 +135,7 @@ D9 ships an idle callback on both cores, in IRAM, that spins 1,000 passes before
 - **Done 2026-12-20:** 689 Hz is 40 dB lower and 100 Hz 11 dB lower.
 - **Cost:** the audio core's blocks take about 12 points of the deadline more. The worst block was 129 % while TIME was turned, with no dropouts. Jakub chose this sound knowing the cost.
 
-**D10. The CLIP LED** (`tasks/D10-clip-led.md`, added 2026-12-20). The panel LED on GPIO22 (to ground, lit when high; the board's LED4 on the same pin lights when low) follows the core's clip indicator. The control task drives it after each scan, from the inbox's clip flag.
+**D10. The CLIP LED** (`tasks/D10-clip-led.md`, added 2026-12-20, done 2026-12-20). The panel LED on GPIO22 (to ground, lit when high; the board's LED4 on the same pin lights when low) follows the core's clip indicator. The control task drives it after each scan, from the inbox's clip flag.
 
 **D11. The plate on core 0** (D3 step 5, allowed by Jakub on 2026-12-18), to win back the audio core's margin after D9. The task repeats D9's hum recording, because core 0 then works instead of spinning.
 

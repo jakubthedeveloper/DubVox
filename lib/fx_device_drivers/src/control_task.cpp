@@ -1,10 +1,21 @@
 #include "control_task.h"
 
+#include <Arduino.h>
 #include <esp_timer.h>
 
 #include "device_config.h"
 
 namespace fx::device {
+void setClipLed(bool lit) {
+    const bool high = lit == board::CLIP_LED_ON_LEVEL;
+    digitalWrite(board::CLIP_LED_PIN, high ? HIGH : LOW);
+}
+
+void clipLedOff() {
+    pinMode(board::CLIP_LED_PIN, OUTPUT);
+    setClipLed(false);
+}
+
 bool ControlTask::start() {
     reports_ = xQueueCreate(1, sizeof(ControlReport));
     if (reports_ == nullptr) return false;
@@ -31,11 +42,20 @@ void ControlTask::loop() {
     }
 }
 
+// The pin is written when the state changes only.
+void ControlTask::driveClipLed() {
+    const bool lit = step_.clipLit();
+    if (lit == clipLedLit_) return;
+    clipLedLit_ = lit;
+    setClipLed(lit);
+}
+
 void ControlTask::scanOnce() {
     std::array<uint8_t, fx::controls::ADC_CHANNELS> codes{};
     const int64_t start = esp_timer_get_time();
     const bool ok = bus_.scan(codes);
     const auto micros = static_cast<uint32_t>(esp_timer_get_time() - start);
     step_.scanned(ok, codes, micros);
+    driveClipLed();
 }
 }  // namespace fx::device
