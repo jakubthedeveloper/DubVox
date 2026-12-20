@@ -117,6 +117,7 @@ void keepCoresAwakeIfConfigured() {
 
 void setup() {
     fx::device::switchPowerAmplifierOff();
+    fx::device::clipLedOff();
     startDiagnosticsIfAny();
     const HeapSnapshot before = fx::device::internalHeap();
     const PsramSnapshot psram = fx::device::psramHeap();
