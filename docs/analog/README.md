@@ -229,7 +229,7 @@ To check next, on the hardware: which pad or jack the wire to the analog board's
 
 **Where the level is lost (reasoning, 2026-12-20, untested).** A wrong resistor at SUM (for example 2.2 MΩ read as 22 kΩ) or a bad joint would lose the same amount at every frequency; the measured loss grows with frequency, from about 250 Hz up, and flattens from a few kHz. The known coupling capacitors (C13, the 1 µF ones) and the ADC high-pass cut low frequencies instead. A shunt capacitance to ground behind a source resistance gives this shape. Candidates:
 
-- The codec input. The send divider has a source impedance of about 6.7 kΩ (12 k ∥ 15 k). The onboard microphone MIC2 shares the LINE IN pins (see [Where to connect](#where-to-connect)); its removal is not recorded. Its bias resistors and capacitors would load the send; about 100 nF to ground would put the corner near 240 Hz (calculated).
+- The codec input. The send divider has a source impedance of about 6.7 kΩ (12 k ∥ 15 k). The capsule of the onboard microphone MIC2 has been off the board since the start of the project (Jakub, 2026-12-20), but its network is not: the schematic shows, on the module pin MIC2N, which shares the codec input RIN2 with LINEINR (see [Where to connect](#where-to-connect)), C23 straight to MGND, and C20 into M2N, which goes to MGND through C32 and through R44 and R45 (esp32-audio-kit-v2.2-schematic p2, MIC section; values not shown). So the send sees capacitors to ground on the codec pin, one of them in series with resistors: a load of the kind that loses more at high frequencies and flattens where the resistors take over. The same on MIC2P (C19, C24) concerns only LIN2, which the firmware powers down. Not measured; the part values are not known.
 - The headphone side of the board: R21, R20 and any capacitors on the J2 lines.
 
 Measurements that split the path, with the codec check firmware playing a 1 kHz sine and a meter on its AC millivolt range:
@@ -237,7 +237,8 @@ Measurements that split the path, with the codec check firmware playing a 1 kHz 
 - [ ] AC at PRE and at INR (jack side of C13). Expected −7.5 dB between them; much more points to the codec input.
 - [ ] AC at INR against the `in_rms` reported by `tools/codec_check.py`: about 20·log(V_INR / 1 V) dBFS expected at the codec's full scale of about 1 Vrms.
 - [ ] AC at J2 with the wire to the analog board disconnected. The check firmware passes input to output at 0 dB, so about the level at INR is expected.
-- [ ] Whether MIC2 is still on the board.
+- [x] Whether MIC2 is still on the board: the capsule is off since the start of the project (2026-12-20); C20, C23 and the resistors around M2N are still fitted.
+- [ ] If the loss is at the codec input: lift C23, then C20 if needed, and repeat the codec check. The wet level should rise toward −7.5 dB against dry, flat with frequency, and the 22 kΩ at SUM could go back.
 
 ### Hum (2026-12-20)
 
