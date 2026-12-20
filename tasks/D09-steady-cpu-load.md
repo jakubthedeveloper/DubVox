@@ -98,3 +98,28 @@ None: it removes a fault, it adds nothing to play.
 - D8's soak and digital checks.
 
 ## Log
+### Round 1 (2026-12-20)
+
+- Implementer (`fx-implementer`): DONE. `test_device` 108 passed, `esp32dev` builds. Commit `1fbc405`.
+- `fx-architect`: CHANGES_REQUESTED.
+  - A1, blocking: drop `IRAM_ATTR`, because no task runs while the flash cache is off and ESP-IDF's idle dispatcher is in flash too. Fix the comment.
+  - A2, minor: use `portNUM_PROCESSORS` instead of `CORES = 2`.
+  - A3, minor: the comment cites a Hum section that does not exist on this branch.
+  - Verified in the ELF: the idle hook skips WAITI with no sdkconfig dependency, the watchdog and idle housekeeping keep working, and the risk to core 1's budget is low because each CPU has its own cache.
+  - Added three facts to `docs/platform/FACTS.md`.
+  - Brief change: `haltWithError` stops only loopTask, so after `error idle hook` the box plays on.
+- Rig criterion 7: passed. Two minutes each way, `dropouts=0`, `errors=0`, no reset. Worst block 94.6 % of the deadline with the hook, 94.1 % without.
+- Rig criterion 8: **failed at 100 Hz.** Recordings were made by Claude through the ZEDi-10 at Jakub's levels, VOLUME full.
+
+  | Build | 100 Hz | 689 Hz | All |
+  |---|---|---|---|
+  | `STEADY_CPU_LOAD` false | −46.5 | −42.3 | −37.9 |
+  | Idle hook (round 1) | −61.6 | −59.6 | −50.5 |
+  | Idle hook that spins 1,000 nops before returning | −57.3 | −82.1 | −48.8 |
+  | Trial: busy tasks on both cores, watchdogs off | −87.8 | −57.5 | −50.2 |
+
+  Values are dBFS. A repeat of one build agreed within 0.5 dB.
+  - Excluded as causes: driving both J2 channels (no change), a busy task on one core only with the hook on the other (both orders), and the spinning hook on core 1 only. Each left 100 Hz at about −61 dBFS.
+  - Only busy tasks on both cores, with no idle task running anywhere, remove the 100 Hz line. Why is not known.
+- Listening files at +25 dB, all at the same gain: `renders/hum-d9/` (git-ignored).
+- Stopped for Jakub's decision on the method.
