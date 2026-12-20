@@ -13,6 +13,7 @@ Every number is marked as **calculated** or **measured**. A calculated number ha
 | Gain stage with a GAIN knob, dry path, DRY switch, summing, VOLUME, output buffer (SPEC section 5) | Assembled; dry path, GAIN and VOLUME checked by ear and by hand (2026-12-16); numbers not measured yet | [Analog board](#analog-board-one-tl074) |
 | CLIP LED | Decided: driven from an ESP32 GPIO by the firmware, not wired yet | [CLIP LED](#clip-led-decided-2026-12-17) |
 | Wet path through the codec | Measured 2026-12-18: works, but returns about 35 dB below the dry path at 1 kHz, with a low-frequency tilt; cause not found | [Codec path check](#codec-path-check-2026-12-18) |
+| Hum at the output | Measured 2026-12-20: present, grows with GAIN; cause not found | [Hum](#hum-2026-12-20) |
 
 ## Test input: direct through a reversed DI
 
@@ -221,6 +222,38 @@ What was ruled out: with both DACs and all four outputs (LOUT1, ROUT1, LOUT2, RO
 
 To check next, on the hardware: which pad or jack the wire to the analog board's wet input is soldered to (earphone jack J2, or the output of the on-board power amplifier, which this firmware keeps off), and the 1 µF and 22 kΩ at the SUM input.
 
+### Hum (2026-12-20)
+
+**DC voltages, measured** with a multimeter against GND, box running:
+
+| Point | Measured | Calculated |
+|---|---|---|
+| TL074 V+ (pin 4) | 8.85 V | - |
+| VREF | 4.90 V | 5.05 V from 8.85 V and the 10 k / 13.3 k divider; 3 % lower is within 5 % resistors |
+| SUM inverting input (pin 6) | 4.86 V | equal to VREF (pin 5) within the op amp offset, a few mV |
+| DC converter output | 5.14 V | - |
+| ADC supply (ADS7830) | 3.44 V | - |
+
+Pin 6 sits 40 mV below VREF, more than the TL074C offset (13 mV maximum, TI SLOS080W). Not explained yet: VREF and pin 6 may have been measured at different points; to check, measure pin 5 against pin 6 directly and the DC at pin 7.
+
+**Observed by ear:**
+
+- The hum grows as GAIN is turned up. So it enters at the gain stage U1A or ahead of it: the input jack and its wire, the input ground, the bias to VREF, or the ground end of the gain leg (3k3, GAIN pot, 47 µF). Hum entering after U1A would not follow GAIN.
+- Moving the ground wire of the VOLUME pot from the ground of another pot straight to the common ground point did not remove it. That fits: VOLUME comes after the gain stage.
+
+**Recording noise.wav, 2026-12-19** (box output on the mixer, recorded over USB; the knob settings and what was plugged into the input were not recorded). Its spectrum, analysed 2026-12-20:
+
+- 100 Hz with harmonics at 200 and 300 Hz; very little at 50 Hz. Twice the mains frequency points to rectifier charging currents or supply ripple returning through a shared ground, not to 50 Hz picked up by a high-impedance wire.
+- 689 Hz with a harmonic at 1378 Hz: 44.1 kHz / 64, the rate of the firmware's audio blocks (`DMA_FRAMES = 64`, lib/fx_device/src/device_config.h). That is ESP32 current at each I2S block reaching the analog path through ground or supply.
+- Both rise and fall together by about 40 dB while a knob is turned, so they enter at the same point. 40 dB is more than the GAIN range (about 11 dB, calculated), so that knob was probably VOLUME or a mixer fader.
+
+To check next, in this order (untested):
+
+- [ ] Short the input at the jack (a plug with tip tied to sleeve) and turn GAIN up. Hum gone: it comes in with the input, from the DI or a ground loop through the mixer (try the DI ground lift). Hum stays: it is inside the box.
+- [ ] Power the box from a 9 V battery. If the 100 Hz goes, it comes from the mains adapter or a loop through it.
+- [ ] Where the 47 µF of the gain leg, the 100 pF at the input and the input jack sleeve go to ground. Any voltage between the 47 µF ground and the input jack sleeve is amplified by 10 k / (3.3 k + GAIN pot): about 3 times at full GAIN. They belong on one point, the ground of the input jack, with the ESP32, converter and codec grounds joining the analog ground at one place only.
+- [ ] Record the hum again with the settings written down (GAIN, VOLUME, input), and compare.
+
 ### Not verified
 
 - Which connector carries the codec output the firmware uses. The schematic shows HPOUTL reaching the earphone jack J2 through R21 (esp32-audio-kit-v2.2-schematic p2); RudeBox powers the left DAC output. Measured 2026-12-18: the board takes the left side, at a level far below the expected one (see [Codec path check](#codec-path-check-2026-12-18)).
@@ -230,11 +263,11 @@ To check next, on the hardware: which pad or jack the wire to the analog board's
 ### To check on the board
 
 - [x] Before inserting the chip: V+ and polarity at pins 4 and 11. Checked 2026-12-16, values not recorded.
-- [x] V+, VREF and pins 1, 7, 8 (all three outputs at VREF) without signal. Checked 2026-12-16, values not recorded.
+- [x] V+, VREF and pins 1, 7, 8 (all three outputs at VREF) without signal. Checked 2026-12-16; V+ and VREF measured 2026-12-20, see [Hum](#hum-2026-12-20).
 - [ ] DC voltage at the codec send node is 0 V; peak voltage there with PRE clipping is below 1.95 V.
 - [ ] Gain at minimum and maximum of the GAIN pot, at 1 kHz (works by hand; the numbers are not measured).
 - [ ] No click from the DRY switch, and none or only a faint scratch when turning GAIN.
-- [x] No hum or whine with the ESP32 running (stage 1 "done when"): none noticed, 2026-12-16. Not measured; a noise figure with the send muted is still on the list above.
+- [ ] No hum or whine with the ESP32 running (stage 1 "done when"): none noticed 2026-12-16, but hum heard 2026-12-20, growing with GAIN; see [Hum](#hum-2026-12-20). Not measured; a noise figure with the send muted is still on the list above.
 - [ ] CLIP LED connected and checked against the −3 dBFS threshold: raise a sine slowly and compare the moment the LED lights with the level in a codec capture; check the 150 ms hold.
 
 ## Sources
