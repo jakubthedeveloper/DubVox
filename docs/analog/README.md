@@ -11,8 +11,9 @@ Every number is marked as **calculated** or **measured**. A calculated number ha
 | Old pad input circuit (RudeBox), with its Schottky clamps | Removed | - |
 | Test input: direct connection through a reversed DI box | Chosen, not built | [Test input](#test-input-direct-through-a-reversed-di) |
 | Gain stage with a GAIN knob, dry path, DRY switch, summing, VOLUME, output buffer (SPEC section 5) | Assembled; dry path, GAIN and VOLUME checked by ear and by hand (2026-12-16); numbers not measured yet | [Analog board](#analog-board-one-tl074) |
-| CLIP LED | Decided: driven from an ESP32 GPIO by the firmware, not wired yet | [CLIP LED](#clip-led-decided-2026-12-17) |
+| CLIP LED | Wired to GPIO22 and driven by the firmware (D10); checked by eye and ear 2026-12-20 | [CLIP LED](#clip-led-decided-2026-12-17) |
 | Wet path through the codec | Measured 2026-12-18: works, but returns about 35 dB below the dry path at 1 kHz, with a low-frequency tilt; cause not found | [Codec path check](#codec-path-check-2026-12-18) |
+| Hum at the output | 2026-12-20: carried by the codec output itself, from the ESP32's pulsing supply current; a firmware trial with a steady CPU load removes it by ear (13 dB less noise in all, the 100 Hz line gone, 689 Hz 18 dB lower); not in the firmware yet | [Hum](#hum-2026-12-20) |
 
 ## Test input: direct through a reversed DI
 
@@ -196,9 +197,14 @@ Clipping in the TL074 before the codec is still shown: the clipped peak reaches 
 
 Not decided yet (all untested until measured):
 
-- Which GPIO. RudeBox uses 0, 18, 23, 25, 26, 27, 32, 33 and 35 on this board (docs/platform/FACTS.md); GPIO 34 to 39 are input-only. Avoid the strapping pins (0, 2, 12, 15) unless the LED does not disturb start-up. Record the choice in FACTS.md.
-- The series resistor: about 1 kΩ for a red LED from 3.3 V gives a few mA (calculated); check the real current and brightness in the box.
-- The LED already in the box (SPEC section 7): its wiring is not recorded yet.
+Wired (Jakub, 2026-12-20):
+
+- A red LED, GPIO22 → series resistor → anode, cathode → GND: lit when the pin is high. It is the LED already in the box from RudeBox.
+- The series resistor is 680 Ω, the same resistor as in RudeBox (RudeBox README). That gives a few mA, far below the pin's limits (calculated).
+- The board's own LED4 is on the same pin, from 3.3 V through R14, so it lights when the pin is low. From reset until the firmware drives the pin, both glow dimly in series (docs/platform/FACTS.md).
+- The firmware (D10) writes the pin only when the state changes, at most about 6 times a second. Jakub heard no click at the output when it switches.
+
+Still open: the GPIO22 check against the −3 dBFS threshold in the checklist below.
 
 ### Codec path check (2026-12-18)
 
@@ -215,11 +221,110 @@ Not decided yet (all untested until measured):
 
 Expected, calculated: about −7.5 dB at all frequencies (the send divider, with the codec's DAC full scale about equal to its ADC full scale). So about 28 dB at 1 kHz is missing, more at high frequencies than at low ones: the wet signal looks as if it reaches SUM through a low-pass network or a weak coupling, not from a line output.
 
-What was ruled out: with both DACs and all four outputs (LOUT1, ROUT1, LOUT2, ROUT2) powered, the result did not change, so the board takes the left side and the channel choice is not the cause. VOLUME at maximum raised the output and the noise together and left the ratio unchanged, as expected for a control after SUM. The on-board power amplifier stayed off throughout.
+What was thought ruled out: with both DACs and all four outputs (LOUT1, ROUT1, LOUT2, ROUT2) powered, the result did not change. **That test did not rule out the channel (found 2026-12-20):** both the codec check firmware and the box firmware send nothing to the right output mixer (register 0x2A = 0x00), so powering the right side put no signal on it. If the wire is on the right channel of J2, it carries only crosstalk from the left: weak, uneven with frequency, as measured. VOLUME at maximum raised the output and the noise together and left the ratio unchanged, as expected for a control after SUM. The on-board power amplifier stayed off throughout.
 
 **Found 2026-12-18:** the wet signal was lost at the 22 kΩ between the codec output (after the 1 µF) and the SUM input, pin 6: shorting it restored the wet signal, and replacing it with 3.6 kΩ gave a good wet level (level judged by ear, not measured yet). A 22 kΩ into a virtual ground should pass the signal at unity gain, so the resistor was not faulty. Replacing it with 3.6 kΩ raises the wet gain of SUM to 22 k / 3.6 k = about 6×, +15.7 dB (calculated). The more likely cause is that the codec output is much quieter than the calculation assumed (output volume registers of the codec, or the headphone output path through J2 / R21), and the smaller resistor only makes up for it. Not verified. To check: the AC level at the codec output side of the 1 µF with the codec check firmware playing, and the codec output volume setting. Then decide whether to fix the level in the codec setup (and go back to 22 kΩ for unity) or keep 3.6 kΩ. 3.6 kΩ also raises the noise and the codec's own errors by the same 15.7 dB.
 
 To check next, on the hardware: which pad or jack the wire to the analog board's wet input is soldered to (earphone jack J2, or the output of the on-board power amplifier, which this firmware keeps off), and the 1 µF and 22 kΩ at the SUM input.
+
+### Hum (2026-12-20)
+
+**DC voltages, measured** with a multimeter against GND, box running:
+
+| Point | Measured | Calculated |
+|---|---|---|
+| TL074 V+ (pin 4) | 8.85 V | - |
+| VREF | 4.90 V | 5.05 V from 8.85 V and the 10 k / 13.3 k divider; 3 % lower is within 5 % resistors |
+| SUM inverting input (pin 6) | 4.86 V | equal to VREF (pin 5) within the op amp offset, a few mV |
+| DC converter output | 5.14 V | - |
+| ADC supply (ADS7830) | 3.44 V | - |
+
+Pin 6 sits 40 mV below VREF, more than the TL074C offset (13 mV maximum, TI SLOS080W). Not explained yet: VREF and pin 6 may have been measured at different points; to check, measure pin 5 against pin 6 directly and the DC at pin 7.
+
+**Observed by ear:**
+
+- The hum grows as GAIN is turned up. So it enters at the gain stage U1A or ahead of it: the input jack and its wire, the input ground, the bias to VREF, or the ground end of the gain leg (3k3, GAIN pot, 47 µF). Hum entering after U1A would not follow GAIN.
+- Moving the ground wire of the VOLUME pot from the ground of another pot straight to the common ground point did not remove it. That fits: VOLUME comes after the gain stage.
+
+**Recording noise.wav, 2026-12-19**, before the VOLUME ground was moved (box output on the mixer, recorded over USB; VOLUME turned up and down during it; GAIN and what was plugged into the input were not recorded). Its spectrum, analysed 2026-12-20:
+
+- 100 Hz with harmonics at 200 and 300 Hz; very little at 50 Hz. Twice the mains frequency points to rectifier charging currents or supply ripple returning through a shared ground, not to 50 Hz picked up by a high-impedance wire.
+- 689 Hz with a harmonic at 1378 Hz: 44.1 kHz / 64, the rate of the firmware's audio blocks (`DMA_FRAMES = 64`, lib/fx_device/src/device_config.h). That is ESP32 current at each I2S block reaching the analog path through ground or supply.
+- Both rise and fall together by about 40 dB while VOLUME is turned, so they enter at the same point, ahead of VOLUME.
+
+**Tests, 2026-12-20** (by ear):
+
+- [x] Box powered from a power bank instead of the mains adapter: **the hum stays.** So the adapter is not the cause.
+- [x] Input jack shorted (tip tied to sleeve), and then with no plug in the input at all; the only cable connected is the box output to the mixer: **the hum stays, and still grows with GAIN.** So it is not a ground loop through the cables and not in the mixer's send: it is made inside the box. (An earlier note that shorting removed the hum was wrong: the output had been shorted, not the input.)
+
+**Recording noise-no-ads.wav, 2026-12-20**, with the ADS7830 supply disconnected (box output on the mixer, recorded over USB). VOLUME and GAIN start at zero; VOLUME is raised to maximum, then GAIN. Analysed 2026-12-20:
+
+| Component | Level at full VOLUME and GAIN | Share of the noise power |
+|---|---|---|
+| 689 Hz (44.1 kHz / 64, the firmware's audio block rate) | −44.7 dBFS | 50 % |
+| 1378 Hz, its 2nd harmonic; then 2756, 3445, 4824, 5513 Hz | −51.2 dBFS | 11 %, the rest about 3 % |
+| Multiples of 16.7 Hz (a 60 ms period): 16.7, 33, 50, 67 Hz and up | −51.4 dBFS at 16.7 Hz, −55.8 dBFS at 50 Hz | about 25 % |
+| 100 Hz | −71.3 dBFS | 0.1 % |
+| All together | −41.6 dBFS RMS | |
+
+- Turning GAIN from minimum to maximum raises every component by the same 10.6 dB, which matches the calculated GAIN range of about 11 dB: all of it enters at U1A or ahead of it.
+- The hum stays with the ADS7830 unpowered, so the ADS7830 is not its source.
+- Most of it is the ESP32's audio block rate: current drawn at every I2S block reaching the input of U1A through ground or supply.
+- The 100 Hz that led in noise.wav (mains adapter, 2026-12-19) is almost gone. The 60 ms series is not explained: nothing in the firmware runs every 60 ms (the control scan is 10 ms, the report 500 ms). How the box was powered and what was in the input were not recorded.
+
+- [x] Audio Kit powered alone from a power bank through its USB port, the mains adapter disconnected, so the analog board has no supply at all: **the hum is still heard** (2026-12-20). So at least part of it reaches the output without U1A: through the codec output wire into SUM and the unpowered op amp and its resistors, or through the grounds. Whether it changed with GAIN or VOLUME in this test was not recorded.
+- The 100 Hz series in noise.wav (2026-12-19) is probably the ADS7830 scan, every 10 ms, not the mains: it is almost gone in noise-no-ads.wav, recorded with the ADS7830 unpowered. Not checked under the same settings.
+
+What is left (untested): the hum is made inside the box by the running Audio Kit and amplified by U1A. Which way it reaches U1A is not known yet: through ground, through the 9 V supply shared with the converter, or picked up by the wires of the GAIN pot. With the input shorted, U1A amplifies whatever lies between the ground at the input jack and the ground at the bottom of its gain leg (the 47 µF), by up to about 4 times, plus noise on VREF reaching pin 3 and noise picked up by the wires to the GAIN pot. The likely sources are the currents of the ESP32 and the 5 V converter: the recording above shows the firmware's 689 Hz block rate. The 100 Hz in it is not explained by a power bank supply; the recording was made on the mains adapter, and the hum heard now has not been recorded.
+
+To check next (untested):
+
+- [x] Record the hum now: noise-no-ads.wav, above.
+- [x] Hold the ESP32 in reset (the EN or RST button) while listening: **the hum disappears completely** (2026-12-20). So all of it, the 689 Hz series and the 16.7 Hz series alike, comes from the running Audio Kit: the ESP32's (and the codec's) currents, not the mains.
+- [ ] AC voltage on V+ (pin 4) and on VREF, with a meter on its AC millivolt range, or a scope. Also between the input jack sleeve and the 47 µF ground. Each with the ESP32 running and in reset.
+- [x] Ground wiring inside the box, as wired on 2026-12-20. Two ground nodes, joined only through the DC converter (its input and output minus are one node inside a non-isolated converter):
+  - **Digital node**, the converter's output minus: the ESP32 supply minus, an ESP32 GND pin (removing this wire did not change the hum), the ADS7830 supply minus.
+  - **Analog node**, the minus of the 9 V input ahead of the converter: the potentiometers, the analog board GND, the input jack sleeve, the output jack sleeve.
+  - Not recorded yet: where the panel pots of the ADS7830 take their 3.3 V from, and whether the wires to and from the codec (send to INR, return from the codec output) carry a ground of their own.
+- [x] Box powered as usual: the wire from the codec output disconnected from the analog board: **silence at the output, no hum** (2026-12-20). So the hum travels on the codec output wire into SUM, not through the box's ground wiring.
+- [x] SEND and SPACE at zero: **the hum stays** (2026-12-20). The host tests (test/test_panel/test_silent_box.cpp) check that the firmware's output is exactly zero then, for the pedal positions that send nothing; the pedal is not wired yet, so its reading is not known. So the hum is most likely electrical noise on the codec output, not in the digital audio.
+- [ ] **Likely cause, untested:** the wire sits on the right channel of J2, which the firmware leaves without signal (see [Codec path check](#codec-path-check-2026-12-18)). Then the wet signal is only crosstalk, about 28 dB too low, and the 3.6 kΩ at SUM amplifies the codec's own noise by about 6 times to make up for it. Test: move the wire to the other contact of J2 (tip against ring). If the wet level rises by about 28 dB, put the 22 kΩ back and listen to the hum again.
+- [x] Firmware with both channels of J2 driven (branch `firmware/headphone-both-channels`: right DAC to the right mixer, ROUT1 at 0 dB, both DACs on): **the hum stays** (2026-12-20). Whether the wet level changed was not recorded.
+- [x] GAIN checked again (2026-12-20): **it does not change the hum, only VOLUME does.** The earlier observation was wrong. This fits the hum arriving on the codec output wire into SUM, after GAIN.
+- **Recording noise-lr.wav, 2026-12-20**, VOLUME at maximum, the firmware above, ADS7830 powered. Analysed 2026-12-20, against noise-no-ads.wav at the same VOLUME:
+
+  | Component | noise-lr.wav | noise-no-ads.wav |
+  |---|---|---|
+  | 689 Hz, the audio block rate | −40.0 dBFS | −44.7 dBFS |
+  | 1378 Hz | −48.8 dBFS | −51.2 dBFS |
+  | 100 Hz, with 200, 300, 500, 600, 900 Hz | −44.1 dBFS | −71.3 dBFS |
+  | Multiples of 16.7 Hz | −92.5 dBFS at 16.7 Hz | −51.4 dBFS |
+  | All together | −37.0 dBFS RMS | −41.6 dBFS RMS |
+
+  The 100 Hz series is back with the ADS7830 powered: it is most likely the control scan, which reads the ADS7830 every 10 ms. The 16.7 Hz series came only with the ADS7830 unpowered. So both lines come from digital activity on the Audio Kit side: the audio blocks and the I2C scans.
+- [ ] The codec's output registers are already at 0 dB (LOUT1 and LOUT2, register 0x2E and 0x30, lib/fx_device/src/device/codec_settings.cpp), so the quiet wet level found on 2026-12-18 is not a low volume setting. The wire is soldered to one channel of the headphone jack J2 (2026-12-20). Disconnecting the ground of J2 from the box's ground changed neither the wet signal nor the hum, so a ground loop through J2 is not the cause.
+- [ ] Disconnect the 3.3 V feed of the ADS7830 panel pots, with the ESP32 running.
+- [x] Listen to J2 alone: the analog board's wire off J2, a cable from J2 straight to a mixer channel, the box output not connected: **the hum is there** (2026-12-20). So the codec output itself carries it, against its own ground; the analog board and the box's ground wiring are not the cause.
+- On this board the ES8388 sits inside the ESP32-A1S module, which has one 3.3 V pin for both (esp32-audio-kit-v2.2-schematic p2: M1 pin 2). J2 takes HPOUTL and HPOUTR through R21 and R20, with its sleeve on AGND. So the ESP32's supply current, pulsing with the audio blocks and the control scans, reaches the codec's output drivers inside the module. Not verified: it is the likely path, not a measured one.
+- [x] Trial firmware `flat_load` (branch `firmware/headphone-both-channels`): a busy task on each core keeps the CPU from stopping between blocks, so the current does not pulse. **By ear the hum is gone** (2026-12-20). Recording noise-flat-load.wav, VOLUME at maximum, analysed against noise-lr.wav under the same setup:
+
+  | Component | noise-flat-load.wav | noise-lr.wav | Change |
+  |---|---|---|---|
+  | 100 Hz, the control scan | −87.3 dBFS | −44.1 dBFS | −43 dB, gone |
+  | 689 Hz, the audio block rate | −57.8 dBFS | −40.0 dBFS | −18 dB, still the largest line |
+  | 1378 Hz | −65.5 dBFS | −48.8 dBFS | −17 dB |
+  | 20 to 500 Hz | −63.3 dBFS | −43.5 dBFS | −20 dB |
+  | 4 to 20 kHz (hiss) | −52.5 dBFS | −49.1 dBFS | −3 dB |
+  | All together | −50.1 dBFS RMS | −37.0 dBFS RMS | −13 dB, now mostly hiss |
+
+  A faint new series at about 190, 380 and 570 Hz (−69 to −75 dBFS) is not explained. What is left of the 689 Hz line may be the I2S DMA and PSRAM traffic at every block, which a busy CPU does not hide.
+- Cause, as far as tested: the CPU stopping in the idle tasks between audio blocks and control scans makes the supply current of the ESP32-A1S module pulse, and the codec output inside the module carries it. Costs of the trial, not measured: a higher steady current from the 3.3 V supply, and the idle tasks' watchdogs are off.
+- [ ] If not: a low-ESR capacitor of 100 to 470 µF with 10 µF ceramic on the module's 3.3 V pin (M1 pin 2, at C11 and C9), to lower the ripple there.
+- [ ] Compare the hum at J2 with a full-scale wet signal there: the wet level found on 2026-12-18 was about 28 dB too low, and the 3.6 kΩ at SUM raises the hum by about 15.7 dB to make up for it. With a full-level wet signal the 22 kΩ could go back.
+- [ ] AC voltage between the J2 sleeve and the analog board GND, ESP32 running and in reset: the ground difference that adds to the codec output on its way to SUM.
+- [ ] AC voltage between the digital node and the analog node (converter output minus against input minus), ESP32 running and in reset.
+- [ ] The wires from the board to the GAIN pot: length, and whether they run past the converter or the Audio Kit.
+- [ ] Pin 5 against pin 6 directly, and the DC at pin 7 (see the table above).
 
 ### Not verified
 
@@ -230,11 +335,11 @@ To check next, on the hardware: which pad or jack the wire to the analog board's
 ### To check on the board
 
 - [x] Before inserting the chip: V+ and polarity at pins 4 and 11. Checked 2026-12-16, values not recorded.
-- [x] V+, VREF and pins 1, 7, 8 (all three outputs at VREF) without signal. Checked 2026-12-16, values not recorded.
+- [x] V+, VREF and pins 1, 7, 8 (all three outputs at VREF) without signal. Checked 2026-12-16; V+ and VREF measured 2026-12-20, see [Hum](#hum-2026-12-20).
 - [ ] DC voltage at the codec send node is 0 V; peak voltage there with PRE clipping is below 1.95 V.
 - [ ] Gain at minimum and maximum of the GAIN pot, at 1 kHz (works by hand; the numbers are not measured).
 - [ ] No click from the DRY switch, and none or only a faint scratch when turning GAIN.
-- [x] No hum or whine with the ESP32 running (stage 1 "done when"): none noticed, 2026-12-16. Not measured; a noise figure with the send muted is still on the list above.
+- [ ] No hum or whine with the ESP32 running (stage 1 "done when"): none noticed 2026-12-16, but hum heard 2026-12-20, growing with GAIN; see [Hum](#hum-2026-12-20). Not measured; a noise figure with the send muted is still on the list above.
 - [ ] CLIP LED connected and checked against the −3 dBFS threshold: raise a sine slowly and compare the moment the LED lights with the level in a codec capture; check the 150 ms hold.
 
 ## Sources
