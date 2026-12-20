@@ -24,6 +24,14 @@ inline constexpr unsigned char GARBAGE_BYTE = 0xFF;
 // How long a halted or idle firmware sleeps between wake-ups.
 inline constexpr uint32_t IDLE_PERIOD_MS = 1000;
 
+// Keeps each core's idle task from stopping the CPU between blocks and scans: the module's supply current then stays
+// steady and the codec output carries no tone at the block rate (tasks/D09-steady-cpu-load.md). False for comparison.
+inline constexpr bool STEADY_CPU_LOAD = true;
+// How many passes the idle callback spins before it returns. A pass is three instructions (nop, add, branch), so 1,000
+// passes are at least 3,000 cycles, 12.5 us at 240 MHz. Chosen on the box: a lower value raises the 689 Hz tone.
+inline constexpr uint32_t IDLE_SPIN_NOPS = 1000;
+static_assert(IDLE_SPIN_NOPS >= 1 && IDLE_SPIN_NOPS <= 100000, "the idle spin is 1 to 100,000 nops");
+
 // Serial diagnostics are off unless a category is switched on here.
 namespace diagnostics {
 // The report of the memory at boot and the self check that goes with it.
