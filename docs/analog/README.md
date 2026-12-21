@@ -12,7 +12,7 @@ Every number is marked as **calculated** or **measured**. A calculated number ha
 | Test input: direct connection through a reversed DI box | Chosen, not built | [Test input](#test-input-direct-through-a-reversed-di) |
 | Gain stage with a GAIN knob, dry path, DRY switch, summing, VOLUME, output buffer (SPEC section 5) | Assembled; dry path, GAIN and VOLUME checked by ear and by hand (2026-12-16); numbers not measured yet | [Analog board](#analog-board-one-tl074) |
 | CLIP LED | Wired to GPIO22 and driven by the firmware (D10); checked by eye and ear 2026-12-20 | [CLIP LED](#clip-led-decided-2026-12-17) |
-| Wet path through the codec | Measured 2026-12-18: works, but returns about 35 dB below the dry path at 1 kHz, with a low-frequency tilt; cause not found | [Codec path check](#codec-path-check-2026-12-18) |
+| Wet path through the codec | Measured 2026-12-18: about 35 dB below the dry path at 1 kHz. 2026-12-21: a capacitor of the MIC2 network removed, 20 kΩ at SUM; by ear the signal-to-noise ratio is good and the wet path still a little quiet; not measured again yet | [Codec path check](#codec-path-check-2026-12-18) |
 | Hum at the output | 2026-12-20: carried by the codec output itself, from the ESP32's pulsing supply current; a firmware trial with a steady CPU load removes it by ear (13 dB less noise in all, the 100 Hz line gone, 689 Hz 18 dB lower); not in the firmware yet | [Hum](#hum-2026-12-20) |
 
 ## Test input: direct through a reversed DI
@@ -135,7 +135,7 @@ CODEC SEND
 
 SUM (U1B, inverting)
   PRE ── 22k ── DRY switch ──────────┬── pin 6
-  codec output ── −1u+ ── 22k ───────┘
+  codec output ── −1u+ ── 20k ───────┘
   pin 7 ── 22k ∥ 220p ── pin 6                     pin 5 ── VREF
 
 VOLUME AND OUTPUT (U1C, inverting)
@@ -156,7 +156,7 @@ Both SUM and the output stage invert, so the dry path keeps its polarity. Both a
 |---|---|
 | Input impedance | 470 kΩ |
 | Gain | about +0.8 to +12 dB, **calculated** (GAIN pot 100 kΩ, 1 + 10 k / (3.3 k + pot)); the maximum is at the pot turned to 0 Ω |
-| SUM and output stage | unity, for dry and wet |
+| SUM and output stage | unity for dry; +0.8 dB for wet (22 k / 20 k, **calculated**, since 2026-12-21) |
 | VREF with V+ about 8.5 V | about 4.8 V |
 | Op amp output before clipping (non-H, assumed 1.5 V from each rail) | about 2.1 V peak, +6 dBu |
 | Highest input peak inside the non-H input range | about 0.8 V, −2 dBu |
@@ -249,6 +249,17 @@ Measurements that split the path, with the codec check firmware playing a 1 kHz 
 - [ ] AC at J2 with the wire to the analog board disconnected. The check firmware passes input to output at 0 dB, so about the level at INR is expected.
 - [x] Whether MIC2 is still on the board: the capsule is off since the start of the project (2026-12-20); C20, C23 and the resistors around M2N are still fitted.
 - [ ] If the loss is at the codec input: remove C23 (SMD: the whole part, not one leg lifted; Jakub cannot lift legs easily, 2026-12-20), then C20 if needed, and repeat the codec check. Without touching the Audio Kit, a lower-impedance send divider (for example 1.2 kΩ and 1.5 kΩ instead of 12 kΩ and 15 kΩ, the same ratio) would drive the load harder; how much it helps depends on the unknown part values, and it loads PRE more. The wet level should rise toward −7.5 dB against dry, flat with frequency, and the 22 kΩ at SUM could go back.
+
+**Changed 2026-12-21 (Jakub):** one capacitor of the MIC2 network removed from the Audio Kit, and the wet resistor at SUM set to 20 kΩ. By ear, the signal-to-noise ratio is now good, and the wet path is still a little too quiet. Not measured yet. The capacitor suggested for removal was the lowest one in the group left of MIC2; its designator (C20 or C23) is not confirmed.
+
+The same fault is reported by others for ES8388 boards marked V2.2: the microphones share the codec inputs with LINE IN and cannot be switched off in software. None of the reports has measurements.
+
+- [Phil Schatzmann, the AudioKit audio input bug](https://www.pschatzmann.ch/home/2021/12/15/the-ai-thinker-audiokit-audio-input-bug/), with the capacitor changes in the comments.
+- [Photo of the capacitor positions on a V2.2 A247 board](https://community.home-assistant.io/t/esp32-a1s-audio-kit-for-voice-assistant/568301/18). The layout of our board looks the same, but both of the two lowest positions were fitted.
+
+A wet level below dry is still expected: −7.5 dB from the send divider and +0.8 dB at SUM, about −6.7 dB (calculated).
+
+- [ ] Repeat the codec check: wet relative to dry, by frequency, about −6.7 dB and flat expected.
 
 ### Hum (2026-12-20)
 
