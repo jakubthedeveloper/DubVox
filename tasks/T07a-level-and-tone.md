@@ -12,7 +12,7 @@ After this task the panel has the knobs of specification 0.6: SEND, TIME, FEEDBA
 
 ## Specification
 
-**The device, briefly.** VocalFxBox is a tabletop effects box for voice and melodica. The processor (an ESP32) gets a copy of the voice and produces only the wet signal; the dry voice is analog. Digital path: mono, 44.1 kHz, `float` in -1..1, blocks of 64 frames, the panel (`PanelState`) arriving once per block before the block; `parametersFor(panel)` turns it into `FxParameters` in physical units, and `WetChain` processes the block.
+**The device, briefly.** DubVoxBox is a tabletop effects box for voice and melodica. The processor (an ESP32) gets a copy of the voice and produces only the wet signal; the dry voice is analog. Digital path: mono, 44.1 kHz, `float` in -1..1, blocks of 64 frames, the panel (`PanelState`) arriving once per block before the block; `parametersFor(panel)` turns it into `FxParameters` in physical units, and `WetChain` processes the block.
 
 **The wet path after this task** (specification section 4):
 

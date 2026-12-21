@@ -12,7 +12,7 @@
 #include "generators.h"
 #include "instruments.h"
 #include "panel/panel_state.h"
-#include "panel/vocal_fx_box.h"
+#include "panel/dub_vox_box.h"
 #include "render_target.h"
 #include "targets.h"
 
@@ -91,7 +91,7 @@ PanelState repeatsPanel() {
 template <typename... Character>
 Signal throughABoxBuiltWith(const Signal& input, const Character&... character) {
     fx::test::BoxMemory memory;
-    fx::panel::VocalFxBox box{memory.memory(), character...};
+    fx::panel::DubVoxBox box{memory.memory(), character...};
     Signal output(input.size());
     const size_t block = fx::audio::BLOCK_FRAMES;
     for (size_t start = 0; start < input.size(); start += block) {

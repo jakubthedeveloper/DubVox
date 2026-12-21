@@ -14,7 +14,7 @@ After this task, turning TIME, slowly or in one jump, makes no click. The repeat
 
 ## Specification
 
-**The device, briefly.** VocalFxBox is a tabletop effects box for voice and melodica. The processor (an ESP32, 240 MHz, single-precision FPU, `double` is a slow software call) gets a copy of the voice and produces only the wet signal. The dry voice is analog. Digital path:
+**The device, briefly.** DubVoxBox is a tabletop effects box for voice and melodica. The processor (an ESP32, 240 MHz, single-precision FPU, `double` is a slow software call) gets a copy of the voice and produces only the wet signal. The dry voice is analog. Digital path:
 - mono, 44.1 kHz, `float` in -1..1, blocks of 64 frames;
 - the panel arrives once per block: `parametersFor` turns it into `FxParameters`, `WetChain::apply` hands the delay its settings through the `TapeDelay` setters, and `WetChain::process` runs the block.
 
@@ -47,7 +47,7 @@ Real time: no allocation, locks or I/O in `process`. Buffers come in from outsid
 - The positions are stored per frame in a second ring, `TapePositions`, of `uint32_t` beside the sample buffer, at the same index and with the same frame count.
 - The read head steps a read index forward from where it was, while the tape between it and the current position is still at least `L`, then takes the fraction from the two stored positions around the read point. When the bracket's excess over `L` is at most 1 unit, the fraction is exactly 0 (a one-line comment says why). The search is monotonic: about one step per sample on average, at most about `D_from / D_to` steps per sample during the fastest part of a glide to shorter times (24 for the configured TIME range). Integer arithmetic for positions, no `double`.
 - A frame not yet written is never read. Until the tape since the first written frame reaches `L`, the repeat is 0 and the head waits at that frame. A frames-written counter saturates at the ring size. The position ring is never filled in advance: nothing like that may run in the audio thread. Under a steady first TIME this is the same as "the tape always ran at that speed", so the first repeat arrives exactly `round(TIME)` frames after the voice.
-- Memory: one `uint32_t` per delay frame, about 265 kB more in PSRAM (530 kB for the delay in all, of 8 MB). `FxMemory` gets a pointer to the positions with the same frame count as `delayBufferFrames` (no second count). The test support's `BoxMemory` allocates it; `VocalFxBox` and `WetChain` pass it on. A null positions pointer gives silence, like missing sample memory.
+- Memory: one `uint32_t` per delay frame, about 265 kB more in PSRAM (530 kB for the delay in all, of 8 MB). `FxMemory` gets a pointer to the positions with the same frame count as `delayBufferFrames` (no second count). The test support's `BoxMemory` allocates it; `DubVoxBox` and `WetChain` pass it on. A null positions pointer gives silence, like missing sample memory.
 - The per-sample cost scales with the ratio of the delays set; `TapeDelay` documents this. Add a `static_assert` capping the TIME ratio (`max / min` of the TIME ends at most 60), as a cost bound, not a tuning value.
 
 **Fractional read.**

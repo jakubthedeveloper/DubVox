@@ -34,7 +34,7 @@ PanelState audiblePanel() {
 // A box on test memory with its inbox and stage, and a running sine.
 struct Rig {
     fx::test::BoxMemory memory;
-    fx::panel::VocalFxBox box{memory.memory()};
+    fx::panel::DubVoxBox box{memory.memory()};
     PanelInbox inbox;
     BoxStage stage{box, inbox};
     std::vector<float> tone;

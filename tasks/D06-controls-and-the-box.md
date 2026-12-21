@@ -10,7 +10,7 @@ D6 and D7 of DEVICE_PLAN in one task, in the lighter device mode Jakub chose on 
 
 ## Goal
 
-The box plays the FX core: the codec's input goes through `VocalFxBox::process` instead of D4's 250 ms bypass, and the six knobs and the SONG/CHAOS switch, read on core 0 from the ADS7830, set it. The console shows the panel as the core sees it, so the knobs can be checked by eye before Jakub's ear tests.
+The box plays the FX core: the codec's input goes through `DubVoxBox::process` instead of D4's 250 ms bypass, and the six knobs and the SONG/CHAOS switch, read on core 0 from the ADS7830, set it. The console shows the panel as the core sees it, so the knobs can be checked by eye before Jakub's ear tests.
 
 ## Specification
 
@@ -18,7 +18,7 @@ The box plays the FX core: the codec's input goes through `VocalFxBox::process` 
 
 - `src/main.cpp`: core memory, the boot report and self check, the box built by placement new into `boxStorage`, the bypass stage, `AudioPort` (I2S + codec), `AudioTask` on core 1 (priority 20: an aligned start, then read, `AudioBlock::process`, write; a `LevelReport` every 345 blocks to a one-slot queue), `ConsoleTask` on core 0 (priority 2; `w`/`x`/`s`; the `level ...` status line once per period; `ready ...`, `tasks ...`).
 - `AudioStage` (`lib/fx_device/src/device/audio_block.h`): `process(const float* in, float* out, size_t frames)`, in and out never overlap. `BypassStage` is D4's; this task adds the box's.
-- The core: `VocalFxBox(FxMemory)`, `setPanel(const PanelState&)`, `process(const float* voice, float* wet, size_t frames)` (wet only: the dry path is analog), `clipIndicator()`. `PanelReader::next(const std::array<uint8_t, ADC_CHANNELS>& codes)` gives the conditioned `PanelState` (it smooths the knobs, decodes the switch, and sets the pedal to unplugged: the pedal is not wired yet). `PanelInbox`: `post(panel)` from the control core, `latest()` from the audio core (wait-free, triple buffer), `reportClip()` from the audio core, `takeClip()` from the control core. `CONTROL_SCAN_MS = 10` in `fx_config.h`, `ADC_CHANNELS = 8`; knobs on CH0 to CH5 (SEND, TIME, FEEDBACK, LEVEL, TONE, SPACE), SONG/CHAOS on CH6 (to GND, 16 kΩ pull-up), the pedal on CH7 (not wired).
+- The core: `DubVoxBox(FxMemory)`, `setPanel(const PanelState&)`, `process(const float* voice, float* wet, size_t frames)` (wet only: the dry path is analog), `clipIndicator()`. `PanelReader::next(const std::array<uint8_t, ADC_CHANNELS>& codes)` gives the conditioned `PanelState` (it smooths the knobs, decodes the switch, and sets the pedal to unplugged: the pedal is not wired yet). `PanelInbox`: `post(panel)` from the control core, `latest()` from the audio core (wait-free, triple buffer), `reportClip()` from the audio core, `takeClip()` from the control core. `CONTROL_SCAN_MS = 10` in `fx_config.h`, `ADC_CHANNELS = 8`; knobs on CH0 to CH5 (SEND, TIME, FEEDBACK, LEVEL, TONE, SPACE), SONG/CHAOS on CH6 (to GND, 16 kΩ pull-up), the pedal on CH7 (not wired).
 
 ### The control core (D6)
 
@@ -30,10 +30,10 @@ The box plays the FX core: the codec's input goes through `VocalFxBox::process` 
 ### The box on the audio core (D7)
 
 - **`BoxStage`** (hardware-free, `fx_device`, an `AudioStage`): once per block it calls `box.setPanel(inbox.latest())`, then `box.process(in, out, frames)`, then `inbox.reportClip()` if `box.clipIndicator()` is lit. It owns the output flag (`std::atomic<bool>`, true at start; D4's review asked for the flag in the stage, not loose in `main.cpp`): with it off the output is exact zeros while the box keeps running. The console's `w` and `x` set it, as before, so `tools/codec_check.py` still measures the noise with the output on and off.
-- **`src/main.cpp`**: the bypass goes (no bypass memory, no `BypassStage` in the firmware; its code and tests stay in the library); the box becomes `std::optional<fx::panel::VocalFxBox>` built in place (`emplace`) instead of `boxStorage` and a raw pointer (D4's review, the static storage rule); the audio task runs `BoxStage`; the control task starts after the audio task and before the console; `setup()` ends with `vTaskDelete(nullptr)` (loopTask runs on core 1 at priority 1 and is no longer needed; `loop()` stays defined for the Arduino core but never runs).
+- **`src/main.cpp`**: the bypass goes (no bypass memory, no `BypassStage` in the firmware; its code and tests stay in the library); the box becomes `std::optional<fx::panel::DubVoxBox>` built in place (`emplace`) instead of `boxStorage` and a raw pointer (D4's review, the static storage rule); the audio task runs `BoxStage`; the control task starts after the audio task and before the console; `setup()` ends with `vTaskDelete(nullptr)` (loopTask runs on core 1 at priority 1 and is no longer needed; `loop()` stays defined for the Arduino core but never runs).
 - With the boot report on, the box has already run the self check with every knob at 1, so its first real panel glides from TIME's maximum (about 300 ms); accepted by Jakub (DEVICE_PLAN D7), recorded in the rig results.
 - **CPU:** the box runs at `-O2` with its per-block code in IRAM (D3a); `fx_device` stays at `-Os` in flash. D3a measured the core alone at 60 to 68 % of the deadline, `glide` up to 93 %; D4 measured the block's own work around the stage at up to 28k cycles (8 %). The pipeline keeps one block of slack (D4), so a block over the deadline does not drop audio at once. `block_cycles_max` now spans the whole block with the box; `dropouts` shows when it does not fit. Nothing is done about placement or the plate on core 0 in this task (D3b step 5, if the ears or D8 show dropouts).
-- **Hot code check:** in `tools/hot_code_check.sh`, `PanelInbox::latest`, `PanelInbox::reportClip` and `VocalFxBox::clipIndicator` move to `mustBeInIram` for the `esp32dev` build (the box firmware now links them); `device_bench` keeps them in `iramWhenLinked`.
+- **Hot code check:** in `tools/hot_code_check.sh`, `PanelInbox::latest`, `PanelInbox::reportClip` and `DubVoxBox::clipIndicator` move to `mustBeInIram` for the `esp32dev` build (the box firmware now links them); `device_bench` keeps them in `iramWhenLinked`.
 
 ### The console
 
@@ -50,7 +50,7 @@ panel send=0.50 time=0.25 feedback=0.40 level=0.70 tone=0.50 space=0.30 mode=son
 
 ## Interfaces
 
-Read the headers: `lib/fx_device/src/device/audio_block.h`, `lib/fx_device_drivers/src/{audio_task,console,audio_port}.h`, `lib/fx_core/src/controls/{panel_reader,panel_inbox}.h`, `lib/fx_core/src/panel/{panel_state,vocal_fx_box}.h`, `lib/fx_device/src/device_config.h`, `tools/pot_check/main.cpp` (the bus, the command byte). Sketches; names may improve, the split between hardware-free pieces and drivers may not:
+Read the headers: `lib/fx_device/src/device/audio_block.h`, `lib/fx_device_drivers/src/{audio_task,console,audio_port}.h`, `lib/fx_core/src/controls/{panel_reader,panel_inbox}.h`, `lib/fx_core/src/panel/{panel_state,dub_vox_box}.h`, `lib/fx_device/src/device_config.h`, `tools/pot_check/main.cpp` (the bus, the command byte). Sketches; names may improve, the split between hardware-free pieces and drivers may not:
 
 ```cpp
 // lib/fx_device/src/device/ads7830.h  (hardware-free)
@@ -70,7 +70,7 @@ size_t formatPanelLine(const ControlReport&, char* out, size_t capacity);
 // lib/fx_device/src/device/box_stage.h  (hardware-free)
 class BoxStage final : public AudioStage {
  public:
-    BoxStage(VocalFxBox& box, PanelInbox& inbox);
+    BoxStage(DubVoxBox& box, PanelInbox& inbox);
     void process(const float* in, float* out, size_t frames) override;
     std::atomic<bool>& output();   // the console's w / x
 };

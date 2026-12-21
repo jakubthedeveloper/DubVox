@@ -8,7 +8,7 @@
 
 ## Goal
 
-The box firmware, on the ESP32, allocates every buffer of the FX core where the platform needs it (the delay in external PSRAM, the plate reverb in internal RAM), builds the `VocalFxBox` and the `PanelInbox` in internal RAM, and at boot prints a report that shows where each one landed, how much internal heap was free before and after, and that the box built on that memory turns silence into exact zeros even though the memory held garbage. It also sets up the two device libraries that the next device tasks build on.
+The box firmware, on the ESP32, allocates every buffer of the FX core where the platform needs it (the delay in external PSRAM, the plate reverb in internal RAM), builds the `DubVoxBox` and the `PanelInbox` in internal RAM, and at boot prints a report that shows where each one landed, how much internal heap was free before and after, and that the box built on that memory turns silence into exact zeros even though the memory held garbage. It also sets up the two device libraries that the next device tasks build on.
 
 ## Specification
 
@@ -33,7 +33,7 @@ The box firmware, on the ESP32, allocates every buffer of the FX core where the 
   - `PlateReverb::Memory reverbPieces`, an array of `PlateReverb::MEMORY_PIECES` (2) `MemoryPiece { float* buffer; size_t frames; }`.
 - The sizes come from constants in the same header: `fx::effects::DELAY_MEMORY_FRAMES` (66,821 today) for both delay arrays, and `fx::effects::REVERB_MEMORY_PIECE_FRAMES[i]` (17,146 and 16,245 today) for the plate pieces. Never repeat these numbers: derive every size from the constants.
 - The memory may hold anything when it is handed to the box; the box clears what it needs. The delay samples are cleared by the delay line. The tape positions are **not** cleared, by design: a position is read only after it has been written (`dsp/tape_positions.h`). The plate copes with garbage memory too (a core test feeds it NaN memory). Do not flag or "fix" any of this. D01 proves it on the device: the self check fills every buffer with `0xFF` bytes (NaN floats, `0xFFFFFFFF` positions) before building the box.
-- `fx::panel::VocalFxBox` (`panel/vocal_fx_box.h`): `explicit VocalFxBox(fx::effects::FxMemory memory, const TapeCharacter& = TapeCharacter::configured())`, not copyable; `void setPanel(const PanelState&)` once per block; `void process(const float* voice, float* wet, size_t frames)` with `frames <= fx::audio::BLOCK_FRAMES` (64). About 1.2 KB.
+- `fx::panel::DubVoxBox` (`panel/dub_vox_box.h`): `explicit DubVoxBox(fx::effects::FxMemory memory, const TapeCharacter& = TapeCharacter::configured())`, not copyable; `void setPanel(const PanelState&)` once per block; `void process(const float* voice, float* wet, size_t frames)` with `frames <= fx::audio::BLOCK_FRAMES` (64). About 1.2 KB.
 - `fx::controls::PanelInbox` (`controls/panel_inbox.h`): default-constructible, not copyable, about 112 bytes. Its atomics are wait-free only in internal RAM; in PSRAM they would take a global lock. **It must never be in PSRAM.** Neither should the box (it is touched every sample).
 - `fx::panel::PanelState` (`panel/panel_state.h`): plain struct, fields `send`, `time`, `feedback`, `level`, `tone`, `space` (0..1 floats), `pedal`, `mode` (`fx::panel::DelayMode::Song` or `Chaos`).
 - `fx::audio::SAMPLE_RATE_HZ` (44100) and `fx::audio::BLOCK_FRAMES` (64) are in `fx_config.h`.
@@ -106,11 +106,11 @@ class CoreMemory {
 }
 ```
 
-The box and the inbox in `src/main.cpp`: the inbox as a static object (internal RAM, constructed before `setup()`); the box by placement new (`#include <new>`) into static storage (`alignas(fx::panel::VocalFxBox) static unsigned char boxStorage[sizeof(fx::panel::VocalFxBox)]`) once the memory exists. Keep the pointer that placement new returns and use only that one, never a cast of `boxStorage`. The report shows both addresses.
+The box and the inbox in `src/main.cpp`: the inbox as a static object (internal RAM, constructed before `setup()`); the box by placement new (`#include <new>`) into static storage (`alignas(fx::panel::DubVoxBox) static unsigned char boxStorage[sizeof(fx::panel::DubVoxBox)]`) once the memory exists. Keep the pointer that placement new returns and use only that one, never a cast of `boxStorage`. The report shows both addresses.
 
 ## Files
 
-- **Read:** `lib/fx_core/src/effects/fx_memory.h`, `lib/fx_core/src/effects/plate_reverb.h` (first 40 lines), `lib/fx_core/src/panel/vocal_fx_box.h`, `lib/fx_core/src/panel/panel_state.h`, `lib/fx_core/src/controls/panel_inbox.h`, `platformio.ini`, `tools/check.sh`, `CODING_STANDARDS.md`, `test/test_controls/test_main.cpp` (the pattern of a suite's `main`), `tools/pot_check/main.cpp` (an existing esp32 program, for style).
+- **Read:** `lib/fx_core/src/effects/fx_memory.h`, `lib/fx_core/src/effects/plate_reverb.h` (first 40 lines), `lib/fx_core/src/panel/dub_vox_box.h`, `lib/fx_core/src/panel/panel_state.h`, `lib/fx_core/src/controls/panel_inbox.h`, `platformio.ini`, `tools/check.sh`, `CODING_STANDARDS.md`, `test/test_controls/test_main.cpp` (the pattern of a suite's `main`), `tools/pot_check/main.cpp` (an existing esp32 program, for style).
 - **Create or change:**
   - `lib/fx_device/library.json` (`"name": "fx_device"`, no `"platforms"` key, or the native tests lose it), `lib/fx_device/src/device_config.h`, `lib/fx_device/src/device/memory_plan.{h,cpp}`;
   - `lib/fx_device/src/device/self_check.{h,cpp}` (added in round 1: the self check, shared by the device and the native test);

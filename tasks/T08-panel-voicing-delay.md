@@ -12,7 +12,7 @@ After this task the delay knobs mean what the specification says, in `parameters
 
 ## Specification
 
-**The device, briefly.** VocalFxBox is a tabletop effects box for voice and melodica. The processor (an ESP32) gets a copy of the voice and produces only the wet signal; the dry voice is analog. The panel (`PanelState`, knobs and the pedal as positions 0..1, and the SONG/CHAOS switch) arrives once per block; `fx::panel::parametersFor(panel)` turns it into `fx::effects::FxParameters` in physical units. It is pure: same panel, same parameters. This task changes only that voicing (level 1); the effects (level 2) are untouched.
+**The device, briefly.** DubVoxBox is a tabletop effects box for voice and melodica. The processor (an ESP32) gets a copy of the voice and produces only the wet signal; the dry voice is analog. The panel (`PanelState`, knobs and the pedal as positions 0..1, and the SONG/CHAOS switch) arrives once per block; `fx::panel::parametersFor(panel)` turns it into `fx::effects::FxParameters` in physical units. It is pure: same panel, same parameters. This task changes only that voicing (level 1); the effects (level 2) are untouched.
 
 **SEND and the pedal.** The pedal changes only the delay input:
 

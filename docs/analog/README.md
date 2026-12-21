@@ -37,7 +37,7 @@ No parts in the box. No diodes: clamps to ground distort a line-level signal (SP
 On the Audio Kit V2.2 the LINE IN jack J1 reaches the module pins LINEINL and LINEINR through series capacitors C12 and C13 (esp32-audio-kit-v2.2-schematic p2; the values are not shown there).
 
 - **Through C13: connect to J1 or to INR on the jack side of C13, never straight to the module's LINEINR pin.** The DI winding is a DC path to ground; without the capacitor it pulls the codec's input bias to ground.
-- **Right channel**: the RudeBox firmware selects RINPUT2, the right LINE IN channel, and powers the left input down (RudeBox `src/es8388.cpp`, tested on the hardware). The VocalFxBox firmware follows it unless a stage decides otherwise.
+- **Right channel**: the RudeBox firmware selects RINPUT2, the right LINE IN channel, and powers the left input down (RudeBox `src/es8388.cpp`, tested on the hardware). The DubVoxBox firmware follows it unless a stage decides otherwise.
 - **The onboard microphone MIC2 is wired to the same codec pins as LINE IN** (LINEINR with MIC2N on RIN2, LINEINL with MIC2P on LIN2; RudeBox README, tested on the hardware). It has to be removed (SPEC section 3), or it picks up sound and handling noise alongside the send.
 
 ### Levels (calculated)

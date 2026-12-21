@@ -15,7 +15,7 @@ Done when: every tool has at least one test that would fail if the tool were wro
 
 ### Walking skeleton (all levels, thinnest possible)
 
-**T3. Silent box.** Level 1 tests: a new box with silence at the input gives exact zeros; with SEND at 0 and SPACE at 0 the output is silent for any input (the box is wet only); no setting produces NaN or Inf. Code: `PanelState`, `VocalFxBox`, `FxMemory`, an empty `WetChain`.
+**T3. Silent box.** Level 1 tests: a new box with silence at the input gives exact zeros; with SEND at 0 and SPACE at 0 the output is silent for any input (the box is wet only); no setting produces NaN or Inf. Code: `PanelState`, `DubVoxBox`, `FxMemory`, an empty `WetChain`.
 
 **T4. First repeat.** Level 1 test: an impulse with SEND up and FEEDBACK at 0 comes back once, after the TIME delay, with no direct sound. Goes down through `PanelVoicing` (linear placeholder mapping) and `FxParameters`, `WetChain`, a plain `TapeDelay` and `DelayLine` with an integer read, each test first.
 
@@ -71,7 +71,7 @@ Done when: no FILTER or FOCUS is left in code, tests or tools, and `native`, `es
 - saturation: variants of the loop clip curve that keep its properties (odd, 0 at 0, slope at most 1, ceiling at most 1), so SONG tails still die and end in exact zeros;
 - bandwidth: only cuts (the loop low-pass already darkens each pass). A head bump is a boost and conflicts with spec section 6 ("no filter boosts"): it needs a spec change by Jakub first.
 
-Built (2026-12-15): round 1 rendered every candidate (wow strength, hiss at the read head or in the loop, the knee, cubic and rational tanh loop curves, loop low-pass corners of 6000, 4500 and 3500 Hz), and Jakub chose by ear. What shipped, in one `TapeCharacter` (level 2, `effects/tape_character.h`) that `VocalFxBox` hands to `WetChain` and `TapeDelay` once, when it is built (`configured()` by default; `none()` for the exact tests, bit for bit the T9b delay at the T9b corner, proven by a golden checksum recorded on 0ed34e6):
+Built (2026-12-15): round 1 rendered every candidate (wow strength, hiss at the read head or in the loop, the knee, cubic and rational tanh loop curves, loop low-pass corners of 6000, 4500 and 3500 Hz), and Jakub chose by ear. What shipped, in one `TapeCharacter` (level 2, `effects/tape_character.h`) that `DubVoxBox` hands to `WetChain` and `TapeDelay` once, when it is built (`configured()` by default; `none()` for the exact tests, bit for bit the T9b delay at the T9b corner, proven by a golden checksum recorded on 0ed34e6):
 - wow, flutter and drift at the configured depths (0.2 %, 0.05 % and 0.1 %; the strong wobble was too obvious): level 3 `TapeWobble` (two `QuadratureOscillator`s and `XorshiftNoise` through a one-pole), added to the position step by `TapeMotor::advance(float)`; the memory headroom above (section 4.4);
 - saturation: the cubic (level 3 `CubicSaturation`, its coefficient computed once); the knee (`SoftClip`) stays only for `none()`;
 - bandwidth: the loop low-pass at 4500 Hz (`DELAY_LOOP_LOWPASS_HZ`; 3500 Hz was too dark); confirmed by ear on the device on 2026-12-19: it stays, and the repeats die at a good pace;

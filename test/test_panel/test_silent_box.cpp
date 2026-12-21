@@ -14,7 +14,7 @@
 #include "generators.h"
 #include "panel/panel_state.h"
 #include "panel/panel_voicing.h"
-#include "panel/vocal_fx_box.h"
+#include "panel/dub_vox_box.h"
 #include "render_target.h"
 #include "targets.h"
 
@@ -132,7 +132,7 @@ void testWithSendAndSpaceAtZeroASineBurstGivesSilence() {
 
 void assertProcessWritesExactly(size_t frames) {
     fx::test::BoxMemory memory;
-    fx::panel::VocalFxBox box{memory.memory()};
+    fx::panel::DubVoxBox box{memory.memory()};
     std::array<float, BLOCK_FRAMES> voice{};
     std::array<float, BLOCK_FRAMES + 1> wet;
     wet.fill(GUARD_VALUE);
@@ -147,8 +147,8 @@ void testProcessWritesExactlyTheGivenNumberOfFrames() {
     for (size_t frames : {size_t{0}, size_t{1}, size_t{17}, size_t{BLOCK_FRAMES}}) assertProcessWritesExactly(frames);
 }
 
-static_assert(!std::is_copy_constructible_v<fx::panel::VocalFxBox>, "two boxes must never share one buffer");
-static_assert(!std::is_copy_assignable_v<fx::panel::VocalFxBox>, "two boxes must never share one buffer");
+static_assert(!std::is_copy_constructible_v<fx::panel::DubVoxBox>, "two boxes must never share one buffer");
+static_assert(!std::is_copy_assignable_v<fx::panel::DubVoxBox>, "two boxes must never share one buffer");
 static_assert(!std::is_copy_constructible_v<fx::effects::WetChain>, "two chains must never share one buffer");
 static_assert(!std::is_copy_assignable_v<fx::effects::WetChain>, "two chains must never share one buffer");
 }  // namespace

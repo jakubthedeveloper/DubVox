@@ -12,7 +12,7 @@ After this task there is a benchmark tool that plays a few fixed cases through t
 
 ## Specification
 
-**The device, briefly.** VocalFxBox is a tabletop effects box for voice and melodica. The processor (an ESP32) gets a copy of the voice and produces only the wet signal (delay, filter, plate reverb, output soft clip). Mono, 44.1 kHz (`fx::audio::SAMPLE_RATE_HZ`), `float` samples, blocks of `fx::audio::BLOCK_FRAMES` (64) frames. The panel (`PanelState`: knobs SEND, TIME, FEEDBACK, FILTER, FOCUS, SPACE in 0..1, the pedal, the mode switch) arrives once per block, before the block. The FX core is hardware-free and also builds on the host, where tests and tools run it.
+**The device, briefly.** DubVoxBox is a tabletop effects box for voice and melodica. The processor (an ESP32) gets a copy of the voice and produces only the wet signal (delay, filter, plate reverb, output soft clip). Mono, 44.1 kHz (`fx::audio::SAMPLE_RATE_HZ`), `float` samples, blocks of `fx::audio::BLOCK_FRAMES` (64) frames. The panel (`PanelState`: knobs SEND, TIME, FEEDBACK, FILTER, FOCUS, SPACE in 0..1, the pedal, the mode switch) arrives once per block, before the block. The FX core is hardware-free and also builds on the host, where tests and tools run it.
 
 **What a benchmark run measures.** A *case* is a panel setting, an optional *warm-up* signal and a *timed* signal. For each run of a case:
 
@@ -24,7 +24,7 @@ Signals are played in blocks of `BLOCK_FRAMES` (the last one may be shorter), wi
 
 A case is run `runs` times (default 5). The result is the timed frames, the fastest run's time, the median run's time (for an even number of runs, the mean of the two middle ones), and the worst second of the least disturbed run: each run's slowest segment (per frame), and of those the fastest (round 2, like the fastest run: one run disturbed by the operating system must not inflate it). A segment is `SEGMENT_SECONDS` of timed audio rounded up to whole blocks; the last one may be shorter, and its time is compared per frame. From a time `t` for `n` frames: nanoseconds per frame `t * 1e9 / n`, and the real-time factor `(n / SAMPLE_RATE_HZ) / t` (how many seconds of audio one second of computing handles). The fastest run is the headline number: it is the least disturbed by other programs.
 
-**The cases** (all through the `box` target, the whole `VocalFxBox`):
+**The cases** (all through the `box` target, the whole `DubVoxBox`):
 
 | Name | Panel | Warm-up | Timed |
 |---|---|---|---|

@@ -14,7 +14,7 @@
 #include "generators.h"
 #include "panel/panel_state.h"
 #include "panel/panel_voicing.h"
-#include "panel/vocal_fx_box.h"
+#include "panel/dub_vox_box.h"
 
 using fx::audio::BLOCK_FRAMES;
 using fx::clip::CLIP_THRESHOLD;
@@ -57,7 +57,7 @@ class BoxUnderTest {
         return wet;
     }
 
-    fx::panel::VocalFxBox& box() { return box_; }
+    fx::panel::DubVoxBox& box() { return box_; }
 
  private:
     static size_t blockFrames(const Signal& voice, size_t start) { return std::min<size_t>(BLOCK_FRAMES, voice.size() - start); }
@@ -69,7 +69,7 @@ class BoxUnderTest {
     }
 
     fx::test::BoxMemory memory_;
-    fx::panel::VocalFxBox box_;
+    fx::panel::DubVoxBox box_;
     std::array<float, BLOCK_FRAMES> block_{};
 };
 
@@ -90,7 +90,7 @@ Signal aVoicePeakingAt(float amplitude) {
 
 void testANewBoxShowsNoClip() {
     fx::test::BoxMemory memory;
-    const fx::panel::VocalFxBox box{memory.memory()};
+    const fx::panel::DubVoxBox box{memory.memory()};
     TEST_ASSERT_FALSE(box.clipIndicator());
 }
 

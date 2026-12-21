@@ -12,7 +12,7 @@ After this task the repository is a PlatformIO project with two environments: `n
 
 ## Specification
 
-VocalFxBox is an effects box for voice and melodica (delay, filter, reverb) built on an ESP32 audio board. Its firmware has a hardware-free **FX core**: the whole wet signal path written in plain C++17, so it can be built and tested on a PC. Hardware drivers come in later stages and are not part of this task.
+DubVoxBox is an effects box for voice and melodica (delay, filter, reverb) built on an ESP32 audio board. Its firmware has a hardware-free **FX core**: the whole wet signal path written in plain C++17, so it can be built and tested on a PC. Hardware drivers come in later stages and are not part of this task.
 
 The core is organised in three levels of abstraction. Each level has a source folder and a test suite:
 
@@ -110,7 +110,7 @@ none
 ## Out of scope
 
 - Signal generators, analyzers, WAV and SVG writers (task T1).
-- Any class of the core (`PanelState`, `VocalFxBox`, effects, DSP blocks): later tasks.
+- Any class of the core (`PanelState`, `DubVoxBox`, effects, DSP blocks): later tasks.
 - Hardware drivers, the I2S setup, task setup on the two CPU cores.
 - Building `esp32dev` in CI.
 - Committing, pushing, or opening a pull request.

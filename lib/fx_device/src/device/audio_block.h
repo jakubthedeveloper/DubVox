@@ -12,7 +12,7 @@ namespace fx::device {
 // What the audio task does to a block between the read and the write, on floats. D07 swaps the bypass for the FX core.
 class AudioStage {
  public:
-    // `in` and `out` do not overlap (as VocalFxBox::process requires).
+    // `in` and `out` do not overlap (as DubVoxBox::process requires).
     virtual void process(const float* in, float* out, size_t frames) = 0;
 
  protected:

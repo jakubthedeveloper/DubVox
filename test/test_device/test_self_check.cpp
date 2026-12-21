@@ -50,7 +50,7 @@ void testAllKnobsAtMaximumIsSongModeWithEveryKnobAtOne() {
 void testSilenceOnGarbageMemoryComesOutAsExactZeros() {
     HostBlocks blocks(0);
     fillWithByte(blocks.pointers, GARBAGE_BYTE);
-    fx::panel::VocalFxBox box(fxMemoryFrom(blocks.pointers));
+    fx::panel::DubVoxBox box(fxMemoryFrom(blocks.pointers));
     const auto check = feedSilence(box, diagnostics::SELF_CHECK_SILENCE_MS);
     TEST_ASSERT_TRUE(check.frames > 0);
     TEST_ASSERT_EQUAL_UINT32(0, check.nonzero);
@@ -59,7 +59,7 @@ void testSilenceOnGarbageMemoryComesOutAsExactZeros() {
 
 void testFramesAreWholeBlocksOfTheSilenceLength() {
     HostBlocks blocks(0);
-    fx::panel::VocalFxBox box(fxMemoryFrom(blocks.pointers));
+    fx::panel::DubVoxBox box(fxMemoryFrom(blocks.pointers));
     const auto check = feedSilence(box, diagnostics::SELF_CHECK_SILENCE_MS);
     // 2000 ms is 1378 whole blocks of 64 frames.
     TEST_ASSERT_EQUAL_UINT32(88192, check.frames);
@@ -81,7 +81,7 @@ constexpr size_t NOISE_BLOCKS = 100;
 
 // The box, with the default panel of a box that no knob has been read for, taking loud noise for NOISE_BLOCKS blocks:
 // how many output samples are not exactly 0.
-size_t nonzeroOutputOfNoiseAtTheDefaultPanel(fx::panel::VocalFxBox& box) {
+size_t nonzeroOutputOfNoiseAtTheDefaultPanel(fx::panel::DubVoxBox& box) {
     const std::vector<float> noise =
         fx::test::whiteNoise(NOISE_BLOCKS * fx::audio::BLOCK_FRAMES, LOUD_NOISE, NOISE_SEED);
     box.setPanel(fx::panel::PanelState{});
@@ -97,7 +97,7 @@ size_t nonzeroOutputOfNoiseAtTheDefaultPanel(fx::panel::VocalFxBox& box) {
 // What the bug is: the box that ran the check is not silent at the default panel for a while.
 void testTheBoxThatRanTheCheckIsNotSilentAtFirstAtTheDefaultPanel() {
     HostBlocks blocks(0);
-    fx::panel::VocalFxBox box(fxMemoryFrom(blocks.pointers));
+    fx::panel::DubVoxBox box(fxMemoryFrom(blocks.pointers));
     feedSilence(box, diagnostics::SELF_CHECK_SILENCE_MS);
     TEST_ASSERT_TRUE(nonzeroOutputOfNoiseAtTheDefaultPanel(box) > 0);
 }
@@ -105,7 +105,7 @@ void testTheBoxThatRanTheCheckIsNotSilentAtFirstAtTheDefaultPanel() {
 void testTheBoxBuiltAfterTheCheckIsSilentAtTheDefaultPanelFromTheFirstSample() {
     HostBlocks blocks(0);
     fillWithByte(blocks.pointers, GARBAGE_BYTE);
-    std::optional<fx::panel::VocalFxBox> box;
+    std::optional<fx::panel::DubVoxBox> box;
     const SilenceCheck check =
         selfCheckThenRestart(box, fxMemoryFrom(blocks.pointers), diagnostics::SELF_CHECK_SILENCE_MS);
     TEST_ASSERT_TRUE(check.passed());

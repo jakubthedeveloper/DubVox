@@ -12,7 +12,7 @@ After this task the promise of the panel is a test: no setting of the knobs, the
 
 ## Specification
 
-**The device, briefly.** VocalFxBox is a tabletop effects box for voice and melodica. The processor produces only the wet signal; the dry voice is analog and never passes through it. Digital path: mono, 44.1 kHz (`fx::audio::SAMPLE_RATE_HZ`), `float` in -1..1, blocks of 64 frames (`BLOCK_FRAMES`), the panel (`PanelState`) arriving once per block before the block. Wet path:
+**The device, briefly.** DubVoxBox is a tabletop effects box for voice and melodica. The processor produces only the wet signal; the dry voice is analog and never passes through it. Digital path: mono, 44.1 kHz (`fx::audio::SAMPLE_RATE_HZ`), `float` in -1..1, blocks of 64 frames (`BLOCK_FRAMES`), the panel (`PanelState`) arriving once per block before the block. Wet path:
 
 ```
 voice -> SEND -> DELAY -> LEVEL -> TONE -+--------------------> (+) -> soft clip (ceiling 0.9) -> output

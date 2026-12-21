@@ -21,7 +21,7 @@ Out of scope here: ES8388, ADS7830, I2S and LED drivers, task setup on the two C
 
 ```
 Level 1  PANEL                 what is on the panel and what it means musically
-         VocalFxBox, PanelState, PanelVoicing
+         DubVoxBox, PanelState, PanelVoicing
 
 Level 2  EFFECTS AND ROUTING   how the effects sound and how they are connected
          WetChain, TapeDelay, TapeCharacter, ToneFilter, PlateReverb, OutputStage, ClipMeter
@@ -35,7 +35,7 @@ Level 3  TECHNICAL DETAILS     DSP building blocks, control conditioning, core h
 How the top level should read (sketch, not final code):
 
 ```cpp
-void VocalFxBox::process(const float* voice, float* wet, size_t frames) {
+void DubVoxBox::process(const float* voice, float* wet, size_t frames) {
   chain_.apply(voicing_.parametersFor(panel_));
   chain_.process(voice, wet, frames);
   clipMeter_.observe(voice, frames);
@@ -57,7 +57,7 @@ float WetChain::processSample(float voice) {
 
 - `PanelState`: knob positions as 0..1 (SEND, TIME, FEEDBACK, LEVEL, TONE, SPACE), `pedal` 0..1 (1.0 when unplugged), `mode` SONG or CHAOS. Nothing else: VOLUME, DRY and GAIN are analog and do not exist here.
 - `PanelVoicing`: turns a `PanelState` into `FxParameters` in physical units (send gain, delay ms, feedback gain, delay level, tone Hz, reverb level and decay). Pure functions. This is where the panel decisions live: the pedal formula, the TIME curve and its direction, the SONG limit, one SPACE knob driving two reverb parameters.
-- `VocalFxBox`: the facade. `setPanel()`, `process()`, `clipIndicator()`. Its tests express the panel principles from section 2 of the spec.
+- `DubVoxBox`: the facade. `setPanel()`, `process()`, `clipIndicator()`. Its tests express the panel principles from section 2 of the spec.
 
 ### 3.2 Level 2 - effects and routing
 
@@ -113,7 +113,7 @@ Buffers are passed in from outside (`FxMemory`), so the ESP32 code can put the d
 
 ### 4.5 Seams to the hardware (later stages)
 
-- Audio in: codec samples to `float` before `VocalFxBox::process()`. An N-bit codec sample is divided by 2^(N-1), so full scale is 1.0 and -3 dBFS is `CLIP_THRESHOLD`; the codec's ADC digital volume is at 0 dB and its ALC off. Audio out: `float` to codec samples after it, saturating at full scale, never wrapping.
+- Audio in: codec samples to `float` before `DubVoxBox::process()`. An N-bit codec sample is divided by 2^(N-1), so full scale is 1.0 and -3 dBFS is `CLIP_THRESHOLD`; the codec's ADC digital volume is at 0 dB and its ALC off. Audio out: `float` to codec samples after it, saturating at full scale, never wrapping.
 - Controls in: eight raw ADS7830 codes into `PanelReader`, on the control core.
 - Between the cores: `PanelInbox`.
 - Indicator out: the clip flag to the LED driver, on the control core.
@@ -152,7 +152,7 @@ plan text is in [tasks/DONE.md](tasks/DONE.md), and what each one did is in its 
 
 ### Walking skeleton (all levels, thinnest possible)
 
-**T3. Silent box.** Done. `PanelState`, `VocalFxBox`, `FxMemory`, `WetChain`. Standing rules: silence in gives exact zeros; the box is wet only; no setting gives NaN or Inf.
+**T3. Silent box.** Done. `PanelState`, `DubVoxBox`, `FxMemory`, `WetChain`. Standing rules: silence in gives exact zeros; the box is wet only; no setting gives NaN or Inf.
 
 **T4. First repeat.** Done. `PanelVoicing`, `FxParameters`, `WetChain`, `TapeDelay`, `DelayLine`, each test first.
 
@@ -227,7 +227,7 @@ T16b built: `test_level_and_tone.cpp` and six other tests are gone. Two checks m
 
 **T17. Clip indicator.** `ClipMeter` tests: the flag comes on when the input peak passes -3 dBFS, stays on for 150 ms so a short peak is visible, and goes off after it.
 
-T17 built: `ClipMeter` (level 2, `effects/clip_meter.{h,cpp}`) is owned by `VocalFxBox` beside the `WetChain` and observes the voice block after the chain; `VocalFxBox::clipIndicator()` reads it (audio core, same context as `process`). A sample passes when `std::fabs(sample) > CLIP_THRESHOLD` (-3 dBFS, 0.7079; NaN never passes). The hold is an integer count of frames since the last passing sample, saturating at `CLIP_HOLD_FRAMES` (6615, 150 ms), so it is exact and cannot wrap. Constants and the `static_assert` that a control scan outlasts two audio blocks are in `fx::clip`, at the end of `fx_config.h`. The GPIO, the LED and the device loop (after each `process`, `reportClip()` when `clipIndicator()`; each scan, LED = `takeClip()`) are stage 2.
+T17 built: `ClipMeter` (level 2, `effects/clip_meter.{h,cpp}`) is owned by `DubVoxBox` beside the `WetChain` and observes the voice block after the chain; `DubVoxBox::clipIndicator()` reads it (audio core, same context as `process`). A sample passes when `std::fabs(sample) > CLIP_THRESHOLD` (-3 dBFS, 0.7079; NaN never passes). The hold is an integer count of frames since the last passing sample, saturating at `CLIP_HOLD_FRAMES` (6615, 150 ms), so it is exact and cannot wrap. Constants and the `static_assert` that a control scan outlasts two audio blocks are in `fx::clip`, at the end of `fx_config.h`. The GPIO, the LED and the device loop (after each `process`, `reportClip()` when `clipIndicator()`; each scan, LED = `takeClip()`) are stage 2.
 
 ### Pedal (moved to the end by Jakub on 2026-12-15)
 

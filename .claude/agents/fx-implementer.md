@@ -1,6 +1,6 @@
 ---
 name: fx-implementer
-description: Implements one VocalFxBox task brief from tasks/ test first, for tasks with clear logic (project setup, test tools, panel mapping, routing, control conditioning). Give it the brief path and the base commit.
+description: Implements one DubVoxBox task brief from tasks/ test first, for tasks with clear logic (project setup, test tools, panel mapping, routing, control conditioning). Give it the brief path and the base commit.
 tools: Read, Edit, Write, Bash, Grep, Glob
 model: sonnet
 effort: medium

@@ -12,7 +12,7 @@ After this task the control core can hand the latest `PanelState` to the audio c
 
 ## Specification
 
-**The device, briefly.** VocalFxBox runs on an ESP32 (two Xtensa LX6 cores at 240 MHz). One core runs only the audio: every audio block of 64 frames (1.45 ms) it takes the panel once, before processing the block (`VocalFxBox::setPanel`, then `process`). The other core, the control core, reads the panel every `CONTROL_SCAN_MS` (10 ms, from T11a) through I2C, turns the readings into a `PanelState` (`PanelReader`, T11a), and drives the clip LED. The audio core never touches I2C, so a slow or failed control read cannot cause a dropout; for the same reason the audio core must never wait for the control core: no lock, no mutex, no spinning until the other side has finished, no allocation, no system call.
+**The device, briefly.** DubVoxBox runs on an ESP32 (two Xtensa LX6 cores at 240 MHz). One core runs only the audio: every audio block of 64 frames (1.45 ms) it takes the panel once, before processing the block (`DubVoxBox::setPanel`, then `process`). The other core, the control core, reads the panel every `CONTROL_SCAN_MS` (10 ms, from T11a) through I2C, turns the readings into a `PanelState` (`PanelReader`, T11a), and drives the clip LED. The audio core never touches I2C, so a slow or failed control read cannot cause a dropout; for the same reason the audio core must never wait for the control core: no lock, no mutex, no spinning until the other side has finished, no allocation, no system call.
 
 **What crosses between the cores.**
 - From the control core to the audio core: the latest `PanelState` (about 32 bytes: seven `float`s and the mode). Only the latest one matters: if the control core writes twice between two audio blocks, the audio core takes the second; if it does not write, the audio core takes the same one again. Before the first write, the audio core gets a default `PanelState` (all knobs 0, pedal unplugged, SONG): the box is silent then, because it is wet only and SEND and SPACE are 0.
@@ -86,7 +86,7 @@ none.
 
 - The device's tasks pinned to the cores, the scan timer, the I2C reads, the LED driver: stage 3.
 - When a clip counts as a clip and how long the LED stays on (150 ms): `ClipMeter`, T17.
-- `VocalFxBox` and `WetChain`: unchanged; the device harness calls `setPanel(inbox.latest())` once per block.
+- `DubVoxBox` and `WetChain`: unchanged; the device harness calls `setPanel(inbox.latest())` once per block.
 - The pedal channel: T18.
 - For stage 3 (notes, not this task): the inbox lives in internal RAM (a member or static object of the device harness), never in a heap block (blocks above 4096 bytes go to PSRAM), and at startup the harness checks `esp_ptr_internal(&inbox)` (esp_memory_utils.h) and stops with an error if it fails; never in a PSRAM allocation: each CPU has its own cache for external memory; no IRAM attribute; the device posts the first scan before the audio task starts, so the box takes its first panel at once (T7).
 

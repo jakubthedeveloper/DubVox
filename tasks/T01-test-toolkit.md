@@ -12,7 +12,7 @@ After this task the tests of the FX core have a small, well tested toolbox in `l
 
 ## Specification
 
-VocalFxBox is an effects box for voice and melodica (delay, filter, reverb) built on an ESP32 audio board. Its **FX core** is plain C++17, built and tested on a PC with PlatformIO and Unity. Audio in the core is mono, 44.1 kHz, `float` samples in the range -1..1, where 1.0 is digital full scale.
+DubVoxBox is an effects box for voice and melodica (delay, filter, reverb) built on an ESP32 audio board. Its **FX core** is plain C++17, built and tested on a PC with PlatformIO and Unity. Audio in the core is mono, 44.1 kHz, `float` samples in the range -1..1, where 1.0 is digital full scale.
 
 Later tasks will test the effects through this toolbox, for example: "an impulse comes back once, after the delay time", "turning TIME makes no click", "the reverb tail decays", "the filter boosts at most +4 dB". So the toolbox has to be trustworthy: a tool that is wrong would make every later test meaningless. That is why each tool is tested here against a signal whose answer is known by construction.
 

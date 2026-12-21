@@ -1,6 +1,6 @@
 # Sound guide
 
-How VocalFxBox sounds and how to play it, one page per feature, written for the musician. Every page shows what goes in and what comes out: the input signal on top, the effect's output below, on the same time axis.
+How DubVoxBox sounds and how to play it, one page per feature, written for the musician. Every page shows what goes in and what comes out: the input signal on top, the effect's output below, on the same time axis.
 
 The pages are written by the `fx-guide-writer` agent after each feature is finished and approved, and checked by Jakub.
 

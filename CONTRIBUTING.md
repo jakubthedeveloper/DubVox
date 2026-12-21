@@ -1,6 +1,6 @@
 # Contributing
 
-VocalFxBox is a public project, documented while it is being developed.
+DubVoxBox is a public project, documented while it is being developed.
 
 ## Rules
 

@@ -5,7 +5,7 @@
 #include <variant>
 
 #include "box_memory.h"
-#include "panel/vocal_fx_box.h"
+#include "panel/dub_vox_box.h"
 #include "render_target.h"
 #include "target_names.h"
 
@@ -17,7 +17,7 @@ class BypassTarget : public RenderTarget {
     void process(const float* input, float* output, size_t frames) override;
 };
 
-// The FX core: a VocalFxBox with a tape character, on memory this target owns.
+// The FX core: a DubVoxBox with a tape character, on memory this target owns.
 class BoxTarget : public RenderTarget {
  public:
     explicit BoxTarget(const fx::effects::TapeCharacter& character = fx::effects::TapeCharacter::configured());
@@ -27,7 +27,7 @@ class BoxTarget : public RenderTarget {
  private:
     // The buffers behind the memory belong here, declared before the box so they outlive it.
     BoxMemory memory_;
-    fx::panel::VocalFxBox box_;
+    fx::panel::DubVoxBox box_;
 };
 
 // True for the names of the targets makeTarget can make. The one place that lists them.

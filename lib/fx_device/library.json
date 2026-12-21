@@ -1,5 +1,5 @@
 {
   "name": "fx_device",
   "version": "0.1.0",
-  "description": "Hardware-free device logic of the VocalFxBox firmware: memory plan, address regions"
+  "description": "Hardware-free device logic of the DubVoxBox firmware: memory plan, address regions"
 }
