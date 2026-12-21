@@ -271,7 +271,16 @@ The level rose by 16 to 17.5 dB at every frequency; the tilt of about 12 dB did 
 - A loss equal at all frequencies, now mostly gone. It went with the work at SUM: a wrong resistor value or a bad joint there has this effect, a capacitor at the codec input does not.
 - The tilt, still there. A capacitor in series with a resistor to ground, at a node fed from about 5 to 7 kΩ, fits all ten points within 0.33 dB RMS: about 60 to 90 nF and 1.6 to 2.2 kΩ. In the schematic that is the path C20, R44, R45 on MIC2N. So C20 is probably still fitted, and the capacitor removed was another one of the group.
 
-- [ ] Power off, continuity from module pin 14 (MIC2N) to both pads of the capacitor one position above the removed one. If one pad beeps, it is on the codec input: remove it and repeat the codec check. Expected: flat, about −9.5 dB at all frequencies (from the fit).
+- [x] The capacitor one position above removed too (Jakub, 2026-12-21), codec check repeated: **no change** (−10.4 dB at 125 Hz, −18.7 at 1 kHz, −22.0 at 4 kHz). Whether it was on the MIC2N node was not reported.
+- [x] **The tilt is at the codec input, measured 2026-12-21**: single tones at −20 dBFS peak from USB, level at the codec input as the firmware reports it (idle noise subtracted):
+
+  | 63 Hz | 125 Hz | 250 Hz | 500 Hz | 1 kHz | 2 kHz | 4 kHz | 8 kHz |
+  |---|---|---|---|---|---|---|---|
+  | −24.4 | −24.9 | −26.7 | −29.8 | −33.2 | −35.4 | −36.2 | −36.2 dBFS |
+
+  It falls by 11.9 dB from 63 Hz to 4 kHz, as the whole wet path does (12.6 dB), while the dry output falls by 1.5 dB. So the path from the codec output to SUM is flat, and the load is between PRE and the ADC.
+- [ ] Power off, continuity from module pin 14 (MIC2N) to every pad of the group left of MIC2, to find what is still on that node. First candidate, from a photo only: the top capacitor of the middle column. The dark parts in the group are resistors (probably R42 to R45), not empty positions. Remove a part only if one of its pads beeps, then repeat the codec check. Expected: flat, about −9.5 dB (from the fit).
+- [ ] If nothing in the group beeps, disconnect the wire at INR and compare the level at its open end with PRE, at 100 Hz and 4 kHz: this separates the send divider from the Audio Kit.
 - [ ] Decide on a gain in software (codec PGA +3 dB proposed) only after that.
 
 ### Hum (2026-12-20)
