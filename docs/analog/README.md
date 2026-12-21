@@ -12,7 +12,7 @@ Every number is marked as **calculated** or **measured**. A calculated number ha
 | Test input: direct connection through a reversed DI box | Chosen, not built | [Test input](#test-input-direct-through-a-reversed-di) |
 | Gain stage with a GAIN knob, dry path, DRY switch, summing, VOLUME, output buffer (SPEC section 5) | Assembled; dry path, GAIN and VOLUME checked by ear and by hand (2026-12-16); numbers not measured yet | [Analog board](#analog-board-one-tl074) |
 | CLIP LED | Wired to GPIO22 and driven by the firmware (D10); checked by eye and ear 2026-12-20 | [CLIP LED](#clip-led-decided-2026-12-17) |
-| Wet path through the codec | Measured 2026-12-18: about 35 dB below the dry path at 1 kHz. 2026-12-21: a capacitor of the MIC2 network removed, 20 kΩ at SUM; by ear the signal-to-noise ratio is good and the wet path still a little quiet; not measured again yet | [Codec path check](#codec-path-check-2026-12-18) |
+| Wet path through the codec | Measured 2026-12-18: about 35 dB below the dry path at 1 kHz. 2026-12-21: a capacitor of the MIC2 network removed, 20 kΩ at SUM; measured again: −18.7 dB at 1 kHz, about 16.5 dB better at every frequency, but the low-frequency tilt is unchanged | [Codec path check](#codec-path-check-2026-12-18) |
 | Hum at the output | 2026-12-20: carried by the codec output itself, from the ESP32's pulsing supply current; a firmware trial with a steady CPU load removes it by ear (13 dB less noise in all, the 100 Hz line gone, 689 Hz 18 dB lower); not in the firmware yet | [Hum](#hum-2026-12-20) |
 
 ## Test input: direct through a reversed DI
@@ -259,7 +259,20 @@ The same fault is reported by others for ES8388 boards marked V2.2: the micropho
 
 A wet level below dry is still expected: −7.5 dB from the send divider and +0.8 dB at SUM, about −6.7 dB (calculated).
 
-- [ ] Repeat the codec check: wet relative to dry, by frequency, about −6.7 dB and flat expected.
+- [x] Repeat the codec check: wet relative to dry, by frequency, about −6.7 dB and flat expected. **Measured 2026-12-21**, codec check firmware, DRY on:
+
+| | 31 Hz | 125 Hz | 500 Hz | 1 kHz | 2 kHz | 4 kHz | 8 kHz | 16 kHz |
+|---|---|---|---|---|---|---|---|---|
+| 2026-12-18 (22:03) | −26.9 | −26.9 | −31.8 | −35.1 | −37.3 | −38.4 | −38.0 | −38.5 |
+| 2026-12-21 | −9.8 | −10.3 | −15.1 | −18.7 | −20.8 | −22.0 | −21.9 | −21.0 |
+
+The level rose by 16 to 17.5 dB at every frequency; the tilt of about 12 dB did not change. 2nd and 3rd harmonic −56 and −52 dB. So there were two faults (reasoning, not verified):
+
+- A loss equal at all frequencies, now mostly gone. It went with the work at SUM: a wrong resistor value or a bad joint there has this effect, a capacitor at the codec input does not.
+- The tilt, still there. A capacitor in series with a resistor to ground, at a node fed from about 5 to 7 kΩ, fits all ten points within 0.33 dB RMS: about 60 to 90 nF and 1.6 to 2.2 kΩ. In the schematic that is the path C20, R44, R45 on MIC2N. So C20 is probably still fitted, and the capacitor removed was another one of the group.
+
+- [ ] Power off, continuity from module pin 14 (MIC2N) to both pads of the capacitor one position above the removed one. If one pad beeps, it is on the codec input: remove it and repeat the codec check. Expected: flat, about −9.5 dB at all frequencies (from the fit).
+- [ ] Decide on a gain in software (codec PGA +3 dB proposed) only after that.
 
 ### Hum (2026-12-20)
 
