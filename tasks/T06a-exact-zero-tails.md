@@ -12,7 +12,7 @@ After this task every sound the box makes ends in exact zeros: when the input go
 
 ## Specification
 
-**The device, briefly.** VocalFxBox is a tabletop effects box for voice and melodica. The processor (an ESP32) produces only the wet signal: delay repeats through a filter, a plate reverb of the filtered repeats and the filtered voice, and an output soft clip. Mono, 44.1 kHz, `float` samples in -1..1, blocks of 64 frames. The project's coding standards say: "Long silent tails end in exact zeros, never in denormals."
+**The device, briefly.** DubVoxBox is a tabletop effects box for voice and melodica. The processor (an ESP32) produces only the wet signal: delay repeats through a filter, a plate reverb of the filtered repeats and the filtered voice, and an output soft clip. Mono, 44.1 kHz, `float` samples in -1..1, blocks of 64 frames. The project's coding standards say: "Long silent tails end in exact zeros, never in denormals."
 
 **Why tails get stuck.** A recursive state (a filter state, a comb's damping value, a value fed back into a delay line) decays by a factor below 1 each step. In `float`, once the value is a few of the smallest denormals, multiplying by a factor like 0.97 rounds back to the same value, so it never reaches zero (measured: a 200 Hz `OnePoleLowpass` sticks at 4.76e-44; the plate's 5 940 buffer cells stay denormal for at least 90 s). Whether the ESP32's FPU is slow on denormals is not documented (unverified); a guard makes the question irrelevant.
 

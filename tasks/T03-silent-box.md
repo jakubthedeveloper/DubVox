@@ -8,7 +8,7 @@
 
 ## Goal
 
-After this task the FX core has its top level: a `VocalFxBox` that takes the panel (`PanelState`) and turns a block of voice samples into a block of wet samples, built on memory given to it from outside (`FxMemory`) and on a still empty effects chain (`WetChain`). It makes no sound yet, but the first panel-level tests are in place, and they stay as guards for every effect added later: a new box fed silence stays exactly silent, with SEND and SPACE at zero nothing comes out whatever goes in (the box is wet only), and no setting gives NaN or Inf. The listening render gets a `box` target, and its panel type becomes the core's `PanelState`, so the scenario files and the device share one description of the panel.
+After this task the FX core has its top level: a `DubVoxBox` that takes the panel (`PanelState`) and turns a block of voice samples into a block of wet samples, built on memory given to it from outside (`FxMemory`) and on a still empty effects chain (`WetChain`). It makes no sound yet, but the first panel-level tests are in place, and they stay as guards for every effect added later: a new box fed silence stays exactly silent, with SEND and SPACE at zero nothing comes out whatever goes in (the box is wet only), and no setting gives NaN or Inf. The listening render gets a `box` target, and its panel type becomes the core's `PanelState`, so the scenario files and the device share one description of the panel.
 
 ## Specification
 
@@ -45,7 +45,7 @@ VOLUME, DRY and GAIN are analog and do not exist in the firmware. The values are
 
 **Blocks and real time.** Audio is processed in blocks of `fx::audio::BLOCK_FRAMES` frames (64). On the device the panel reaches the box once per block, before the block is processed. `process()` and everything it calls must not allocate memory, take locks, do I/O or throw; it gets at most `BLOCK_FRAMES` frames at a time and the voice and wet buffers do not overlap. State lives in objects, never in globals.
 
-**Memory from outside.** The box never allocates its own buffers: the delay buffer (about 280 kB of `float`, in PSRAM on the device) and the reverb buffers (internal RAM) are handed to it at construction as an `FxMemory`. In T3 no effect needs memory yet, so `FxMemory` has no fields; T4 adds the delay buffer. The constructor taking `FxMemory` exists now so that the device code and the test target are written once. `FxMemory` only points at memory owned by its creator (pointers and sizes): it owns nothing, and the box never frees it. `VocalFxBox` and `WetChain` are not copyable (copy constructor and copy assignment deleted), so two boxes can never share one delay buffer by accident.
+**Memory from outside.** The box never allocates its own buffers: the delay buffer (about 280 kB of `float`, in PSRAM on the device) and the reverb buffers (internal RAM) are handed to it at construction as an `FxMemory`. In T3 no effect needs memory yet, so `FxMemory` has no fields; T4 adds the delay buffer. The constructor taking `FxMemory` exists now so that the device code and the test target are written once. `FxMemory` only points at memory owned by its creator (pointers and sizes): it owns nothing, and the box never frees it. `DubVoxBox` and `WetChain` are not copyable (copy constructor and copy assignment deleted), so two boxes can never share one delay buffer by accident.
 
 **One panel type (decision for this task).** The listening render (T2) has its own `fx::test::ScenarioPanel` and `fx::test::PanelMode`, a field-for-field copy of the planned `PanelState`. They are replaced by the core's `fx::panel::PanelState` and `fx::panel::DelayMode`: `RenderTarget::setPanel` takes a `PanelState`, `panelAt` returns one, and the scenario parser fills one. No alias, no conversion function. The scenario text format does not change.
 
@@ -134,11 +134,11 @@ class WetChain {
 };
 }
 
-// lib/fx_core/src/panel/vocal_fx_box.h
+// lib/fx_core/src/panel/dub_vox_box.h
 namespace fx::panel {
-class VocalFxBox {
+class DubVoxBox {
  public:
-    explicit VocalFxBox(fx::effects::FxMemory memory);
+    explicit DubVoxBox(fx::effects::FxMemory memory);
     void setPanel(const PanelState& panel);
     // frames <= fx::audio::BLOCK_FRAMES; voice and wet do not overlap.
     void process(const float* voice, float* wet, size_t frames);
@@ -170,7 +170,7 @@ inline constexpr const char* BYPASS_TARGET_NAME = "bypass";
 inline constexpr const char* BOX_TARGET_NAME = "box";
 class BypassTarget : public RenderTarget { ... };
 class BoxTarget : public RenderTarget { ... };   // owns the buffers behind its FxMemory, declared before
-                                                 // the VocalFxBox so they outlive it
+                                                 // the DubVoxBox so they outlive it
 bool isKnownTarget(const std::string& name);
 std::unique_ptr<RenderTarget> makeTarget(const std::string& name);
 }
@@ -179,13 +179,13 @@ std::unique_ptr<RenderTarget> makeTarget(const std::string& name);
 // render() calls processInBlocks with the scenario's panelAt(scenario, seconds of the start frame).
 ```
 
-After the change the include direction inside the test support is one way: `scenario.h -> panel_state.h, target_names.h` (a tiny header with `BYPASS_TARGET_NAME` and `BOX_TARGET_NAME` only, so the scenario parser does not compile the core; changed in round 2); `scenario.cpp -> targets.h` for `isKnownTarget`; `targets.h -> target_names.h, render_target.h -> panel_state.h`; `render.h -> scenario.h, render_target.h`. The panel tests include `render_target.h` and `targets.h`, so they do not pull in the scenario parser. Only `lib/fx_core/src` is on the include path, not its subfolders: core headers are included relative to it, for example `#include "panel/vocal_fx_box.h"`. `DEFAULT_TARGET_NAME` stays in `scenario.h` and equals `BYPASS_TARGET_NAME` from `target_names.h`.
+After the change the include direction inside the test support is one way: `scenario.h -> panel_state.h, target_names.h` (a tiny header with `BYPASS_TARGET_NAME` and `BOX_TARGET_NAME` only, so the scenario parser does not compile the core; changed in round 2); `scenario.cpp -> targets.h` for `isKnownTarget`; `targets.h -> target_names.h, render_target.h -> panel_state.h`; `render.h -> scenario.h, render_target.h`. The panel tests include `render_target.h` and `targets.h`, so they do not pull in the scenario parser. Only `lib/fx_core/src` is on the include path, not its subfolders: core headers are included relative to it, for example `#include "panel/dub_vox_box.h"`. `DEFAULT_TARGET_NAME` stays in `scenario.h` and equals `BYPASS_TARGET_NAME` from `target_names.h`.
 
 ## Files
 
 - **Read:** `CODING_STANDARDS.md`, `lib/fx_core/src/fx_config.h`, everything under `lib/fx_test_support/src/`, `test/test_support/test_render.cpp`, `test/test_support/test_scenario.cpp`, `test/test_panel/test_main.cpp`, `tools/render/main.cpp`, `docs/guide/README.md` (section "Rendering"), `platformio.ini`.
 - **Create or change:**
-  - `lib/fx_core/src/panel/panel_state.h`, `lib/fx_core/src/panel/vocal_fx_box.{h,cpp}`
+  - `lib/fx_core/src/panel/panel_state.h`, `lib/fx_core/src/panel/dub_vox_box.{h,cpp}`
   - `lib/fx_core/src/effects/fx_memory.h`, `lib/fx_core/src/effects/wet_chain.{h,cpp}`
   - `lib/fx_core/src/panel/README.md`, `lib/fx_core/src/effects/README.md` (one line per new file)
   - `lib/fx_test_support/src/render_target.{h,cpp}`, `lib/fx_test_support/src/targets.{h,cpp}`, `lib/fx_test_support/src/target_names.h` (new); `render.{h,cpp}`, `scenario.{h,cpp}` (changed: panel type, includes, block runner)
@@ -202,7 +202,7 @@ No new constants in `fx_config.h`. `PEDAL_UNPLUGGED` (1.0) is the definition of 
 
 ## Acceptance criteria
 
-Panel level (`test/test_panel/`, through `BoxTarget` and `processInBlocks`, or through `VocalFxBox` directly):
+Panel level (`test/test_panel/`, through `BoxTarget` and `processInBlocks`, or through `DubVoxBox` directly):
 
 1. A default `PanelState` has every knob at 0, the pedal at `PEDAL_UNPLUGGED` (1.0) and the mode SONG.
 2. A new box that was never given a panel, fed 1 s of silence, gives exactly 0.0f in every output sample.
@@ -213,7 +213,7 @@ Panel level (`test/test_panel/`, through `BoxTarget` and `processInBlocks`, or t
 7. No setting gives NaN or Inf: for every corner of the panel (256 panels), a new box fed 0.25 s of white noise at full scale gives no NaN or Inf sample.
 8. No setting gives NaN or Inf, as in 7, with the sine burst of criterion 6 as the input.
 9. `process` writes exactly `frames` output samples: output slots after them keep a guard value, for `frames` of 0, 1, 17 and `BLOCK_FRAMES`.
-10. `process` and `setPanel` allocate no memory: in the panel test suite a replaced global `operator new` counts allocations, and the count does not change across a `setPanel` followed by 100 blocks of `process` on a box built before counting starts. The count is taken on a `VocalFxBox` used directly, with `std::array` voice and wet buffers, not through `processInBlocks` (which allocates its output). Replace `operator new(size_t)`, `operator new[](size_t)`, `operator delete(void*)`, `operator delete[](void*)`, `operator delete(void*, size_t)` and `operator delete[](void*, size_t)` in one file under `test/test_panel/` (the native build turns a missing sized delete into an error). The counter is a file-local variable of that test file; the no-globals rule is for the core.
+10. `process` and `setPanel` allocate no memory: in the panel test suite a replaced global `operator new` counts allocations, and the count does not change across a `setPanel` followed by 100 blocks of `process` on a box built before counting starts. The count is taken on a `DubVoxBox` used directly, with `std::array` voice and wet buffers, not through `processInBlocks` (which allocates its output). Replace `operator new(size_t)`, `operator new[](size_t)`, `operator delete(void*)`, `operator delete[](void*)`, `operator delete(void*, size_t)` and `operator delete[](void*, size_t)` in one file under `test/test_panel/` (the native build turns a missing sized delete into an error). The counter is a file-local variable of that test file; the no-globals rule is for the core.
 
 Test support (`test/test_support/`):
 
@@ -225,7 +225,7 @@ Test support (`test/test_support/`):
 
 Builds and tool:
 
-16. `pio test -e native` passes; `pio run -e esp32dev` builds, and the build compiles `vocal_fx_box.cpp` and `wet_chain.cpp`: their object files appear as `.pio/build/esp32dev/lib*/fx_core/panel/vocal_fx_box.cpp.o` and `.../fx_core/effects/wet_chain.cpp.o` (this relies on `src/main.cpp` including `fx_config.h`, which stays unchanged); `pio run -e render` builds without warnings.
+16. `pio test -e native` passes; `pio run -e esp32dev` builds, and the build compiles `dub_vox_box.cpp` and `wet_chain.cpp`: their object files appear as `.pio/build/esp32dev/lib*/fx_core/panel/dub_vox_box.cpp.o` and `.../fx_core/effects/wet_chain.cpp.o` (this relies on `src/main.cpp` including `fx_config.h`, which stays unchanged); `pio run -e render` builds without warnings.
 17. `tools/render.sh tools/render/examples/vowel-box.scenario` exits 0, prints the summary (output peak is silence, as the box is still empty) and writes `renders/vowel-box.wav` and `.svg`.
 18. The guide README "Rendering" section names the `box` target in one line, saying it is silent until the effects arrive.
 

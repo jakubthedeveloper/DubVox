@@ -28,7 +28,7 @@ objdump="$toolchain/xtensa-esp32-elf-objdump"
 cppfilt="$toolchain/xtensa-esp32-elf-c++filt"
 
 # Functions of the core allowed to stay in flash: a regular expression on the demangled name, ` ## `, and why. None of them is
-# called from VocalFxBox::setPanel or process: the script fails on a direct call from IRAM into flash.
+# called from DubVoxBox::setPanel or process: the script fails on a direct call from IRAM into flash.
 allowList=(
     # Constructors run once, when the box is built.
     '^fx::[a-zA-Z_:]*::([A-Za-z]+)(<[^>]*>)?::\1\( ## constructor, runs once when the box is built'
@@ -56,12 +56,12 @@ allowList=(
 
 # Functions that must be found in IRAM (a check that found nothing must not pass).
 mustBeInIram=(
-    'fx::panel::VocalFxBox::process(float const*, float*, unsigned int)'
-    'fx::panel::VocalFxBox::setPanel(fx::panel::PanelState const&)'
+    'fx::panel::DubVoxBox::process(float const*, float*, unsigned int)'
+    'fx::panel::DubVoxBox::setPanel(fx::panel::PanelState const&)'
 )
 # Also required in the box firmware (the esp32dev build), whose audio task links the inbox and the clip indicator.
 boxFirmwareMustBeInIram=(
-    'fx::panel::VocalFxBox::clipIndicator() const'
+    'fx::panel::DubVoxBox::clipIndicator() const'
     'fx::controls::PanelInbox::latest()'
     'fx::controls::PanelInbox::reportClip()'
 )
@@ -74,7 +74,7 @@ boxFirmwareDeviceMustBeInIram=(
 # has no panel inbox, does not have these; in flash they fail the check like any other. The box firmware (esp32dev) links
 # them: for it they are in mustBeInIram.
 iramWhenLinked=(
-    'fx::panel::VocalFxBox::clipIndicator() const'
+    'fx::panel::DubVoxBox::clipIndicator() const'
     'fx::controls::PanelInbox::latest()'
     'fx::controls::PanelInbox::reportClip()'
 )

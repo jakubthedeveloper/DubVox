@@ -17,7 +17,7 @@ fx::panel::PanelState allKnobsAtMaximum() {
     return panel;
 }
 
-SilenceCheck feedSilence(fx::panel::VocalFxBox& box, uint32_t silenceMs) {
+SilenceCheck feedSilence(fx::panel::DubVoxBox& box, uint32_t silenceMs) {
     const size_t blockCount = static_cast<size_t>(fx::audio::SAMPLE_RATE_HZ) * silenceMs / 1000 / fx::audio::BLOCK_FRAMES;
     const float silence[fx::audio::BLOCK_FRAMES] = {};
     float wet[fx::audio::BLOCK_FRAMES];
@@ -31,7 +31,7 @@ SilenceCheck feedSilence(fx::panel::VocalFxBox& box, uint32_t silenceMs) {
     return result;
 }
 
-SilenceCheck selfCheckThenRestart(std::optional<fx::panel::VocalFxBox>& box, fx::effects::FxMemory memory,
+SilenceCheck selfCheckThenRestart(std::optional<fx::panel::DubVoxBox>& box, fx::effects::FxMemory memory,
                                   uint32_t silenceMs) {
     box.emplace(memory);
     const SilenceCheck result = feedSilence(*box, silenceMs);

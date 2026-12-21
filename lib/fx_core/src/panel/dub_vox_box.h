@@ -10,14 +10,14 @@
 namespace fx::panel {
 // The top level of the FX core: the panel and a block of voice in, a block of wet signal out.
 // The box is wet only; the dry voice never passes through it.
-class VocalFxBox {
+class DubVoxBox {
  public:
     // The device and the renders get the configured tape character; tests of exact samples build the box with
     // TapeCharacter::none().
-    explicit VocalFxBox(fx::effects::FxMemory memory,
+    explicit DubVoxBox(fx::effects::FxMemory memory,
                         const fx::effects::TapeCharacter& character = fx::effects::TapeCharacter::configured());
-    VocalFxBox(const VocalFxBox&) = delete;
-    VocalFxBox& operator=(const VocalFxBox&) = delete;
+    DubVoxBox(const DubVoxBox&) = delete;
+    DubVoxBox& operator=(const DubVoxBox&) = delete;
 
     // Once per block, before the block is processed.
     void setPanel(const PanelState& panel);

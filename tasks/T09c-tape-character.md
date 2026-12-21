@@ -14,7 +14,7 @@ After this task the delay repeats waver slightly in pitch (slow wow and faster f
 
 ## Specification
 
-**The device, briefly.** VocalFxBox is a tabletop effects box for voice and melodica. The processor (an ESP32, 240 MHz, single-precision FPU; `double` and transcendental functions such as `sinf`, `tanhf`, `expf` are slow) gets a copy of the voice and produces only the wet signal. The dry voice is analog. Digital path: mono, 44.1 kHz, `float` in -1..1, blocks of 64 frames (1.45 ms). The panel arrives once per block. Real time: no allocation, locks or I/O in `process`; buffers come in from outside through `FxMemory`; the delay buffer and its tape positions are in PSRAM (8 MB). Every value fed back (a filter state, a loop sample, an envelope) goes through `flushToZero`, so decays end in exact 0 and never in denormals.
+**The device, briefly.** DubVoxBox is a tabletop effects box for voice and melodica. The processor (an ESP32, 240 MHz, single-precision FPU; `double` and transcendental functions such as `sinf`, `tanhf`, `expf` are slow) gets a copy of the voice and produces only the wet signal. The dry voice is analog. Digital path: mono, 44.1 kHz, `float` in -1..1, blocks of 64 frames (1.45 ms). The panel arrives once per block. Real time: no allocation, locks or I/O in `process`; buffers come in from outside through `FxMemory`; the delay buffer and its tape positions are in PSRAM (8 MB). Every value fed back (a filter state, a loop sample, an envelope) goes through `flushToZero`, so decays end in exact 0 and never in denormals.
 
 Rules from the specification that bind this task:
 - **One repeat sound.** No panel option for the character. Candidates exist only until Jakub picks one.
@@ -71,11 +71,11 @@ Two named makers:
 - `TapeCharacter::none()`: all depths and the hiss level 0, saturation `Knee`, `loopLowpassHz = DELAY_LOOP_LOWPASS_HZ`, so the delay is bit for bit the T9b delay.
 Values out of range are kept in range when `TapeDelay` takes them: each depth in [0, `TAPE_WOBBLE_MAX_DEPTH`] (NaN gives 0), and if their sum exceeds `TAPE_WOBBLE_MAX_DEPTH` all three are scaled by `TAPE_WOBBLE_MAX_DEPTH / sum`; rates between 0.05 and 30 Hz; hiss level between 0 and `HISS_LEVEL_MAX`; the corner as the low-pass already does; NaN gives 0 (the rate's lower end).
 
-It reaches the delay through the constructors, once, before audio starts: `VocalFxBox(FxMemory, TapeCharacter = TapeCharacter::configured())` hands it to `WetChain(FxMemory, TapeCharacter)`, which hands it to `TapeDelay(float*, uint32_t*, size_t, TapeCharacter)`. Only the `VocalFxBox` constructor has a default (`configured()`); `WetChain` and `TapeDelay` take it explicitly.
+It reaches the delay through the constructors, once, before audio starts: `DubVoxBox(FxMemory, TapeCharacter = TapeCharacter::configured())` hands it to `WetChain(FxMemory, TapeCharacter)`, which hands it to `TapeDelay(float*, uint32_t*, size_t, TapeCharacter)`. Only the `DubVoxBox` constructor has a default (`configured()`); `WetChain` and `TapeDelay` take it explicitly.
 
 **Which tests use which character.** Tests that check exact samples, exact timing or exact pitch build the box or the delay with `TapeCharacter::none()` (the panel tests use `fx::test::BoxTarget box{TapeCharacter::none()}`) and change nothing else; their tolerances stay as they are. That is: the tape delay and wet chain tests (T4, T5, T9a, T9b), the panel tests of the first repeat, the whole wet path, the delay panel and LEVEL/TONE (T4, T5, T7, T7a, T8). Tests that check silence, safety and allocation keep the default `configured()`: the silent box (T3), the silent tails (T6a), allocation. If one of those fails with the character on, that is a finding against the character, never a reason to switch it off in the test. The T6a time bound (`test_silent_tails.cpp:60`) may gain the two new stages, the wow delay `D / (1 - depth sum)` and the gate's release: that is the bound following new stages, not a loosened tolerance.
 
-**Listening.** The render tool gets `--target <name>`, which replaces the scenario's `target` line, so one scenario plays through every candidate. New render targets in the one `TARGETS` table, each a `VocalFxBox` with one `TapeCharacter`:
+**Listening.** The render tool gets `--target <name>`, which replaces the scenario's `target` line, so one scenario plays through every candidate. New render targets in the one `TARGETS` table, each a `DubVoxBox` with one `TapeCharacter`:
 - `box`: `configured()` (unchanged name);
 - `box-plain`: `none()`;
 - `box-wow-strong`: `configured()` with wow, flutter and drift depths scaled so their sum is `TAPE_WOBBLE_MAX_DEPTH` (for hearing what the wobble does);
@@ -112,8 +112,8 @@ class OnePoleLowpass { public: void setCornerHz(float hz); float process(float x
 TapeDelay(float* memory, uint32_t* positions, size_t frames);
 // effects/wet_chain.h
 explicit WetChain(FxMemory memory);
-// panel/vocal_fx_box.h
-explicit VocalFxBox(fx::effects::FxMemory memory);
+// panel/dub_vox_box.h
+explicit DubVoxBox(fx::effects::FxMemory memory);
 // lib/fx_test_support/src/targets.cpp: const TargetEntry TARGETS[] = {{name, factory}, ...};
 ```
 
@@ -162,10 +162,10 @@ struct TapeCharacter {
     static TapeCharacter none();
 };
 
-// effects/tape_delay.h, effects/wet_chain.h, panel/vocal_fx_box.h
+// effects/tape_delay.h, effects/wet_chain.h, panel/dub_vox_box.h
 TapeDelay(float* memory, uint32_t* positions, size_t frames, const TapeCharacter& character);
 WetChain(FxMemory memory, const TapeCharacter& character);
-explicit VocalFxBox(fx::effects::FxMemory memory, const fx::effects::TapeCharacter& character = fx::effects::TapeCharacter::configured());
+explicit DubVoxBox(fx::effects::FxMemory memory, const fx::effects::TapeCharacter& character = fx::effects::TapeCharacter::configured());
 
 // lib/fx_test_support/src/targets.h
 explicit BoxTarget(const fx::effects::TapeCharacter& character = fx::effects::TapeCharacter::configured());
@@ -179,11 +179,11 @@ explicit BoxTarget(const fx::effects::TapeCharacter& character = fx::effects::Ta
 
 ## Files
 
-- **Read:** `lib/fx_core/src/dsp/{tape_motor,tape_positions,tape_read_head,linear_interpolator,soft_clip,smoother,one_pole_lowpass,flush_to_zero,frames,tape}.{h,cpp}`, `lib/fx_core/src/effects/{tape_delay,wet_chain,fx_memory}.{h,cpp}`, `lib/fx_core/src/panel/vocal_fx_box.{h,cpp}`, `lib/fx_core/src/fx_config.h`, `lib/fx_test_support/src/{targets,box_memory}.{h,cpp}`, `tools/render/main.cpp`, `tools/render.sh`, `tools/bench/main.cpp`, the tests under `test/`, `docs/guide/delay.md`, `CODING_STANDARDS.md`.
+- **Read:** `lib/fx_core/src/dsp/{tape_motor,tape_positions,tape_read_head,linear_interpolator,soft_clip,smoother,one_pole_lowpass,flush_to_zero,frames,tape}.{h,cpp}`, `lib/fx_core/src/effects/{tape_delay,wet_chain,fx_memory}.{h,cpp}`, `lib/fx_core/src/panel/dub_vox_box.{h,cpp}`, `lib/fx_core/src/fx_config.h`, `lib/fx_test_support/src/{targets,box_memory}.{h,cpp}`, `tools/render/main.cpp`, `tools/render.sh`, `tools/bench/main.cpp`, the tests under `test/`, `docs/guide/delay.md`, `CODING_STANDARDS.md`.
 - **Create or change:**
   - new level 3: `lib/fx_core/src/dsp/{xorshift_noise,quadrature_oscillator,tape_wobble,gated_hiss,loop_saturation}.{h,cpp}`; tests `test/test_dsp/test_{xorshift_noise,quadrature_oscillator,tape_wobble,gated_hiss,loop_saturation}.cpp`
   - changed level 3: `dsp/tape_motor.{h,cpp}`, `test/test_dsp/test_tape_motor.cpp`
-  - new level 2: `effects/tape_character.{h,cpp}`; changed: `effects/{tape_delay,wet_chain,fx_memory}.{h,cpp}`, `panel/vocal_fx_box.{h,cpp}`, `fx_config.h`, the `README.md` of `dsp/` and `effects/` (the level-3 and level-2 lists)
+  - new level 2: `effects/tape_character.{h,cpp}`; changed: `effects/{tape_delay,wet_chain,fx_memory}.{h,cpp}`, `panel/dub_vox_box.{h,cpp}`, `fx_config.h`, the `README.md` of `dsp/` and `effects/` (the level-3 and level-2 lists)
   - tests: `test/test_effects/test_tape_delay.cpp`, `test/test_effects/test_wet_chain.cpp`, `test/test_effects/test_fx_memory.cpp` (the headroom), `test/test_panel/test_box_memory.cpp` if the size check needs it, `test/test_support/test_render.cpp` (criterion 17), and the panel tests named above (construction only, new tests beside); a new `test/test_effects/test_tape_character.cpp`
   - tools: `lib/fx_test_support/src/{targets,target_names}.{h,cpp}`, `tools/render/main.cpp`, `tools/render-candidates.sh` (new, executable), `tools/render/examples/tape-character-{feedback,chaos,count}.scenario`, `tools/bench/main.cpp` (one case), `tools/render.sh` (usage line), `test/test_dsp/test_main.cpp` and `test/test_effects/test_main.cpp` (registering the new tests), `lib/fx_test_support/src/{analyzers,tail_bounds}.{h,cpp}` and `failure_messages.h` (shared test helpers; header-only because render and bench compile the library without Unity), `test/test_support/{test_tail_bounds,test_analyzers}.cpp` (their tests), `lib/fx_core/src/dsp/smoother.{h,cpp}` (the shared one-pole conversion), `platformio.ini` (`-ffp-contract=off` in `[env:native]`, criterion 8)
   - `FX_CORE_PLAN.md`: section 4.4 (the delay memory with wow headroom) and the T9c entry (mark what was built)
@@ -233,7 +233,7 @@ Level 2:
 13. Saturation in the loop: for each curve, in CHAOS at FEEDBACK 1 with a loud input, the repeats never go above `DELAY_LOOP_CLIP_CEILING` + the input peak + `hissLevel` (the T9a bound plus the hiss) and the output stays under the output ceiling; in SONG at FEEDBACK 0.95 each repeat's peak is lower than the one before (no sustain).
 14. `TapeCharacter`: `configured()` holds the `fx_config.h` values; `none()` has every depth and the hiss level at 0, saturation `Knee`, the corner `DELAY_LOOP_LOWPASS_HZ`; `TapeDelay` keeps out-of-range and NaN settings in range as listed under the settings (a test per field, including a depth sum above the maximum).
 15. Allocation: the allocation test (T5) passes with the configured character; `TapeWobble`, `GatedHiss` and the curves allocate nothing.
-16. The `VocalFxBox` default is `configured()`; `WetChain` and `TapeDelay` have no default (a test or a `static_assert` with `std::is_constructible` checks that `TapeDelay` cannot be built from three arguments).
+16. The `DubVoxBox` default is `configured()`; `WetChain` and `TapeDelay` have no default (a test or a `static_assert` with `std::is_constructible` checks that `TapeDelay` cannot be built from three arguments).
 
 Tools:
 17. `render --target <name>` renders the scenario through that target instead of its `target` line; an unknown name prints a one-line error and the usage and exits non-zero; every target listed under Listening exists and renders the two new scenarios without NaN (a test in `test_support` renders a short scenario through each target).

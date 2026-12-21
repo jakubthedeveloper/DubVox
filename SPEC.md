@@ -1,4 +1,4 @@
-# ESP32 Vocal FX - specification
+# DubVoxBox - specification
 
 Draft 0.7, 2026-12-16. Points marked **(proposal)** are not confirmed by Jakub yet. Numbers are a starting point for tuning by ear.
 

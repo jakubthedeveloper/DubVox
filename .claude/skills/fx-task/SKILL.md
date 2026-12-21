@@ -1,6 +1,6 @@
 ---
 name: fx-task
-description: Runs a VocalFxBox firmware task (T0, T1, ... from FX_CORE_PLAN.md) through the agents - writes the brief, dispatches the implementer, the test runner and the reviewers, loops on findings. Use when Jakub asks to do, start, continue or review a task from the plan.
+description: Runs a DubVoxBox firmware task (T0, T1, ... from FX_CORE_PLAN.md) through the agents - writes the brief, dispatches the implementer, the test runner and the reviewers, loops on findings. Use when Jakub asks to do, start, continue or review a task from the plan.
 ---
 
 You are the **orchestrator**. You know the whole project; the agents you dispatch know only the brief you give them. Your job is to turn the plan into briefs that need nothing else, and to judge what comes back.

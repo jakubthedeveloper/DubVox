@@ -16,7 +16,7 @@ The CLIP LED on the panel lights while the signal at the codec input is too hot,
 
 ### What exists
 
-- The core already decides when the input clips. `VocalFxBox::clipIndicator()` is lit while an input sample above −3 dBFS came within the last 150 ms, counted in audio frames (`ClipMeter`).
+- The core already decides when the input clips. `DubVoxBox::clipIndicator()` is lit while an input sample above −3 dBFS came within the last 150 ms, counted in audio frames (`ClipMeter`).
 - `BoxStage` runs on the audio core, once per 64-frame block, about every 1.45 ms. After each block it calls `inbox.reportClip()` if `box.clipIndicator()` is lit. `PanelInbox::takeClip()` returns whether a clip was reported since the last call, and clears it.
 - `ControlStep::scanned(ok, codes, scanMicros)` runs on the control core once per scan, every `CONTROL_SCAN_MS` = 10 ms, from `ControlTask::scanOnce()`. It already calls `inbox_.takeClip()` once per scan, whether or not the scan succeeded, and counts the scans that took a clip in `ControlReport::clipScans`. The console prints that count as `clips=` on the `panel` line.
 

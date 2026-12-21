@@ -60,11 +60,11 @@ struct PanelState { float send = 0, time = 0, feedback = 0, filter = 0, focus = 
                     float pedal = PEDAL_UNPLUGGED; DelayMode mode = DelayMode::Song; };
 }
 
-// lib/fx_core/src/panel/vocal_fx_box.h
+// lib/fx_core/src/panel/dub_vox_box.h
 namespace fx::panel {
-class VocalFxBox {                       // not copyable
+class DubVoxBox {                       // not copyable
  public:
-    explicit VocalFxBox(fx::effects::FxMemory memory);
+    explicit DubVoxBox(fx::effects::FxMemory memory);
     void setPanel(const PanelState& panel);                       // once per block, before process
     void process(const float* voice, float* wet, size_t frames);  // frames <= BLOCK_FRAMES, no overlap
 };
@@ -83,9 +83,9 @@ class WetChain {                         // not copyable
 }
 
 // lib/fx_test_support/src/targets.h  (namespace fx::test)
-class BoxTarget : public RenderTarget {  // a VocalFxBox on memory this target owns
+class BoxTarget : public RenderTarget {  // a DubVoxBox on memory this target owns
     fx::effects::FxMemory memory_;       // declared before the box
-    fx::panel::VocalFxBox box_;
+    fx::panel::DubVoxBox box_;
 };
 
 // lib/fx_test_support/src/render_target.h  (namespace fx::test)
@@ -103,7 +103,7 @@ std::optional<size_t> firstArrival(const Signal& signal, float threshold);
 bool containsNanOrInf(const Signal& signal);
 ```
 
-Two panel test files build a box directly with an empty memory today: `test/test_panel/test_silent_box.cpp:147` and `test/test_panel/test_allocation.cpp:46` (`fx::panel::VocalFxBox box{fx::effects::FxMemory{}};`). They change to use `BoxMemory` (below).
+Two panel test files build a box directly with an empty memory today: `test/test_panel/test_silent_box.cpp:147` and `test/test_panel/test_allocation.cpp:46` (`fx::panel::DubVoxBox box{fx::effects::FxMemory{}};`). They change to use `BoxMemory` (below).
 
 New, as a sketch (names are binding, details are not):
 
@@ -182,7 +182,7 @@ class BoxMemory {
 }
 ```
 
-`VocalFxBox::process` then reads as in the plan: `chain_.apply(parametersFor(panel_)); chain_.process(voice, wet, frames);`. `BoxTarget` holds a `BoxMemory` (declared before the box) instead of a bare `FxMemory`.
+`DubVoxBox::process` then reads as in the plan: `chain_.apply(parametersFor(panel_)); chain_.process(voice, wet, frames);`. `BoxTarget` holds a `BoxMemory` (declared before the box) instead of a bare `FxMemory`.
 
 Core headers are included relative to `lib/fx_core/src`, for example `#include "dsp/delay_line.h"`. Level rules: `panel/` uses `effects/`, `effects/` uses `dsp/`, never upwards.
 
@@ -191,7 +191,7 @@ Core headers are included relative to `lib/fx_core/src`, for example `#include "
 - **Read:** `CODING_STANDARDS.md`, `lib/fx_core/src/` (all), `lib/fx_test_support/src/targets.{h,cpp}`, `render_target.{h,cpp}`, `generators.h`, `analyzers.h`, `audio_signal.h`, `test/test_panel/` (all), `test/test_effects/test_main.cpp`, `test/test_dsp/test_main.cpp`, `platformio.ini`.
 - **Create or change:**
   - `lib/fx_core/src/fx_config.h` (the `fx::delay` constants)
-  - `lib/fx_core/src/panel/panel_voicing.{h,cpp}` (new), `panel/vocal_fx_box.{h,cpp}`
+  - `lib/fx_core/src/panel/panel_voicing.{h,cpp}` (new), `panel/dub_vox_box.{h,cpp}`
   - `lib/fx_core/src/effects/fx_parameters.h`, `effects/tape_delay.{h,cpp}` (new), `effects/fx_memory.h`, `effects/wet_chain.{h,cpp}`
   - `lib/fx_core/src/dsp/delay_line.{h,cpp}`, `lib/fx_core/src/dsp/frames.h` (new)
   - the `README.md` of `panel/`, `effects/` and `dsp/` (one line per new file)

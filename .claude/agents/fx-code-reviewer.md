@@ -1,6 +1,6 @@
 ---
 name: fx-code-reviewer
-description: Reviews a finished VocalFxBox task against CODING_STANDARDS.md - levels of abstraction, real-time rules, configuration, readability. Read-only. Give it the brief path, the base commit and the changed files.
+description: Reviews a finished DubVoxBox task against CODING_STANDARDS.md - levels of abstraction, real-time rules, configuration, readability. Read-only. Give it the brief path, the base commit and the changed files.
 tools: Read, Grep, Glob, Bash
 model: haiku
 effort: medium

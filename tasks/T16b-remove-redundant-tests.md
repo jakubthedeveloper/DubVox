@@ -12,7 +12,7 @@ After this task no whole-box test in `test/test_panel` checks only what another 
 
 ## Specification
 
-**The suite.** `test/test_panel` states the panel's behaviour on the whole box (`VocalFxBox` through `BoxTarget`); `test/test_effects` states each effect. It takes about 4 min on the host and is the slowest suite, which is why duplicates cost. Tests are registered in `test/test_panel/test_main.cpp` (`runXxxTests()` per file).
+**The suite.** `test/test_panel` states the panel's behaviour on the whole box (`DubVoxBox` through `BoxTarget`); `test/test_effects` states each effect. It takes about 4 min on the host and is the slowest suite, which is why duplicates cost. Tests are registered in `test/test_panel/test_main.cpp` (`runXxxTests()` per file).
 
 **Remove (each duplicates the named test):**
 

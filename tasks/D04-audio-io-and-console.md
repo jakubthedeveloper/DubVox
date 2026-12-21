@@ -75,7 +75,7 @@ The box firmware moves sound: the codec's input comes in over I2S, is turned int
 
 - A fixed delay of **250 ms = 11,025 frames** (44,100 × 250 / 1000), `float` in, `float` out, over memory handed in from outside (the pattern of the core's `FxMemory`): 11,025 × 4 = 44,100 bytes, **allocated in PSRAM** (`heap_caps_malloc(..., MALLOC_CAP_SPIRAM)`) in `setup()` after the core's memory (the core's memory comes first, as D01 requires), checked for null (`error memory bypass` and halt). The memory is cleared before use. A sample that enters at frame n leaves at frame n + 11,025, exactly.
 - **Wet on / wet off:** with wet off the output is exact zeros, while the delay line keeps running (so wet on brings back only what came in since). The firmware starts with wet on.
-- It is the **stage** of the audio task's block, behind a hardware-free `AudioStage` interface (`process(const float* in, float* out, size_t frames)`, **in and out do not overlap**, as `VocalFxBox::process` requires): D07 swaps the bypass for the box, keeping everything around it. The block keeps separate `float` in and out buffers (64 floats each, internal RAM); `BypassDelay` itself stays safe in place.
+- It is the **stage** of the audio task's block, behind a hardware-free `AudioStage` interface (`process(const float* in, float* out, size_t frames)`, **in and out do not overlap**, as `DubVoxBox::process` requires): D07 swaps the bypass for the box, keeping everything around it. The block keeps separate `float` in and out buffers (64 floats each, internal RAM); `BypassDelay` itself stays safe in place.
 
 ### The input meters (per report period)
 

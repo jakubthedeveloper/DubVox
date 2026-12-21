@@ -1,4 +1,4 @@
-# VocalFxBox
+# DubVoxBox
 
 > ## 🎛️ Musician? Start with the [sound guide](docs/guide/README.md)
 >
@@ -10,7 +10,7 @@ This is the first playable version of the device. It goes to music tests now: th
 
 ## License
 
-VocalFxBox is available under the [MIT License](LICENSE).
+DubVoxBox is available under the [MIT License](LICENSE).
 
 ## Building and testing
 

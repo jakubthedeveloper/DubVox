@@ -14,7 +14,7 @@
 #include "device_config.h"
 #include "fx_build.h"
 #include "fx_config.h"
-#include "panel/vocal_fx_box.h"
+#include "panel/dub_vox_box.h"
 
 namespace {
 using fx::device::BenchCaseDefinition;
@@ -22,15 +22,15 @@ using fx::device::BenchInput;
 using fx::device::BenchSignal;
 using fx::device::BlockCycles;
 using fx::effects::TapeCharacter;
-using fx::panel::VocalFxBox;
+using fx::panel::DubVoxBox;
 
 constexpr size_t BLOCK_FRAMES = fx::audio::BLOCK_FRAMES;
 constexpr uint32_t NOISE_SEED = 1;
 
 // Namespace-level state lives as long as the firmware by design: the core memory is never freed, as in src/main.cpp.
 fx::device::CoreMemory coreMemory;
-alignas(VocalFxBox) unsigned char boxStorage[sizeof(VocalFxBox)];
-VocalFxBox* box = nullptr;
+alignas(DubVoxBox) unsigned char boxStorage[sizeof(DubVoxBox)];
+DubVoxBox* box = nullptr;
 BlockCycles results[fx::device::BENCH_CASE_COUNT];
 
 [[noreturn]] void halt() {
@@ -39,8 +39,8 @@ BlockCycles results[fx::device::BENCH_CASE_COUNT];
 
 // Each run starts from a fresh box on the same memory.
 void buildFreshBox(bool tapeCharacter) {
-    if (box != nullptr) box->~VocalFxBox();
-    box = new (boxStorage) VocalFxBox(coreMemory.fxMemory(),
+    if (box != nullptr) box->~DubVoxBox();
+    box = new (boxStorage) DubVoxBox(coreMemory.fxMemory(),
                                       tapeCharacter ? TapeCharacter::configured() : TapeCharacter::none());
 }
 

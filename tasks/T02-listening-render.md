@@ -12,7 +12,7 @@ After this task there is a command-line tool, run on the PC, that plays a short 
 
 ## Specification
 
-VocalFxBox is an effects box for voice and melodica (delay, filter, reverb) built on an ESP32 audio board. Its **FX core** is plain C++17, built and tested on a PC with PlatformIO and Unity. Audio in the core is mono, 44.1 kHz, `float` samples in the range -1..1, where 1.0 is digital full scale. On the device, audio is processed in blocks of a fixed number of frames, and the panel controls are read once per block: the effect gets new control values only at block boundaries. The tool imitates that.
+DubVoxBox is an effects box for voice and melodica (delay, filter, reverb) built on an ESP32 audio board. Its **FX core** is plain C++17, built and tested on a PC with PlatformIO and Unity. Audio in the core is mono, 44.1 kHz, `float` samples in the range -1..1, where 1.0 is digital full scale. On the device, audio is processed in blocks of a fixed number of frames, and the panel controls are read once per block: the effect gets new control values only at block boundaries. The tool imitates that.
 
 ### The panel the scenario talks about
 

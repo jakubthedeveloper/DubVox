@@ -16,7 +16,7 @@ Claude's tests run on the rig of [docs/hardware-testing.md](../hardware-testing.
 | `delay-positions`, 267,284 bytes | 0x3F842888, external |
 | `plate-piece-0`, 68,584 bytes | 0x3FFC6218, internal |
 | `plate-piece-1`, 64,980 bytes | 0x3FFE46C4, internal |
-| `VocalFxBox`, 976 bytes | 0x3FFC1DA0, internal (static) |
+| `DubVoxBox`, 976 bytes | 0x3FFC1DA0, internal (static) |
 | `PanelInbox`, 112 bytes | 0x3FFBDB60, internal (static) |
 | Internal heap after the core's memory | 132,432 bytes free, largest block 47,092 |
 | Self check: 0xFF-filled memory, every knob at 1, 2000 ms of silence | 88,192 frames, 0 non-zero samples, pass |
@@ -68,7 +68,7 @@ Claude's tests run on the rig of [docs/hardware-testing.md](../hardware-testing.
 
 ## D6 + D7 - controls on the control core, and the box
 
-- [x] **The box plays the core** (Claude), 2026-12-18, `esp32dev` of `492ea60`: codec in, `VocalFxBox::process` with the latest panel each block, codec out; the knobs read on core 0 every 10 ms. Two minutes (idle, then a -20 dBFS sine at a panel of SEND 0.28, TIME 0.99, FEEDBACK 0.45, LEVEL 0, TONE 0, SPACE 0.16, SONG): `errors=0`, `dropouts=0` in all 240 periods. `block_cycles_max` per period 263k to 329k cycles, median 282k: 81 % of the deadline, worst 94 %; the pipeline's block of slack (D4) has not been needed yet.
+- [x] **The box plays the core** (Claude), 2026-12-18, `esp32dev` of `492ea60`: codec in, `DubVoxBox::process` with the latest panel each block, codec out; the knobs read on core 0 every 10 ms. Two minutes (idle, then a -20 dBFS sine at a panel of SEND 0.28, TIME 0.99, FEEDBACK 0.45, LEVEL 0, TONE 0, SPACE 0.16, SONG): `errors=0`, `dropouts=0` in all 240 periods. `block_cycles_max` per period 263k to 329k cycles, median 282k: 81 % of the deadline, worst 94 %; the pipeline's block of slack (D4) has not been needed yet.
 - [x] **Knobs at rest** (Claude), 60 s, nobody touching the panel: every connected channel within ±1 code, conditioned values steady (TIME 0.98/0.99), mode song, no I2C errors. One scan of the eight channels takes 2.7 to 3.1 ms (write, stop, read per channel), within the 10 ms scan.
 - [x] **Interrupts**: I2C bus 0 on core 0, I2S on core 1, the codec's I2C freed after setup; UART0 still on core 1 (D8).
 - [x] **Memory**: internal heap 104,500 B free after start, largest block 47,092 B; stack never used: audio 6,924 of 8,192, console 1,876 of 4,096, control 1,688 of 3,072.

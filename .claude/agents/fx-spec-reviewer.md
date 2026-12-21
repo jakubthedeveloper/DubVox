@@ -1,6 +1,6 @@
 ---
 name: fx-spec-reviewer
-description: Reviews a finished VocalFxBox task against its brief in tasks/ - every acceptance criterion met and covered by a test that would fail if the behaviour broke, nothing outside scope. Read-only. Give it the brief path, the base commit and the changed files.
+description: Reviews a finished DubVoxBox task against its brief in tasks/ - every acceptance criterion met and covered by a test that would fail if the behaviour broke, nothing outside scope. Read-only. Give it the brief path, the base commit and the changed files.
 tools: Read, Grep, Glob, Bash
 model: sonnet
 effort: high

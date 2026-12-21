@@ -1,6 +1,6 @@
 ---
 name: fx-dsp-reviewer
-description: Reviews the signal processing of a finished VocalFxBox task - numerical correctness, stability, clicks, denormals, CPU and memory cost on the ESP32. Read-only. Give it the brief path, the base commit and the changed files.
+description: Reviews the signal processing of a finished DubVoxBox task - numerical correctness, stability, clicks, denormals, CPU and memory cost on the ESP32. Read-only. Give it the brief path, the base commit and the changed files.
 tools: Read, Grep, Glob, Bash
 model: opus
 effort: high

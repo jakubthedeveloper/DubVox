@@ -15,7 +15,7 @@
 #include "device/memory_plan.h"
 #include "device/self_check.h"
 #include "device_config.h"
-#include "panel/vocal_fx_box.h"
+#include "panel/dub_vox_box.h"
 #include "steady_load.h"
 
 namespace {
@@ -31,7 +31,7 @@ fx::controls::PanelInbox inbox;
 // The control step posts to the inbox from the control task.
 fx::device::ControlStep controlStep{inbox};
 // The box is built in place once its memory exists; static storage keeps it in internal RAM.
-std::optional<fx::panel::VocalFxBox> box;
+std::optional<fx::panel::DubVoxBox> box;
 
 // ---- The audio path: whole long-lived objects in static storage (internal RAM, firmware lifetime), built in setup()
 // once their memory exists.
@@ -64,7 +64,7 @@ void reportBootAndSelfCheck(HeapSnapshot before, PsramSnapshot psram, HeapSnapsh
     const auto selfCheck = fx::device::selfCheckThenRestart(box, coreMemory.fxMemory(),
                                                            fx::device::diagnostics::SELF_CHECK_SILENCE_MS);
     fx::device::printBootReport({before, after, psram, coreMemory,
-                                 {"box", sizeof(fx::panel::VocalFxBox), &*box}, {"inbox", sizeof(inbox), &inbox},
+                                 {"box", sizeof(fx::panel::DubVoxBox), &*box}, {"inbox", sizeof(inbox), &inbox},
                                  selfCheck});
 }
 

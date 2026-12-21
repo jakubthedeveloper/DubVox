@@ -12,7 +12,7 @@ After this task TONE is the real filter: a two-pole Butterworth high-pass whose 
 
 ## Specification
 
-**The device, briefly.** VocalFxBox is a tabletop effects box for voice and melodica. The processor produces only the wet signal; the dry voice is analog. Digital path: mono, 44.1 kHz, `float` in -1..1, blocks of 64 frames, the panel arriving once per block before the block (`WetChain::apply(FxParameters)`, then `process`). Wet path: voice -> SEND -> DELAY -> LEVEL -> TONE -> (+) -> output; the voice also goes through a second TONE filter into the reverb.
+**The device, briefly.** DubVoxBox is a tabletop effects box for voice and melodica. The processor produces only the wet signal; the dry voice is analog. Digital path: mono, 44.1 kHz, `float` in -1..1, blocks of 64 frames, the panel arriving once per block before the block (`WetChain::apply(FxParameters)`, then `process`). Wet path: voice -> SEND -> DELAY -> LEVEL -> TONE -> (+) -> output; the voice also goes through a second TONE filter into the reverb.
 
 **TONE (spec).** A high-pass filter on one knob: flat at minimum, turning up cuts more of the low end. The corner goes up to about 2 kHz at maximum (`TONE_AT_KNOB_MAX_HZ`; minimum `TONE_AT_KNOB_MIN_HZ`, 40 Hz; exponential curve in `panel_voicing.cpp`, already there). The slope is chosen by ear; this task builds two poles. It only cuts: no resonance, no boost at any frequency. Smoothing while turning.
 

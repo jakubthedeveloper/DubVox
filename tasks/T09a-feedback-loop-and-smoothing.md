@@ -14,7 +14,7 @@ After this task the delay repeats: FEEDBACK sends the repeats back into the dela
 
 ## Specification
 
-**The device, briefly.** VocalFxBox is a tabletop effects box for voice and melodica. The processor (an ESP32) gets a copy of the voice and produces only the wet signal; the dry voice is analog. Digital path: mono, 44.1 kHz, `float` in -1..1, blocks of 64 frames; the panel arrives once per block, `parametersFor` turns it into `FxParameters`, `WetChain::apply` takes them before the block and `WetChain::process` runs the block. Real time: no allocation, locks or I/O in `process`; buffers come in through `FxMemory`.
+**The device, briefly.** DubVoxBox is a tabletop effects box for voice and melodica. The processor (an ESP32) gets a copy of the voice and produces only the wet signal; the dry voice is analog. Digital path: mono, 44.1 kHz, `float` in -1..1, blocks of 64 frames; the panel arrives once per block, `parametersFor` turns it into `FxParameters`, `WetChain::apply` takes them before the block and `WetChain::process` runs the block. Real time: no allocation, locks or I/O in `process`; buffers come in through `FxMemory`.
 
 **The wet path after this task:**
 

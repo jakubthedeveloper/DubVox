@@ -1,6 +1,6 @@
 ---
 name: fx-dsp-implementer
-description: Implements one VocalFxBox task brief from tasks/ test first, for signal-processing algorithms (delay lines and glide, interpolation, filters, reverb, soft clipping). Give it the brief path and the base commit.
+description: Implements one DubVoxBox task brief from tasks/ test first, for signal-processing algorithms (delay lines and glide, interpolation, filters, reverb, soft clipping). Give it the brief path and the base commit.
 tools: Read, Edit, Write, Bash, Grep, Glob
 model: opus
 effort: high
