@@ -12,7 +12,7 @@ Every number is marked as **calculated** or **measured**. A calculated number ha
 | Test input: direct connection through a reversed DI box | Chosen, not built | [Test input](#test-input-direct-through-a-reversed-di) |
 | Gain stage with a GAIN knob, dry path, DRY switch, summing, VOLUME, output buffer (SPEC section 5) | Assembled; dry path, GAIN and VOLUME checked by ear and by hand (2026-12-16); numbers not measured yet | [Analog board](#analog-board-one-tl074) |
 | CLIP LED | Wired to GPIO22 and driven by the firmware (D10); checked by eye and ear 2026-12-20 | [CLIP LED](#clip-led-decided-2026-12-17) |
-| Wet path through the codec | Measured 2026-12-18: about 35 dB below the dry path at 1 kHz. 2026-12-21: a capacitor of the MIC2 network removed, 20 kΩ at SUM; **fixed**: a third capacitor of that network was the load; wet is −8.0 dB against dry, flat within 0.5 dB from 63 Hz to 16 kHz | [Codec path check](#codec-path-check-2026-12-18) |
+| Wet path through the codec | Measured 2026-12-18: about 35 dB below the dry path at 1 kHz. 2026-12-21: three capacitors left of MIC2 removed, 20 kΩ at SUM; **fixed**: the third of them was the load; wet is −8.0 dB against dry, flat within 0.5 dB from 63 Hz to 16 kHz | [Codec path check](#codec-path-check-2026-12-18) |
 | Hum at the output | 2026-12-20: carried by the codec output itself, from the ESP32's pulsing supply current; a firmware trial with a steady CPU load removes it by ear (13 dB less noise in all, the 100 Hz line gone, 689 Hz 18 dB lower); not in the firmware yet | [Hum](#hum-2026-12-20) |
 
 ## Test input: direct through a reversed DI
@@ -247,8 +247,18 @@ Measurements that split the path, with the codec check firmware playing a 1 kHz 
 - [ ] AC at PRE and at INR (jack side of C13). Expected −7.5 dB between them; much more points to the codec input.
 - [ ] AC at INR against the `in_rms` reported by `tools/codec_check.py`: about 20·log(V_INR / 1 V) dBFS expected at the codec's full scale of about 1 Vrms.
 - [ ] AC at J2 with the wire to the analog board disconnected. The check firmware passes input to output at 0 dB, so about the level at INR is expected.
-- [x] Whether MIC2 is still on the board: the capsule is off since the start of the project (2026-12-20); C20, C23 and the resistors around M2N were still fitted then; one capacitor of this network was removed on 2026-12-21.
-- [ ] Capacitor removed 2026-12-21, codec check not repeated yet. If the loss is at the codec input: remove C23 (SMD: the whole part, not one leg lifted; Jakub cannot lift legs easily, 2026-12-20), then C20 if needed, and repeat the codec check. Without touching the Audio Kit, a lower-impedance send divider (for example 1.2 kΩ and 1.5 kΩ instead of 12 kΩ and 15 kΩ, the same ratio) would drive the load harder; how much it helps depends on the unknown part values, and it loads PRE more. The wet level should rise toward −7.5 dB against dry, flat with frequency, and the 22 kΩ at SUM could go back.
+- [x] Whether MIC2 is still on the board: the capsule is off since the start of the project (2026-12-20); C20, C23 and the resistors around M2N were still fitted then; three capacitors of the group left of MIC2 were removed on 2026-12-21.
+- [x] Done 2026-12-21, see the table of removed capacitors below. The plan was: if the loss is at the codec input: remove C23 (SMD: the whole part, not one leg lifted; Jakub cannot lift legs easily, 2026-12-20), then C20 if needed, and repeat the codec check. Without touching the Audio Kit, a lower-impedance send divider (for example 1.2 kΩ and 1.5 kΩ instead of 12 kΩ and 15 kΩ, the same ratio) would drive the load harder; how much it helps depends on the unknown part values, and it loads PRE more. The wet level should rise toward −7.5 dB against dry, flat with frequency, and the 22 kΩ at SUM could go back.
+
+**Removed from the Audio Kit on 2026-12-21 (Jakub), three capacitors in all**, all in the middle column of the group left of MIC2 (designators not confirmed):
+
+| Order | Position in the column | Effect on the tilt |
+|---|---|---|
+| 1 | Lowest | None |
+| 2 | Second from the bottom | None |
+| 3 | Top | Tilt gone; most likely C20 |
+
+The steps in order:
 
 **Changed 2026-12-21 (Jakub):** one capacitor of the MIC2 network removed from the Audio Kit, and the wet resistor at SUM changed again, from 3.6 kΩ to 20 kΩ (originally 22 kΩ). This lowers the gain of SUM for the wet signal, and for the codec's own noise and hum, by 14.9 dB (calculated). By ear, the signal-to-noise ratio is now good, and the wet path is still a little too quiet. Not measured yet. The removed capacitor is the lowest one in the group left of MIC2 (confirmed by Jakub); its designator in the schematic (C20 or C23) is not known.
 
