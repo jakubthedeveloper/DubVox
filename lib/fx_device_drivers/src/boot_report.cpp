@@ -1,6 +1,7 @@
 #include "boot_report.h"
 
 #include <Arduino.h>
+#include <driver/gpio.h>
 
 #include "device/memory_plan.h"
 #include "device_config.h"
@@ -37,7 +38,10 @@ void printSelfCheck(const SilenceCheck& check) {
 }
 }  // namespace
 
-void startDiagnostics() { Serial.begin(diagnostics::SERIAL_BAUD); }
+void startDiagnostics() {
+    Serial.begin(diagnostics::SERIAL_BAUD);
+    gpio_pullup_en(static_cast<gpio_num_t>(diagnostics::SERIAL_RX_PIN));
+}
 
 void printMemoryError(const char* requestName, HeapSnapshot heapBefore, PsramSnapshot psram) {
     printHeap("before", heapBefore);

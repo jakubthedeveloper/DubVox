@@ -14,7 +14,7 @@ class BoxStage final : public AudioStage {
     BoxStage(fx::panel::DubVoxBox& box, fx::controls::PanelInbox& inbox) : box_(box), inbox_(inbox) {}
     void process(const float* in, float* out, size_t frames) override;
 
-    // The console's w and x.
+    // The console's `wet on` and `wet off`.
     std::atomic<bool>& output() { return output_; }
 
  private:

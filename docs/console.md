@@ -1,6 +1,6 @@
 # Serial console
 
-The box prints what it is doing over its USB serial port, at 115200 baud, and takes a few one-letter commands. Nothing has to be connected for the box to play.
+The box prints what it is doing over its USB serial port, at 115200 baud, and takes a few commands. Nothing has to be connected for the box to play.
 
 ```bash
 make monitor
@@ -8,14 +8,14 @@ make monitor
 
 ## Commands
 
-Send one character; no Enter is needed (the monitor sends each key as it is typed).
+Type the command and press Enter. The monitor does not show what you type. Anything that is not exactly one of these lines is ignored, so stray characters on the serial input cannot change anything; if a command is ignored, press Enter and type it again.
 
-| Key | What it does |
+| Command | What it does |
 |---|---|
-| `s` | prints the status now (the `level` and `panel` lines) |
-| `x` | mutes the box's own output (delay, TONE and reverb). The effects keep running, and the analog dry path is not touched |
-| `w` | turns that output on again (the state at start) |
-| `i` | prints the ESP32's interrupt allocation table (for debugging) |
+| `status` | prints the status now: `console received=...`, the number of serial characters since boot, then the `level` and `panel` lines |
+| `wet off` | mutes the box's own output (delay, TONE and reverb). The effects keep running, and the analog dry path is not touched |
+| `wet on` | turns that output on again (the state at start) |
+| `interrupts` | prints the ESP32's interrupt allocation table (for debugging) |
 
 ## Boot report
 
@@ -44,7 +44,7 @@ panel send=... time=... feedback=... level=... tone=... space=... pedal=... mode
 
 | Field | Meaning |
 |---|---|
-| `wet` | 1: the box's output is on (`w`), 0: muted (`x`) |
+| `wet` | 1: the box's output is on (`wet on`), 0: muted (`wet off`) |
 | `in_peak`, `in_rms` | the codec input over the half second, in dBFS; −120 is exact silence |
 | `other_peak` | the peak of the unused input channel |
 | `clipped` | input samples at full scale |

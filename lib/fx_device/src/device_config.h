@@ -43,6 +43,7 @@ inline constexpr bool SERIAL_OUTPUT = true;
 // The report of the memory at boot and the self check that goes with it.
 inline constexpr bool BOOT_REPORT = SERIAL_OUTPUT;
 inline constexpr uint32_t SERIAL_BAUD = 115200;
+inline constexpr int SERIAL_RX_PIN = 3;  // U0RXD, from the USB bridge
 // How much silence the boot self check feeds the box.
 inline constexpr uint32_t SELF_CHECK_SILENCE_MS = 2000;
 static_assert(SELF_CHECK_SILENCE_MS >= 100 && SELF_CHECK_SILENCE_MS <= 10000,
