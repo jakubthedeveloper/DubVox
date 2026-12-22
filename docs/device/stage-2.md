@@ -73,4 +73,22 @@ Claude's tests run on the rig of [docs/hardware-testing.md](../hardware-testing.
 - [x] **Interrupts**: I2C bus 0 on core 0, I2S on core 1, the codec's I2C freed after setup; UART0 still on core 1 (D8).
 - [x] **Memory**: internal heap 104,500 B free after start, largest block 47,092 B; stack never used: audio 6,924 of 8,192, console 1,876 of 4,096, control 1,688 of 3,072.
 - Every boot glides from the inbox's default panel to the knobs' panel (the audio task starts first); silent, since the memory is empty, and within the CPU slack. To change in the shipped build (D8).
-- [ ] **Jakub's ear tests** (DEVICE_PLAN section 6).
+- [x] **Jakub's ear tests** (DEVICE_PLAN section 6): done; recorded on 2026-12-22.
+
+## D9 - steady CPU load against the hum
+
+- [x] **The hum** (Claude, recording; Jakub, by ear), 2026-12-20: 689 Hz is 40 dB lower and 100 Hz 11 dB lower than without the fix; Jakub chose this sound. Details in [the brief](../../tasks/D09-steady-cpu-load.md) and [docs/analog](../analog/README.md#hum-2026-12-20).
+- **Cost:** the audio core's worst block went up by about 12 points of the deadline: 105.1 % in two minutes, 129.4 % in five minutes while TIME was turned end to end. No dropouts and no errors: the one block of slack absorbs it. The margin is gone until the plate moves to core 0 (DEVICE_PLAN D11).
+
+## D10 - the CLIP LED
+
+- [x] **The LED** (Jakub, by eye and ear; Claude, serial), 2026-12-20: dark at rest, lights on a loud input, goes out shortly after, no click; no dropouts, no errors ([the brief](../../tasks/D10-clip-led.md)).
+
+## The wet level
+
+- [x] **Fixed** (Jakub, removing a capacitor of the microphone network; Claude, codec check), 2026-12-21: wet is −8.0 dB against dry, flat within 0.5 dB from 63 Hz to 16 kHz ([docs/analog](../analog/README.md#codec-path-check-2026-12-18)).
+
+## Not done
+
+- The 10-minute soak and the digital checks of D8.
+- The plate on core 0 (D11).

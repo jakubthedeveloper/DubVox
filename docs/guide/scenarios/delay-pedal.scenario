@@ -4,7 +4,7 @@ length 12
 target box
 input vowel 220 at 0.2 for 10
 set SEND 0.8
-set TIME 0.3
+set TIME 0.7
 set LEVEL 1
 set FEEDBACK 0.5
 set PEDAL 1

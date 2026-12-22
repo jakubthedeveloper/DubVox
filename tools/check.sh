@@ -1,7 +1,7 @@
 #!/usr/bin/env bash
 # Runs every check of the project and prints a short summary, from any folder:
 #
-#   tools/check.sh            no hardware headers in the core and device logic, native tests, pending panel tests, the render, bench, esp32dev, pot_check and device bench builds, the hot code check
+#   tools/check.sh            no hardware headers in the core and device logic, native tests, pending panel tests, the render, bench, esp32dev (normal and quiet), pot_check and device bench builds, the hot code and quiet build checks
 #   tools/check.sh --bench    the same, then one run of the host performance check
 #   tools/check.sh --native   only the native tests (quick check during a task)
 #
@@ -80,7 +80,7 @@ else
     echo "pending (failures expected while FX_PENDING_UNTIL marks are left): $(testSummary "$logs/pending.log")"
 fi
 
-for env in render bench esp32dev pot_check device_bench; do
+for env in render bench esp32dev esp32dev_quiet pot_check device_bench; do
     runBuild "$env" || status=1
 done
 
@@ -96,6 +96,9 @@ runHotCodeCheck() {
     return 1
 }
 runHotCodeCheck || status=1
+
+# The quiet firmware carries no serial messages (tools/quiet_build_check.sh).
+tools/quiet_build_check.sh || status=1
 
 if [[ "$mode" == bench ]]; then
     if .pio/build/bench/program --runs 1 >"$logs/bench.log" 2>&1; then

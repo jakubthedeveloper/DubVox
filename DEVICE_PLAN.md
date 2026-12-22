@@ -1,6 +1,6 @@
 # Device - task plan
 
-Draft 0.2, 2026-12-18, after the architect's review. A plan for the firmware that runs the FX core on the box: the codec, the control converter, the two CPU cores, the memory, and the tests on the hardware. It starts with stage 2 of [SPEC.md](SPEC.md) (section 10); later stages add their sections here. The hardware-free core is planned in [FX_CORE_PLAN.md](FX_CORE_PLAN.md), and this plan builds on its seams (section 4.5) and on what it takes from RudeBox (section 8.2). Points marked **(proposal)** are not confirmed yet. Platform facts cited as "FACTS" are rows of [docs/platform/FACTS.md](docs/platform/FACTS.md).
+Draft 0.3, 2026-12-22. A plan for the firmware that runs the FX core on the box: the codec, the control converter, the two CPU cores, the memory, and the tests on the hardware. It starts with stage 2 of [SPEC.md](SPEC.md) (section 10); later stages add their sections here. The hardware-free core is planned in [FX_CORE_PLAN.md](FX_CORE_PLAN.md), and this plan builds on its seams (section 4.5) and on what it takes from RudeBox (section 8.2). D1 to D4, D6, D7, D9 and D10 are done, D5 is dropped, D8 and D11 are not done. Points marked **(proposal)** are not confirmed yet. Platform facts cited as "FACTS" are rows of [docs/platform/FACTS.md](docs/platform/FACTS.md).
 
 ## 1. Scope
 
@@ -10,13 +10,13 @@ In scope here:
 
 - memory for the core on the device: the delay in PSRAM, the plate, the box and the inbox in internal RAM;
 - the CPU budget of the whole chain on the ESP32, and the fixes it may need (FX_CORE_PLAN 4.5);
-- audio in and out: I2S and the ES8388, codec samples to `float` and back, and the measured I/O latency taken into the delay time (SPEC section 6, Delay);
+- audio in and out: I2S and the ES8388, codec samples to `float` and back, and the measured I/O latency;
 - controls: the ADS7830 on the control core, `PanelReader`, `PanelInbox` to the audio core;
 - the box firmware in `src/main.cpp` putting these together;
 - a test console over serial, so the box can be tested on the rig without hands on the panel;
 - the tests Claude runs on the rig (section 5) and the checklist Jakub runs by hand (section 6).
 
-Out of scope: the pedal channel (T18, waits for the pedal), the CLIP LED driver until the LED is wired (its GPIO is not chosen yet; the clip flag is tested over serial), the 4.5 kHz loop low-pass (confirmed by ear on the device on 2026-12-19, nothing left to do), the enclosure and the rehearsal tuning (stage 5).
+Out of scope: the 4.5 kHz loop low-pass (confirmed by ear on the device on 2026-12-19, nothing left to do), the enclosure and the rehearsal tuning (stage 5). The pedal channel (T18) and the CLIP LED driver (D10) were out of scope at first and are built now.
 
 ## 2. Working rules
 
@@ -35,7 +35,6 @@ lib/fx_device_drivers/       thin drivers, esp32 only (library.json "platforms":
                              AudioPort (I2S + ES8388), ControlBus (ADS7830), CoreMemory, Console
 src/main.cpp                 the box: setup and the two tasks, orchestration only
 tools/device_bench/          the on-device CPU bench firmware (env device_bench)
-tools/rig/                   the scripts Claude runs on the rig, sharing the preflight of tools/codec_check.py
 test/test_device/            native tests of lib/fx_device
 ```
 
@@ -100,7 +99,7 @@ Rig test (Claude): the codec check on the codec check firmware and on the D4 fir
 
 D4 done 2026-12-18 (docs/device/stage-2.md): sound in and out through a 250 ms bypass, the console, a round trip of 7.74 ms beyond the delay (320 frames of I2S, one block of slack, plus about 0.48 ms of codec), the same on every boot and whatever `setup()` takes. Closed with only the latency fix after round 2 of review, by Jakub's decision to reach the ear tests sooner; its open minor findings are listed in the brief's log for D7.
 
-**D5. I/O latency in the delay time.** A core task (level 1, `fx-dsp-reviewer`). SPEC section 6, Delay: the repeat comes at the TIME that is set, measured from the input, so the delay line is shorter by the I/O latency. FX_CORE_PLAN T8 and section 7.1 leave `IO_LATENCY_MS` to the first delay task after stage 2 measures it. `PanelVoicing` takes `IO_LATENCY_MS` (D4's measurement) off the delay time; the `box` render target delays its output by the same amount, so renders still show the repeat at TIME; a `static_assert` keeps the shortest TIME above the latency. Rig test (Claude): with the D7 console, the first repeat in a recording arrives at TIME from the input, within one block.
+**D5. I/O latency in the delay time.** Dropped on 2026-12-22: the measured 7.74 ms do not matter for a delay or a reverb, and SPEC no longer asks for the compensation.
 
 **D6. Controls on the control core.** `ControlBus` reads the eight ADS7830 channels on I2C bus 0 (SDA GPIO23, SCL GPIO18, as `tools/pot_check/main.cpp`; the codec is on `TwoWire(1)`, GPIO33/32, and only at setup), one read per channel per scan every `CONTROL_SCAN_MS` (the core's conditioning does the smoothing; not the pot check's average of eight), the command byte from `Ads7830Command`. It gives the raw codes to `PanelReader` and posts the `PanelState` to `PanelInbox`. The control task runs on core 0, blocks with `vTaskDelayUntil`, and calls `Wire.begin` inside the task so the I2C interrupt is allocated there (to check with `esp_intr_dump()`). The audio core never touches I2C (FX_CORE_PLAN 4.3). A failed read keeps the last panel and counts the error. Native tests: `Ads7830Command` for all eight channels against datasheet table 2. Rig test (Claude, serial only, nobody touching the panel): the console prints the raw codes and the conditioned panel for 60 s; each knob holds within ±1 code and its conditioned value does not move; the mode switch reads as one mode; the I2C error count stays 0; one scan's time on the bus is under its budget (about 0.8 ms per scan of single reads, FACTS, ADS7830). Turning the knobs is Jakub's test.
 
@@ -125,7 +124,7 @@ D6 and D7 done 2026-12-18 as one task (tasks/D06-controls-and-the-box.md, docs/d
 - SEND at 0 and SPACE at 0: the output is exact zeros;
 - 10 minutes of the `loud` generated input with random panel jumps from the console: the slowest audio block stays under the deadline with the control task, the drivers and the console running (the realistic version of D2), no I2S error, no NaN;
 - a tail decaying for 30 s into exact zeros with no slow blocks (the denormal check of FX_CORE_PLAN 4.5);
-- **no pop after digital silence** (from T6a): a burst, a wait until the output is exact zeros, another burst; the recording shows no step at the start of the second burst. Provisional until the wet level fault is fixed (section 5).
+- **no pop after digital silence** (from T6a): a burst, a wait until the output is exact zeros, another burst; the recording shows no step at the start of the second burst. The wet level fault was fixed on 2026-12-21.
 
 Each task's rig results are written to the checklist with the date and the firmware commit.
 
@@ -143,9 +142,9 @@ D9 ships an idle callback on both cores, in IRAM, that spins 1,000 passes before
 
 The rig is in [docs/hardware-testing.md](docs/hardware-testing.md): the box on USB serial, the ZEDi-10 as the sound card, USB out 1-2 → mixer channel 3 → aux → reversed DI → box input; box output → mixer channel 1 → USB in 1.
 
-- **Before every series:** the devices (`lsusb`, `/dev/ttyUSB0`, `aplay -l`) and the whole signal path (a sine through USB → mixer → box → mixer → USB). `tools/codec_check.py` does both; the rig scripts of `tools/rig/` reuse its preflight. A failed preflight stops the series and is reported, not worked around.
+- **Before every series:** the devices (`lsusb`, `/dev/ttyUSB0`, `aplay -l`) and the whole signal path (a sine through USB → mixer → box → mixer → USB). `tools/codec_check.py` does both; other rig scripts reuse its preflight. A failed preflight stops the series and is reported, not worked around.
 - **Safe levels:** the test signal stays at or below -6 dBFS at the USB output (the box input has no clamp); the aux send of channel 1 stays down (no loop).
-- **Safe listening:** random panel jumps reach CHAOS feedback; once the wet fault is fixed they give a full-scale wet output. During Claude's soaks the mixer's monitor and headphone outputs stay down (CONTRIBUTING, Safety). The checklist line of each soak records it.
+- **Safe listening:** random panel jumps reach CHAOS feedback and give a full-scale wet output. During Claude's soaks the mixer's monitor and headphone outputs stay down (CONTRIBUTING, Safety). The checklist line of each soak records it.
 - **What the rig can measure:** through the analog path, the relative things: latency, response and gain of the wet path against the dry path, noise against the codec check, steps and pops in a recording. On the box's own meters (D7 console), the absolute digital things: input peak, clip flag, exact zeros, block times. The rig cannot drive the codec near full scale: -20 dBFS at USB gives -41 dBFS RMS at the codec (docs/analog/README.md, codec path check), so about -24 dBFS peak at the -6 dBFS cap.
 - **What Claude cannot do on the rig:** turn a knob, flip a switch, plug the pedal, look at an LED, solder, or judge a sound. Those are in section 6. The console override replaces the knobs for the tests above; it does not test the knobs themselves.
 - **Known fault, fixed on 2026-12-21** (docs/analog/README.md: now −8.0 dB and flat; the text below is the state before)**:** the wet path returns about 35 dB below the dry path, with a low-frequency tilt, from the analog wiring after the codec (docs/analog/README.md, codec path check). It does not stop D1-D8: their rig tests compare the firmware with the codec check firmware in the same series, or measure digitally. The stage's "level accepted" waits for Jakub's fix (section 6), after which Claude repeats the codec check, the D4 A/B and the D8 pop test.
@@ -154,12 +153,12 @@ The rig is in [docs/hardware-testing.md](docs/hardware-testing.md): the box on U
 
 Each item is written into the checklist with its result when it is done. None blocks a task; all block the stage 2 pull request.
 
-1. **The wet level fault:** find where the codec output reaches the analog board (earphone jack J2 or the power amplifier output), and check the 1 µF and 22 kΩ at the SUM input (docs/analog/README.md). After the fix, Claude repeats its analog measurements.
+1. **The wet level fault (done 2026-12-21):** find where the codec output reaches the analog board (earphone jack J2 or the power amplifier output), and check the 1 µF and 22 kΩ at the SUM input (docs/analog/README.md). After the fix, Claude repeats its analog measurements.
 2. **Knobs by hand** with the D7 firmware: each of SEND, TIME, FEEDBACK, LEVEL, TONE, SPACE does what the panel says, over its whole range, without steps or zipper noise; the SONG/CHAOS switch changes the mode.
 3. **Noise and level by ear** (stage 2 "done when"): with the SM58 at rehearsal volume, the wet path is clean and loud enough, with no hum or whine from the ESP32, at the GAIN setting he uses.
 4. **The analog items left from stage 1** (docs/analog/README.md, "To check on the board" and "To measure"): DC at the codec send node, GAIN at its ends, DRY switch click, the DI's model and ratio, the codec input bias.
 5. **Switch-on and switch-off** of the box with the mixer channel up a little: no thump worse than a normal pedal (docs/analog/README.md, not verified).
-6. **The CLIP LED, once wired:** the analog check against the -3 dBFS threshold and the 150 ms hold (docs/analog/README.md checklist).
+6. **The CLIP LED (wired and checked by eye 2026-12-20; the threshold check is left):** the analog check against the -3 dBFS threshold and the 150 ms hold (docs/analog/README.md checklist).
 
 ## 7. The stage checklist
 
@@ -167,12 +166,12 @@ Each item is written into the checklist with its result when it is done. None bl
 
 ## 8. Branch
 
-`firmware/stage-2-device`, from `main` after PR #10. One branch for the stage; each task commits its rounds there, as in the core plan. A draft pull request may be opened earlier for review, only on Jakub's word.
+The stage was built on `firmware/stage-2-device` and is merged into `main`.
 
 ## 9. Open questions
 
-- **One build or a separate rig build (Jakub decides).** The console in every build, switched on at run time, or only in an `esp32dev_rig` environment. The architect prefers one build, so the box measured in D7 and D8 is the box that ships; FX_CORE_PLAN 8.2 asks for serial diagnostics off by default, which a run-time switch keeps.
+- **One build (decided 2026-12-22):** the console is in the box firmware; the `esp32dev_quiet` environment builds it without any serial output ([docs/console.md](docs/console.md#building-without-the-console)).
 - **16-bit samples (proposal).** The rig's input noise, -74 dBFS from the mixer and the DI, is about 20 dB above the converter's floor (ADC 95 dB dynamic range, FACTS, ES8388), so no measurement on this rig can show 24-bit helping. 16-bit stays; whether 24-bit is ever tried, in the final box by ear, is Jakub's call.
 - The CPU target of D3 (70 % of the deadline for the slowest block): proposal, agreed by the architect.
 - **Decided (Jakub, 2026-12-18):** the plate may run a few milliseconds late, so moving it to the control core is allowed (D3 step 5) and preferred over changing the tank's sound (half rate, fewer taps).
-- The CLIP LED GPIO and resistor: Jakub's choice when he wires it (docs/analog/README.md); a short task then. GPIO16, and probably GPIO17, are taken by the PSRAM since D1 (FACTS).
+- **Decided:** the CLIP LED is on GPIO22 with 680 Ω (docs/analog/README.md). GPIO16, and probably GPIO17, are taken by the PSRAM since D1 (FACTS).

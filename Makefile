@@ -7,7 +7,7 @@ RENDER := .pio/build/render/program
 RUNS ?= 3
 
 .DEFAULT_GOAL := help
-.PHONY: help build box pot-check upload-pot-check upload-codec-check codec-check device-bench monitor test test-pending check bench \
+.PHONY: help build box box-quiet pot-check upload-pot-check upload-codec-check codec-check device-bench monitor test test-pending check bench \
         render-tool renders render candidates clean
 
 help: ## List the targets
@@ -24,6 +24,9 @@ box: ## Build and upload the box firmware (esp32dev)
 
 pot-check: ## Build the potentiometer check firmware
 	pio run -e pot_check
+
+box-quiet: ## Build and upload the box firmware with no serial output
+	pio run -e esp32dev_quiet -t upload
 
 device-bench: ## Build and upload the on-device CPU bench
 	pio run -e device_bench -t upload

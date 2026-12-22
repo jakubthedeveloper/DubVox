@@ -1,13 +1,13 @@
 # SPACE (reverb)
 
-SPACE adds a room around your sound. At the bottom of the knob there is no reverb at all. Turn it up and the reverb gets both louder and longer, in one move. The reverb is a soft wash, a little rounded off at the top end so that "s" and "th" sounds do not turn harsh in it.
+SPACE adds a room around your sound. At the bottom of the knob there is no reverb at all. Turn it up and the reverb gets louder. Its length does not change: it is always the long one. The reverb is a soft wash, a little rounded off at the top end so that "s" and "th" sounds do not turn harsh in it.
 
 Every picture below shows what goes in on top and what comes out below, on the same time axis. Only the box's own sound comes out, not your dry voice, so in most pictures you see the reverb alone (SEND at 0, TONE at the bottom). The input is a sung "ah" at 220 Hz for 1.2 s, and the pictures are 6 s long so you can see the tails.
 
 ## How to play it
 
 - **SPACE at the bottom:** no reverb. Nothing is added, not even a faint tail.
-- **SPACE turned up:** the reverb grows louder and its tail grows longer. The tail is about half a second at the bottom of the travel and nearly two seconds at the top.
+- **SPACE turned up:** the reverb grows louder. The tail dies away at the same rate at every setting, by 60 dB in about 1.9 s; a quiet setting just sinks below hearing sooner.
 - **The lower half of the knob is gentle.** The level follows a curve, so small turns near the bottom add only a little room, and most of the loudness comes in the upper half.
 - **SPACE moves smoothly.** You can turn it as fast as you like. The reverb follows your hand over about a tenth of a second, so there is no click.
 
@@ -17,19 +17,19 @@ SPACE works with your voice or melodica even when SEND is at 0: the reverb does 
 
 First SPACE at 0.3.
 
-![SPACE at 0.3: a faint, short room](img/reverb-ah-03.svg)
+![SPACE at 0.3: a faint room](img/reverb-ah-03.svg)
 
-Notice how small the output is, a thin line next to the input, and how soon it is gone after the voice stops.
+Notice how small the output is, a thin line next to the input.
 
 SPACE at 0.6.
 
-![SPACE at 0.6: a clear room that fades within a second or so](img/reverb-ah-06.svg)
+![SPACE at 0.6: a clear room](img/reverb-ah-06.svg)
 
-Notice that the output is several times taller than at 0.3 and that it lasts a little longer after the voice stops.
+Notice that the output is several times taller than at 0.3, with the same shape.
 
 SPACE at the top.
 
-![SPACE at 1: a full, long room](img/reverb-ah-1.svg)
+![SPACE at 1: a full room](img/reverb-ah-1.svg)
 
 Notice that the output is the tallest here and that it swells while the voice sounds and then dies away slowly after it stops.
 

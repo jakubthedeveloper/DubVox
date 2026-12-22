@@ -3,7 +3,7 @@ length 6
 target box
 input vowel 220 at 0.2 for 5.6
 set SEND 1
-set TIME 0.3
+set TIME 0.7
 set LEVEL 1
 set FEEDBACK 0.5
 set SPACE 0

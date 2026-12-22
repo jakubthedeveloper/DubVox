@@ -30,6 +30,7 @@ Mixer settings:
 - **No loop:** on channel 1 (the box output), turn the aux send that feeds the box all the way down. Otherwise box output → aux → box input is a feedback loop ([docs/analog](analog/README.md#test-setup-with-a-mixer)).
 - **Send level low** before connecting, and brought up while watching the level: the box input has no clamp ([Protection](analog/README.md#protection)). `tools/codec_check.py` refuses a test level above −6 dBFS.
 - The levels were only set roughly (about the middle). Absolute levels in a report say little; the codec check measures the wet path against the dry path, so the mixer's gain cancels out.
+- For a continuous test tone by hand: `tools/tone.sh [frequency_hz] [level_dbfs] [channel]` (1 kHz at −20 dBFS on USB output 1 by default).
 - **DRY switch on** for the codec check: the dry path is its reference. With DRY off the script still runs, but reports the wet path only in absolute terms, mixer included.
 
 ## Before every series
@@ -84,4 +85,4 @@ Output, in `renders/codec-check/` (git-ignored): `report.txt`, `wet-response.svg
 
 Results go to [docs/analog/README.md](analog/README.md#codec-path-check-2026-12-18), with the date.
 
-The box keeps the check firmware afterwards. Flash the firmware needed next (for example `make build` and `pio run -e esp32dev -t upload`).
+The box keeps the check firmware afterwards. Flash the box firmware again with `make box`.

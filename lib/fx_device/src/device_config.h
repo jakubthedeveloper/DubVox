@@ -32,10 +32,16 @@ inline constexpr bool STEADY_CPU_LOAD = true;
 inline constexpr uint32_t IDLE_SPIN_NOPS = 1000;
 static_assert(IDLE_SPIN_NOPS >= 1 && IDLE_SPIN_NOPS <= 100000, "the idle spin is 1 to 100,000 nops");
 
-// Serial diagnostics are off unless a category is switched on here.
+// Serial diagnostics, switched per category. The build flag FX_NO_SERIAL (env esp32dev_quiet, `make box-quiet`) switches
+// them all off: the serial port is then never opened.
 namespace diagnostics {
+#ifdef FX_NO_SERIAL
+inline constexpr bool SERIAL_OUTPUT = false;
+#else
+inline constexpr bool SERIAL_OUTPUT = true;
+#endif
 // The report of the memory at boot and the self check that goes with it.
-inline constexpr bool BOOT_REPORT = true;
+inline constexpr bool BOOT_REPORT = SERIAL_OUTPUT;
 inline constexpr uint32_t SERIAL_BAUD = 115200;
 // How much silence the boot self check feeds the box.
 inline constexpr uint32_t SELF_CHECK_SILENCE_MS = 2000;
@@ -43,7 +49,7 @@ static_assert(SELF_CHECK_SILENCE_MS >= 100 && SELF_CHECK_SILENCE_MS <= 10000,
               "the self check needs 100 to 10000 ms of silence");
 
 // The console: commands in, one status line per report period out. With it off the audio runs and nothing is printed.
-inline constexpr bool CONSOLE = true;
+inline constexpr bool CONSOLE = SERIAL_OUTPUT;
 inline constexpr int CONSOLE_TASK_CORE = 0;
 inline constexpr unsigned CONSOLE_TASK_PRIORITY = 2;
 static_assert(CONSOLE_TASK_CORE == 0 || CONSOLE_TASK_CORE == 1, "the ESP32 has cores 0 and 1");

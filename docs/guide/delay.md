@@ -6,13 +6,19 @@ Every picture below shows what goes in on top and what comes out below, on the s
 
 ## How to play it
 
-- **SEND** sets how much of your sound goes into the delay. The pedal works from `PEDAL_MIN` (0 unless it was changed) up to this value.
+- **SEND** sets how much of your sound goes into the delay. The pedal works from `PEDAL_MIN` (0 unless it was changed) up to this value. The knob acts fast at the start and gently near the top (see [the SEND curve](#the-send-curve)).
 - **TIME** sets the time between a sound and its repeat, from 1.5 s with the knob turned all the way down to 50 ms with it turned all the way up, like the speed of a tape.
 - **FEEDBACK** sets how many times a repeat comes back. At the bottom you hear one repeat. Turn it up for more repeats.
 - **LEVEL** sets how loud the repeats are. It never boosts above the original.
 - **SONG / CHAOS** changes what the top of FEEDBACK does (see below).
 
 The low end of what goes into the delay is cut a little (below about 80 Hz), so the repeats do not get muddy.
+
+## The SEND curve
+
+SEND is not a straight line. Most of the change happens in the lower half of the knob: at a quarter of its travel 40 % already goes into the delay, at half 74 %, at three quarters 90 %. The top half is for fine control. The pedal moves between `PEDAL_MIN` and the value this curve gives.
+
+![The SEND knob curve: steep up to the middle of the knob, then flatter, against a straight line](../img/send-curve.svg)
 
 ## One repeat
 
