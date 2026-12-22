@@ -6,7 +6,7 @@
 
 namespace fx::dsp {
 // The fractional read of a delay line: the straight line between the two frames around the read point. The one
-// interpolator of the tape for now; a cubic interpolator may replace this one behind the same three names.
+// interpolator of the tape (T10: a cubic one was compared and not kept); another would sit behind the same three names.
 class LinearInterpolator {
  public:
     // The frames read beyond the two around the read point, older than the older one and newer than the newer one.

@@ -5,7 +5,7 @@ target box
 input melodica 330 at 0.2 for 0.4
 input melodica 440 at 3 for 0.4
 set SEND 0.8
-set TIME 0.45
+set TIME 0.55
 set LEVEL 0.8
 set MODE CHAOS
 set FEEDBACK 1

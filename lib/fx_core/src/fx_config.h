@@ -237,7 +237,8 @@ static_assert(OUTPUT_SOFT_CLIP_KNEE + (OUTPUT_CEILING - OUTPUT_SOFT_CLIP_KNEE) <
 }  // namespace fx::output
 
 namespace fx::plate {
-// The decay time (T60) at each end of SPACE, on a straight line between them; tank decay gains of about 0.01 and 0.27.
+// Decay times (T60). SPACE sets only the level: the box always uses the longest (spec section 6). The shortest is where
+// SPACE started from until 2026-12-18; the plate is still tested over the whole range. Tank decay gains about 0.01 and 0.27.
 inline constexpr float PLATE_DECAY_AT_SPACE_MIN_S = 0.55f;
 static_assert(PLATE_DECAY_AT_SPACE_MIN_S >= 0.1f && PLATE_DECAY_AT_SPACE_MIN_S <= 20.0f,
               "PLATE_DECAY_AT_SPACE_MIN_S must be between 0.1 and 20");
@@ -424,13 +425,12 @@ static_assert(PLATE_OUTPUT_GAIN > 0.0f && PLATE_OUTPUT_GAIN <= 1.0f, "PLATE_OUTP
 
 namespace fx::controls {
 // How often the control core reads the panel. One ADS7830 read is about 100 us at 400 kHz, so 8 single reads take
-// about 0.8 ms of bus time; stage 3 reads each channel once or twice per scan, not 8 times (6.4 ms).
+// about 0.8 ms of bus time; each channel is read once per scan.
 inline constexpr float CONTROL_SCAN_MS = 10.0f;
 static_assert(CONTROL_SCAN_MS >= 1.0f && CONTROL_SCAN_MS <= 50.0f, "CONTROL_SCAN_MS must be between 1 and 50");
 
 // A fast turn of a knob arrives within this (to within 1 %). 160 ms from a model of a noisy 10 s turn: the worst
-// output step is 1.40 codes per scan at 80 ms, 1.07 at 120, 0.87 at 160 and 0.74 at 200. To be checked by ear in
-// stage 3, where fewer noisy reads may let it come down.
+// output step is 1.40 codes per scan at 80 ms, 1.07 at 120, 0.87 at 160 and 0.74 at 200.
 inline constexpr float KNOB_SMOOTHING_MS = 160.0f;
 static_assert(KNOB_SMOOTHING_MS >= 2.0f * CONTROL_SCAN_MS && KNOB_SMOOTHING_MS <= 400.0f,
               "KNOB_SMOOTHING_MS must be between 2 scans and 400");
@@ -445,7 +445,7 @@ inline constexpr int SWITCH_LOW_BELOW_CODE = 85;
 static_assert(SWITCH_LOW_BELOW_CODE >= 16 && SWITCH_LOW_BELOW_CODE < SWITCH_HIGH_ABOVE_CODE &&
                   SWITCH_HIGH_ABOVE_CODE <= 239,
               "the switch thresholds must be between 16 and 239, the low one below the high one");
-// Which polarity of the switch is CHAOS (a proposal until the switch is wired).
+// Which polarity of the switch is CHAOS.
 inline constexpr bool MODE_CHAOS_AT_HIGH_CODE = true;
 
 // The expression pedal's codes at the two ends of its travel. Measured on the box 2026-12-22: 75 at the heel, 196 at

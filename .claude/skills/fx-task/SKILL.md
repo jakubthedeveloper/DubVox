@@ -19,7 +19,7 @@ You are the **orchestrator**. You know the whole project; the agents you dispatc
 3. Check the brief with one question: could someone who has never seen this repository do the task from the brief alone? Fill each gap you find. When the task touches the hardware seams, memory or the CPU budget, have `fx-architect` check the Interfaces and Specification sections first.
 4. Show Jakub the goal, the criteria and the agent choice, and wait for his go-ahead, unless he said in this conversation to run without stopping.
 
-Done when the brief has an approved go-ahead and you are on the task's branch from section 9 of the plan (create it from the base if it does not exist).
+Done when the brief has an approved go-ahead and you are on a branch named `<area>/<topic>` for the task (create it from the base if it does not exist).
 
 ## 2. Run the rounds
 
@@ -45,4 +45,4 @@ When the brief's **Sound guide** section is not "none", dispatch `fx-guide-write
 
 ## 4. Close
 
-Report to Jakub in a few lines: what now works, the criteria and their tests, the link to the guide page, minor findings left open, `OUTSIDE SCOPE` notes worth a decision. Ask whether to commit; commit only on his yes, with the brief, its log and the guide page in the same commit.
+Report to Jakub in a few lines: what now works, the criteria and their tests, the link to the guide page, minor findings left open, `OUTSIDE SCOPE` notes worth a decision. Commit the finished task on its branch without asking, with the brief, its log and the guide page in the same commit; push only on his yes.

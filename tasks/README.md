@@ -6,7 +6,7 @@ The firmware is built task by task from [FX_CORE_PLAN.md](../FX_CORE_PLAN.md) (t
 
 Decided, written into the specification, not yet in the code. Check this list before writing a brief. The task that applies a change removes its entry.
 
-- Sound guide pages out of date (decided on 2026-12-19, written into the specification): `docs/guide/tone.md` still says TONE only ever cuts, and TONE now has a resonance; `docs/guide/reverb.md` still says SPACE makes the reverb louder and longer, and its pictures at SPACE 0.3, 0.6 and 1 use the old tail lengths. Rewrite the text and render the pictures again (`fx-guide-writer`).
+None at the moment.
 
 ## Files
 
@@ -35,7 +35,7 @@ Decided, written into the specification, not yet in the code. Check this list be
 4. The reviewers named in the brief review in parallel; `fx-architect`, when named, reviews after `fx-dsp-reviewer` with its checked points. The architect's verdict is its own: the orchestrator never sets it aside without Jakub.
 5. Blocking findings go back to the same implementer, then steps 3 and 4 repeat, at most three rounds. A repeat round goes only to the reviewers that had blocking findings, and they check only the diff from the previous round.
 6. For a feature a musician can hear, `fx-guide-writer` writes its sound guide page.
-7. The orchestrator records the rounds in the brief's log and reports to Jakub with a link to the guide page. Commits happen only on his word.
+7. The orchestrator records the rounds in the brief's log and reports to Jakub with a link to the guide page. A finished task is committed on its branch without asking; pushing needs his word.
 
 ## Pending tests
 

@@ -1,6 +1,6 @@
 # DubVoxBox - specification
 
-Draft 0.7, 2026-12-16. Points marked **(proposal)** are not confirmed by Jakub yet. Numbers are a starting point for tuning by ear.
+Draft 0.8, 2026-12-22. Points marked **(proposal)** are not confirmed by Jakub yet. Numbers are a starting point for tuning by ear.
 
 ## 1. Goal
 
@@ -20,7 +20,7 @@ The panel is a creative tool, like on the Sirenotron: you can experiment without
 ## 3. Hardware base
 
 - RudeBox: ESP32 Audio Kit V2.2 (ESP32-A1S, ES8388), ADS7830 8-channel converter over I2C, potentiometers on the panel, an LED. Base code: https://github.com/jakubthedeveloper/RudeBox
-- Power: 9 V DC input, a 5 V DC converter inside, both voltages available (from memory, to be checked in stage 0).
+- Power: 9 V DC input, a 5 V DC converter inside, both voltages available (measured 2026-12-20: 8.85 V at the op amp, 5.14 V from the converter).
 - The pad circuit goes out. The built-in microphone must stay removed (it shares the codec input with LINE IN).
 - External passive DI boxes on the input (reversed) and on the output. Moving them into the enclosure is out of scope for now.
 
@@ -39,7 +39,7 @@ voice -> SEND -> DELAY -> LEVEL -> TONE -+--------------------> (+) -> soft clip
                                               ^
 voice -> TONE --------------------------------+
 
-send = PEDAL_MIN + pedal * (SEND - PEDAL_MIN)        (pedal = 1.0 when unplugged)
+send = PEDAL_MIN + pedal * (curve(SEND) - PEDAL_MIN) (pedal = 1.0 when unplugged; the curve: section 6)
 ```
 
 - The pedal changes only the delay input. The reverb always gets the voice.
@@ -70,7 +70,6 @@ General: mono, 44.1 kHz, wet only at the output, analog bypass in the codec disa
 - TIME by knob only, no tap tempo.
 - TIME works like tape: while the time changes, the repeats change pitch, and the change glides with inertia. No sudden jumps. It is modelled on a tape motor: the tape speed glides with inertia and the delay time follows from it, so the pitch of the repeats moves by the ratio of the speeds, whatever the absolute time. The glide time is a constant in the firmware configuration.
 - Time range 50 ms to 1.5 s to start with, set in the firmware configuration.
-- The time you hear is the time that is set: the latency of the codec and the audio buffers is subtracted from the internal delay.
 - The TIME knob is a SPEED knob (decided on 2026-12-19, after a trial that began on 2026-12-18): long times at the minimum and short times at the maximum. The curve is exponential to start with.
 - FEEDBACK in two modes:
   - SONG: maximum 0.95 to start with.
@@ -78,6 +77,10 @@ General: mono, 44.1 kHz, wet only at the output, analog bypass in the codec disa
   - CHAOS: feedback may go above the SONG limit, so the delay can self-oscillate like the current delay. Switching back to SONG brings the feedback down on its own and the tails fade out.
 - SONG/CHAOS is a switch.
 - A low-pass and a high-pass filter inside the feedback loop shape the repeats. Their frequencies are set in the firmware configuration.
+- SEND follows a curve, not a straight line (decided on 2026-12-19): the send rises fast at the start of the knob and slowly at the end, with a soft knee in the middle. The slope at the start is 4 times the slope at the end (`SEND_CURVE_SLOPE_RATIO`, `SEND_KNEE_CENTER` and `SEND_KNEE_HALF_WIDTH` in the firmware configuration). At a quarter of the knob the send is already 0.4, at half 0.74, at three quarters 0.9.
+
+![The SEND knob curve: steep up to the middle of the knob, then flatter, against a straight line](docs/img/send-curve.svg)
+
 - LEVEL sets how loud the repeats are, from none to unity gain; it never boosts **(proposal for the maximum)**. SEND and the pedal set what goes into the delay.
 - One repeat sound that works well, instead of several TYPE options: tape character, chosen by ear on 2026-12-15 from rendered candidates. The tape speed wavers slightly (wow about 0.2 %, flutter about 0.05 %, a slow random drift about 0.1 %), so no two repeats are exactly alike. The loop saturates gently with a cubic curve that never raises a repeat above the one before. The loop low-pass is at 4.5 kHz: with a recorded voice the repeats do not die too fast (accepted by ear on 2026-12-16 and confirmed on the device on 2026-12-19: the repeats die at a good pace). The light wow and flutter stay as they are, and there is no WOBBLE (decided on 2026-12-19). No tape hiss. No panel control for it. The delay line is read between frames with linear interpolation: a cubic (Hermite) read was rendered beside it on 2026-12-15, the difference was not audible with the tape character, so the cheaper one stays.
 
@@ -98,14 +101,14 @@ General: mono, 44.1 kHz, wet only at the output, analog bypass in the codec disa
 ### Protection
 
 - A soft clipper in the delay loop and on the wet output, with the output ceiling at 0.9 of full scale. It does not protect the dry path.
-- No filter boosts: TONE and the filters inside the loop only cut.
+- The filters inside the feedback loop only cut, so they never add loop gain. TONE sits outside the loop and does boost a little: its resonance adds a peak of about +4 dB at its corner, and the soft clip on the wet output keeps the ceiling.
 - The delay send has its low end slightly cut.
 
 ## 7. Controls
 
 | Control | Type | Read by ESP32 | Function |
 |---|---|---|---|
-| SEND | knob | yes | how much voice goes into the delay, the pedal works from PEDAL_MIN up to this value |
+| SEND | knob | yes | how much voice goes into the delay (on a curve, section 6), the pedal works from PEDAL_MIN up to this value |
 | TIME | knob | yes | delay time |
 | FEEDBACK | knob | yes | delay feedback |
 | LEVEL | knob | yes | level of the delay repeats |
@@ -157,7 +160,7 @@ General: mono, 44.1 kHz, wet only at the output, analog bypass in the codec disa
 
 ## 12. Open questions
 
-- The plate algorithm: chosen by ear from rendered candidates. (The repeat sound and the delay interpolation were chosen this way: see Delay, tape character.)
+- None at the moment. The plate (Dattorro), the repeat sound and the delay interpolation were chosen by ear from rendered candidates.
 
 ## Out of scope
 

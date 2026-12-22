@@ -9,16 +9,18 @@ Every number is marked as **calculated** or **measured**. A calculated number ha
 | Block | State | Section |
 |---|---|---|
 | Old pad input circuit (RudeBox), with its Schottky clamps | Removed | - |
-| Test input: direct connection through a reversed DI box | Chosen, not built | [Test input](#test-input-direct-through-a-reversed-di) |
+| Input: microphone through a reversed DI box | In use; the DI now feeds the gain stage | [Test input](#test-input-direct-through-a-reversed-di) |
 | Gain stage with a GAIN knob, dry path, DRY switch, summing, VOLUME, output buffer (SPEC section 5) | Assembled; dry path, GAIN and VOLUME checked by ear and by hand (2026-12-16); numbers not measured yet | [Analog board](#analog-board-one-tl074) |
 | CLIP LED | Wired to GPIO22 and driven by the firmware (D10); checked by eye and ear 2026-12-20 | [CLIP LED](#clip-led-decided-2026-12-17) |
 | Wet path through the codec | Measured 2026-12-18: about 35 dB below the dry path at 1 kHz. 2026-12-21: three capacitors left of MIC2 removed, 20 kΩ at SUM; **fixed**: the third of them was the load; wet is −8.0 dB against dry, flat within 0.5 dB from 63 Hz to 16 kHz | [Codec path check](#codec-path-check-2026-12-18) |
-| Hum at the output | 2026-12-20: carried by the codec output itself, from the ESP32's pulsing supply current; a firmware trial with a steady CPU load removes it by ear (13 dB less noise in all, the 100 Hz line gone, 689 Hz 18 dB lower); not in the firmware yet | [Hum](#hum-2026-12-20) |
+| Hum at the output | 2026-12-20: carried by the codec output itself, from the ESP32's pulsing supply current; a firmware trial with a steady CPU load removed it by ear; in the firmware since 2026-12-20 (689 Hz 40 dB lower, 100 Hz 11 dB lower) | [Hum](#hum-2026-12-20) |
 | Pedal input on ADS7830 CH7 | Wired; 2026-12-22 the pedal reads 75 (heel) to 196 (toe), the empty jack 255 | [Pedal input](#pedal-input-decided-2026-12-22) |
 
 ## Test input: direct through a reversed DI
 
-An interim input for testing the wet path before the gain stage from SPEC section 5 exists. A mixer aux send, set to about microphone level, feeds an external passive DI box used in reverse, and the DI's jack output goes straight to the Audio Kit LINE IN, with no parts in between. The box returns only the wet signal; dry and wet sit on separate mixer channels, so there is no dry path in the box yet.
+**History:** this was the interim input for testing the wet path before the gain stage from SPEC section 5 existed. The gain stage is built now ([Analog board](#analog-board-one-tl074)) and sits between the DI and the codec; the dry path is in the box. The levels, loading and protection notes below still apply to the codec input.
+
+As it was: A mixer aux send, set to about microphone level, feeds an external passive DI box used in reverse, and the DI's jack output goes straight to the Audio Kit LINE IN, with no parts in between. The box returns only the wet signal; dry and wet sit on separate mixer channels, so there is no dry path in the box yet.
 
 The reversed DI is the same one the SM58 will use (SPEC sections 3 and 4), so nothing has to be removed later: the gain stage goes in between when it is built.
 
@@ -52,11 +54,11 @@ The model and turns ratio of the DI are not recorded yet. The table assumes a ty
 | −50 dBu (microphone level) | −30 dBu | −32.2 dBFS |
 | −40 dBu | −20 dBu | −22.2 dBFS |
 | −30 dBu | −10 dBu | −12.2 dBFS |
-| −20.5 dBu | −0.5 dBu | −2.7 dBFS, above the planned CLIP LED threshold of −3 dBFS |
+| −20.5 dBu | −0.5 dBu | −2.7 dBFS, above the CLIP LED threshold of −3 dBFS |
 | −17.8 dBu | +2.2 dBu | 0 dBFS, full scale |
 | −15 dBu | +5.0 dBu | absolute maximum at the pin, see [Protection](#protection) |
 
-For the target use: an SM58 gives about 1.85 mV/Pa (−54.5 dBV/Pa, Shure's figure, not in docs/platform). Close singing or melodica at 120 dB SPL (20 Pa) gives about −26 dBu, −6 dBu after the DI, about −9 dBFS. Very loud singing at the grille, 130 dB SPL, would pass full scale. In the final box the gain stage with its trimmer sets this level.
+For the target use: an SM58 gives about 1.85 mV/Pa (−54.5 dBV/Pa, Shure's figure, not in docs/platform). Close singing or melodica at 120 dB SPL (20 Pa) gives about −26 dBu, −6 dBu after the DI, about −9 dBFS. Very loud singing at the grille, 130 dB SPL, would pass full scale. In the box the gain stage with its GAIN knob sets this level.
 
 ### Loading
 
@@ -182,7 +184,7 @@ Qualitative checks on the assembled board, with no instruments, so none of the c
 - GAIN and VOLUME work, each over its whole range.
 - **GAIN pot: 100 kΩ stays.** Its range of adjustment is good in use, so the value chosen in the previous section is confirmed.
 - No interference from the ESP32 in the audio path was noticed.
-- All panel potentiometers and switches are wired. The SONG/CHAOS switch is on ADS7830 CH6, to GND with a 16 kΩ pull-up to 3.3 V on the input (pedal: CH7). The pedal is an M-Audio EX-P expression pedal. Measured on 2026-12-20: with its sensitivity knob at minimum the resistance across the pedal's travel is 1 kΩ to 12 kΩ. Its M-Audio/Other switch chooses the contacts of the TRS plug: M-Audio works between sleeve and tip, Other between sleeve and ring. Heel down gives 1 kΩ, toe down 12 kΩ, so with a pull-up to 3.3 V the reading rises toward the toe. With the sensitivity knob at maximum it is 51.5 kΩ to 64.5 kΩ: the knob adds about 50 kΩ in series and barely changes the span. The box is meant for the knob at minimum, where the ratio between the ends is largest (12:1 against 1.25:1). Not yet wired: the pedal and the CLIP LED.
+- All panel potentiometers and switches are wired. The SONG/CHAOS switch is on ADS7830 CH6, to GND with a 16 kΩ pull-up to 3.3 V on the input (pedal: CH7). The pedal is an M-Audio EX-P expression pedal. Measured on 2026-12-20: with its sensitivity knob at minimum the resistance across the pedal's travel is 1 kΩ to 12 kΩ. Its M-Audio/Other switch chooses the contacts of the TRS plug: M-Audio works between sleeve and tip, Other between sleeve and ring. Heel down gives 1 kΩ, toe down 12 kΩ, so with a pull-up to 3.3 V the reading rises toward the toe. With the sensitivity knob at maximum it is 51.5 kΩ to 64.5 kΩ: the knob adds about 50 kΩ in series and barely changes the span. The box is meant for the knob at minimum, where the ratio between the ends is largest (12:1 against 1.25:1). The pedal and the CLIP LED were wired later (see below).
 
 ### CLIP LED (decided 2026-12-17)
 
@@ -195,8 +197,6 @@ Why not an analog threshold:
 - The 150 ms hold is code, not an RC network.
 
 Clipping in the TL074 before the codec is still shown: the clipped peak reaches the codec above -3 dBFS (calculated, not measured).
-
-Not decided yet (all untested until measured):
 
 Wired (Jakub, 2026-12-20):
 
@@ -248,9 +248,9 @@ Measured 2026-12-22 (Jakub, wired, console monitor, sensitivity knob at minimum)
 - The toe (196) still sits well below full scale, so an empty jack is told apart from the toe.
 - With nothing plugged in CH7 reads **255**, as calculated, so an empty jack gives 1.0 with no detection.
 
-Still open:
+In the firmware:
 
-- The pedal in the firmware (T18, built 2026-12-22: ends at codes 78 and 192, `PEDAL_HEEL_CODE` and `PEDAL_TOE_CODE`): checked on the device over the console the same day: empty jack CH7 255, `pedal` 1.00; heel 75, 0.00; toe 195 to 197, 1.00. By ear the pedal works very well (Jakub, 2026-12-22).
+- The pedal (T18, built 2026-12-22: ends at codes 78 and 192, `PEDAL_HEEL_CODE` and `PEDAL_TOE_CODE`): checked on the device over the console the same day: empty jack CH7 255, `pedal` 1.00; heel 75, 0.00; toe 195 to 197, 1.00. By ear the pedal works very well (Jakub, 2026-12-22).
 
 ### Codec path check (2026-12-18)
 
@@ -267,11 +267,11 @@ Still open:
 
 Expected, calculated: about −7.5 dB at all frequencies (the send divider, with the codec's DAC full scale about equal to its ADC full scale). So about 28 dB at 1 kHz is missing, more at high frequencies than at low ones: the wet signal looks as if it reaches SUM through a low-pass network or a weak coupling, not from a line output.
 
-What was thought ruled out: with both DACs and all four outputs (LOUT1, ROUT1, LOUT2, ROUT2) powered, the result did not change. **That test did not rule out the channel (found 2026-12-20):** both the codec check firmware and the box firmware send nothing to the right output mixer (register 0x2A = 0x00), so powering the right side put no signal on it. If the wire is on the right channel of J2, it carries only crosstalk from the left: weak, uneven with frequency, as measured. **Ruled out by Jakub on 2026-12-20:** with the firmware driving both channels of J2 (branch `firmware/headphone-both-channels`), the wet level did not change. So the wire carries a driven channel, and the missing level is not crosstalk. VOLUME at maximum raised the output and the noise together and left the ratio unchanged, as expected for a control after SUM. The on-board power amplifier stayed off throughout.
+What was thought ruled out: with both DACs and all four outputs (LOUT1, ROUT1, LOUT2, ROUT2) powered, the result did not change. **That test did not rule out the channel (found 2026-12-20):** both the codec check firmware and the box firmware send nothing to the right output mixer (register 0x2A = 0x00), so powering the right side put no signal on it. If the wire is on the right channel of J2, it carries only crosstalk from the left: weak, uneven with frequency, as measured. **Ruled out by Jakub on 2026-12-20:** with the firmware driving both channels of J2 (a trial branch, since deleted), the wet level did not change. So the wire carries a driven channel, and the missing level is not crosstalk. VOLUME at maximum raised the output and the noise together and left the ratio unchanged, as expected for a control after SUM. The on-board power amplifier stayed off throughout.
 
 **Found 2026-12-18** (the 3.6 kΩ was replaced by 20 kΩ on 2026-12-21, see below)**:** the wet signal was lost at the 22 kΩ between the codec output (after the 1 µF) and the SUM input, pin 6: shorting it restored the wet signal, and replacing it with 3.6 kΩ gave a good wet level (level judged by ear, not measured yet). A 22 kΩ into a virtual ground should pass the signal at unity gain, so the resistor was not faulty. Replacing it with 3.6 kΩ raises the wet gain of SUM to 22 k / 3.6 k = about 6×, +15.7 dB (calculated). The more likely cause is that the codec output is much quieter than the calculation assumed (output volume registers of the codec, or the headphone output path through J2 / R21), and the smaller resistor only makes up for it. Not verified. To check: the AC level at the codec output side of the 1 µF with the codec check firmware playing, and the codec output volume setting. Then decide whether to fix the level in the codec setup (and go back to 22 kΩ for unity) or keep 3.6 kΩ. 3.6 kΩ also raises the noise and the codec's own errors by the same 15.7 dB.
 
-To check next, on the hardware: which pad or jack the wire to the analog board's wet input is soldered to (earphone jack J2, or the output of the on-board power amplifier, which this firmware keeps off), and the 1 µF and 22 kΩ at the SUM input.
+To check next, as planned at the time (answered below: the wire is on earphone jack J2), on the hardware: which pad or jack the wire to the analog board's wet input is soldered to (earphone jack J2, or the output of the on-board power amplifier, which this firmware keeps off), and the 1 µF and 22 kΩ at the SUM input.
 
 **Where the level is lost (reasoning, 2026-12-20, untested).** A wrong resistor at SUM (for example 2.2 MΩ read as 22 kΩ) or a bad joint would lose the same amount at every frequency; the measured loss grows with frequency, from about 250 Hz up, and flattens from a few kHz. The known coupling capacitors (C13, the 1 µF ones) and the ADC high-pass cut low frequencies instead. A shunt capacitance to ground behind a source resistance gives this shape. Candidates:
 
@@ -280,7 +280,7 @@ To check next, on the hardware: which pad or jack the wire to the analog board's
 
 **Found 2026-12-20 (Jakub, with an audio probe, by ear):** the signal drops a lot across the 12 kΩ of the codec send, from PRE (after the 1 µF) to LINE IN. So the loss is at the codec input, not on the J2 side: the node at INR is loaded by much less than the 15 kΩ ∥ 20 kΩ the calculation assumes. Not measured yet: how much, against frequency, and the probe's own input impedance, which also loads the node.
 
-Next, to find the load (untested):
+The plan to find the load, kept as a record; the fault was fixed on 2026-12-21 (below), so the unchecked items are not needed any more:
 
 - [x] Power off, ohmmeter from INR to AGND: **14.69 kΩ, measured 2026-12-20**, the 15 kΩ within tolerance. No resistive load at INR and no wrong value in the divider at DC. What loads the node does so only for AC: behind C13, which the ohmmeter does not see through (the codec pin and the MIC2 network's capacitors), or the codec's input impedance being much lower than the 20 kΩ assumed.
 - [x] ESP32 held in reset while listening at INR with the probe: **the level at INR does not change** (Jakub, 2026-12-20). The firmware's codec settings do not cause the load (they also set no attenuation: PGA 0 dB, ADC volume 0 dB, ALC off, `codec_settings.cpp`); it is passive, behind C13.
@@ -288,7 +288,7 @@ Next, to find the load (untested):
 - [ ] Disconnect the wire at INR and probe its open end, the 12 kΩ and 15 kΩ alone: about −5 dB from PRE expected. If the large drop stays, the divider itself is wrong; if it goes, the load is on the Audio Kit side (C13, the codec pin and the MIC2 network).
 - [ ] With the wire connected, the drop at a low tone (100 Hz) against a high one (4 kHz): a much larger drop at the high tone points to capacitors to ground behind C13, such as C23 or C20.
 
-Measurements that split the path, with the codec check firmware playing a 1 kHz sine and a meter on its AC millivolt range:
+Measurements that would split the path (not needed after the fix), with the codec check firmware playing a 1 kHz sine and a meter on its AC millivolt range:
 
 - [ ] AC at PRE and at INR (jack side of C13). Expected −7.5 dB between them; much more points to the codec input.
 - [ ] AC at INR against the `in_rms` reported by `tools/codec_check.py`: about 20·log(V_INR / 1 V) dBFS expected at the codec's full scale of about 1 Vrms.
@@ -303,8 +303,6 @@ Measurements that split the path, with the codec check firmware playing a 1 kHz 
 | 1 | Lowest | None |
 | 2 | Second from the bottom | None |
 | 3 | Top | Tilt gone; most likely C20 |
-
-The steps in order:
 
 **Changed 2026-12-21 (Jakub):** one capacitor of the MIC2 network removed from the Audio Kit, and the wet resistor at SUM changed again, from 3.6 kΩ to 20 kΩ (originally 22 kΩ). This lowers the gain of SUM for the wet signal, and for the codec's own noise and hum, by 14.9 dB (calculated). By ear, the signal-to-noise ratio is now good, and the wet path is still a little too quiet. Not measured yet. The removed capacitor is the lowest one in the group left of MIC2 (confirmed by Jakub); its designator in the schematic (C20 or C23) is not known.
 
@@ -406,7 +404,7 @@ To check next (untested):
 - [x] Box powered as usual: the wire from the codec output disconnected from the analog board: **silence at the output, no hum** (2026-12-20). So the hum travels on the codec output wire into SUM, not through the box's ground wiring.
 - [x] SEND and SPACE at zero: **the hum stays** (2026-12-20). The host tests (test/test_panel/test_silent_box.cpp) check that the firmware's output is exactly zero then, for the pedal positions that send nothing; the pedal is not wired yet, so its reading is not known. So the hum is most likely electrical noise on the codec output, not in the digital audio.
 - [x] **Ruled out 2026-12-20** (was the likely cause): the wire sits on the right channel of J2, which the firmware leaves without signal (see [Codec path check](#codec-path-check-2026-12-18)). Then the wet signal is only crosstalk, about 28 dB too low, and the 3.6 kΩ at SUM amplifies the codec's own noise by about 6 times to make up for it. Test: move the wire to the other contact of J2 (tip against ring). If the wet level rises by about 28 dB, put the 22 kΩ back and listen to the hum again.
-- [x] Firmware with both channels of J2 driven (branch `firmware/headphone-both-channels`: right DAC to the right mixer, ROUT1 at 0 dB, both DACs on): **the hum stays** (2026-12-20), **and the wet level does not change** (Jakub, 2026-12-20). So the wet signal is not crosstalk from the undriven channel; see [Codec path check](#codec-path-check-2026-12-18).
+- [x] Firmware with both channels of J2 driven (a trial branch, since deleted: right DAC to the right mixer, ROUT1 at 0 dB, both DACs on): **the hum stays** (2026-12-20), **and the wet level does not change** (Jakub, 2026-12-20). So the wet signal is not crosstalk from the undriven channel; see [Codec path check](#codec-path-check-2026-12-18).
 - [x] GAIN checked again (2026-12-20): **it does not change the hum, only VOLUME does.** The earlier observation was wrong. This fits the hum arriving on the codec output wire into SUM, after GAIN.
 - **Recording noise-lr.wav, 2026-12-20**, VOLUME at maximum, the firmware above, ADS7830 powered. Analysed 2026-12-20, against noise-no-ads.wav at the same VOLUME:
 
@@ -423,7 +421,7 @@ To check next (untested):
 - [ ] Disconnect the 3.3 V feed of the ADS7830 panel pots, with the ESP32 running.
 - [x] Listen to J2 alone: the analog board's wire off J2, a cable from J2 straight to a mixer channel, the box output not connected: **the hum is there** (2026-12-20). So the codec output itself carries it, against its own ground; the analog board and the box's ground wiring are not the cause.
 - On this board the ES8388 sits inside the ESP32-A1S module, which has one 3.3 V pin for both (esp32-audio-kit-v2.2-schematic p2: M1 pin 2). J2 takes HPOUTL and HPOUTR through R21 and R20, with its sleeve on AGND. So the ESP32's supply current, pulsing with the audio blocks and the control scans, reaches the codec's output drivers inside the module. Not verified: it is the likely path, not a measured one.
-- [x] Trial firmware `flat_load` (branch `firmware/headphone-both-channels`): a busy task on each core keeps the CPU from stopping between blocks, so the current does not pulse. **By ear the hum is gone** (2026-12-20). Recording noise-flat-load.wav, VOLUME at maximum, analysed against noise-lr.wav under the same setup:
+- [x] Trial firmware `flat_load` (a trial branch, since deleted): a busy task on each core keeps the CPU from stopping between blocks, so the current does not pulse. **By ear the hum is gone** (2026-12-20). Recording noise-flat-load.wav, VOLUME at maximum, analysed against noise-lr.wav under the same setup:
 
   | Component | noise-flat-load.wav | noise-lr.wav | Change |
   |---|---|---|---|
@@ -436,7 +434,7 @@ To check next (untested):
 
   A faint new series at about 190, 380 and 570 Hz (−69 to −75 dBFS) is not explained. What is left of the 689 Hz line may be the I2S DMA and PSRAM traffic at every block, which a busy CPU does not hide.
 - Cause, as far as tested: the CPU stopping in the idle tasks between audio blocks and control scans makes the supply current of the ESP32-A1S module pulse, and the codec output inside the module carries it. Costs of the trial, not measured: a higher steady current from the 3.3 V supply, and the idle tasks' watchdogs are off.
-- [ ] If not: a low-ESR capacitor of 100 to 470 µF with 10 µF ceramic on the module's 3.3 V pin (M1 pin 2, at C11 and C9), to lower the ripple there.
+- [ ] Not needed, the firmware fix worked: a low-ESR capacitor of 100 to 470 µF with 10 µF ceramic on the module's 3.3 V pin (M1 pin 2, at C11 and C9), to lower the ripple there.
 - [ ] Compare the hum at J2 with a full-scale wet signal there: the wet level found on 2026-12-18 was about 28 dB too low, and the 3.6 kΩ at SUM raises the hum by about 15.7 dB to make up for it. With a full-level wet signal the 22 kΩ could go back. Since 2026-12-21 the resistor is 20 kΩ, so the hum from the codec should be 14.9 dB lower than with 3.6 kΩ (calculated, not measured).
 - [ ] AC voltage between the J2 sleeve and the analog board GND, ESP32 running and in reset: the ground difference that adds to the codec output on its way to SUM.
 - [ ] AC voltage between the digital node and the analog node (converter output minus against input minus), ESP32 running and in reset.

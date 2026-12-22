@@ -1,6 +1,6 @@
 # TONE
 
-TONE takes the low end out of what the box adds to your sound. At the bottom of the knob it does nothing. Turn it up and the box gets thinner and brighter. It only ever cuts: it never boosts anything.
+TONE takes the low end out of what the box adds to your sound. At the bottom of the knob it does nothing. Turn it up and the box gets thinner and brighter. Right where the cut begins it also adds a small peak, a resonance, which makes a sweep sound more vocal.
 
 Every picture below shows what goes in on top and what comes out below, on the same time axis. The input is a sung "ah" at 220 Hz. Only the box's own sound comes out, not your dry voice, so the output starts later than the input.
 
@@ -8,6 +8,7 @@ Every picture below shows what goes in on top and what comes out below, on the s
 
 - **TONE at the bottom:** off. The sound passes unchanged.
 - **TONE turned up:** more and more of the low end is cut. The cut starts at about 40 Hz and rises to about 2 kHz at the top of the knob. The sound gets thinner, then airy, and at the top only the bright part of the voice is left.
+- **The resonance:** a note near the point where the cut begins comes out louder, by about 4 dB at most. It is strongest in the middle of the travel and gone at both ends.
 - **TONE at the top:** the low end is gone and the sound is clearly quieter, because most of a voice's energy is low.
 
 TONE works on two things at once, with the same setting: the delay repeats (after LEVEL) and the voice going into the reverb. Your dry voice is not touched. Use it to keep a long tail or a wash of reverb from clouding the low end.
@@ -20,7 +21,7 @@ Here SEND is at 1, TIME about 0.7, LEVEL at 1, FEEDBACK at 0.5 and SPACE at 0, s
 
 Notice the strong, full repeats, with a peak around 0.7.
 
-TONE at the middle cuts the lowest part. The change is small, because the voice sits mostly above the corner.
+TONE at the middle cuts the lowest part. The change in level is small, because the voice sits mostly above the corner.
 
 ![TONE at 0.5: the repeats are close to the original, a little lighter](img/tone-repeats-05.svg)
 
@@ -57,5 +58,5 @@ Notice that the level falls as TONE goes up and comes back as it goes down, with
 - The pedal does not touch TONE. It moves only the delay send.
 - Do not expect the top of the knob to be loud. It trades body for brightness, so the repeats and the reverb get quieter. Raise LEVEL or SPACE to bring them back.
 - TONE does not change how many repeats you hear, only how they sound.
-- TONE cannot boost, so no setting can make the box louder or cause feedback.
+- The resonance can make some notes a little louder. TONE sits outside the delay loop, so it cannot make the repeats run away, and the output is still held under its ceiling.
 - At the very bottom TONE is exactly off, not just quiet. Turning it back to zero returns the original sound after a fraction of a second.

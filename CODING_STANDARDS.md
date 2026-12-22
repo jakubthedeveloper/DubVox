@@ -31,7 +31,7 @@ The device code sits beside the core, not inside it:
 | Device drivers | `lib/fx_device_drivers/` | thin esp32-only drivers that call the platform and calculate nothing; built for `esp32dev` only |
 | Orchestration | `src/main.cpp` | the order of the steps and nothing else |
 
-Dependencies go one way: `src/main.cpp` to `fx_device_drivers` to `fx_device` to `fx_core`. The core and `fx_device` are hardware-free (no Arduino, ESP-IDF, FreeRTOS or driver headers); `tools/check.sh` fails when one is included. Device constants (address ranges, diagnostics switches, the self check) live in `lib/fx_device/src/device_config.h`, not in `fx_config.h`, with a unit in the name and a `static_assert` on the range where one makes sense. Serial diagnostics are off by default and switched on per category there.
+Dependencies go one way: `src/main.cpp` to `fx_device_drivers` to `fx_device` to `fx_core`. The core and `fx_device` are hardware-free (no Arduino, ESP-IDF, FreeRTOS or driver headers); `tools/check.sh` fails when one is included. Device constants (address ranges, diagnostics switches, the self check) live in `lib/fx_device/src/device_config.h`, not in `fx_config.h`, with a unit in the name and a `static_assert` on the range where one makes sense. Serial diagnostics are switched per category there; the build flag `FX_NO_SERIAL` switches them all off.
 
 `lib/fx_test_support/` and `test/test_support/` hold the test tools and their own tests.
 

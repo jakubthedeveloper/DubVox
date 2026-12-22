@@ -3,7 +3,7 @@ length 5
 target box
 input wav ../samples/count-two.wav at 0.2
 set SEND 0
-set TIME 0.3
+set TIME 0.7
 set LEVEL 1
 set FEEDBACK 0.5
 set TONE 0

@@ -6,7 +6,7 @@ input wav ../samples/count-one.wav at 0.2
 input wav ../samples/count-two.wav at 2.2
 input wav ../samples/count-three.wav at 4.2
 set SEND 1
-set TIME 0.6
+set TIME 0.4
 set LEVEL 1
 set FEEDBACK 0.5
 set MODE SONG
