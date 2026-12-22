@@ -14,7 +14,7 @@ Every number is marked as **calculated** or **measured**. A calculated number ha
 | CLIP LED | Wired to GPIO22 and driven by the firmware (D10); checked by eye and ear 2026-12-20 | [CLIP LED](#clip-led-decided-2026-12-17) |
 | Wet path through the codec | Measured 2026-12-18: about 35 dB below the dry path at 1 kHz. 2026-12-21: three capacitors left of MIC2 removed, 20 kΩ at SUM; **fixed**: the third of them was the load; wet is −8.0 dB against dry, flat within 0.5 dB from 63 Hz to 16 kHz | [Codec path check](#codec-path-check-2026-12-18) |
 | Hum at the output | 2026-12-20: carried by the codec output itself, from the ESP32's pulsing supply current; a firmware trial with a steady CPU load removes it by ear (13 dB less noise in all, the 100 Hz line gone, 689 Hz 18 dB lower); not in the firmware yet | [Hum](#hum-2026-12-20) |
-| Pedal input on ADS7830 CH7 | Wired; 2026-12-22 the pedal reads 75 (heel) to 196 (toe); the empty jack not checked yet | [Pedal input](#pedal-input-decided-2026-12-22) |
+| Pedal input on ADS7830 CH7 | Wired; 2026-12-22 the pedal reads 75 (heel) to 196 (toe), the empty jack 255 | [Pedal input](#pedal-input-decided-2026-12-22) |
 
 ## Test input: direct through a reversed DI
 
@@ -246,10 +246,10 @@ Measured 2026-12-22 (Jakub, wired, console monitor, sensitivity knob at minimum)
 - Against the calculation (52 to 192) the heel end is 23 codes higher. Back-calculated with the 3.9 kΩ pull-up, the pedal in this jack is about 1.6 kΩ at the heel and 13 kΩ at the toe, against 1 kΩ and 12 kΩ measured on the free plug. Not checked with an ohmmeter; the difference may come from the TS jack (the ring), the wiring or the resistor tolerances.
 - The span is 121 codes, enough for 8 bits.
 - The toe (196) still sits well below full scale, so an empty jack is told apart from the toe.
+- With nothing plugged in CH7 reads **255**, as calculated, so an empty jack gives 1.0 with no detection.
 
 Still open:
 
-- The code with nothing plugged in (expected 255).
 - The heel and toe codes in the firmware (T18), from the measured 75 and 196 with a small margin at each end, so the pedal reaches 0 and 1.
 
 ### Codec path check (2026-12-18)
@@ -458,7 +458,7 @@ To check next (untested):
 - [ ] No click from the DRY switch, and none or only a faint scratch when turning GAIN.
 - [ ] No hum or whine with the ESP32 running (stage 1 "done when"): none noticed 2026-12-16, but hum heard 2026-12-20, growing with GAIN; see [Hum](#hum-2026-12-20). Not measured; a noise figure with the send muted is still on the list above.
 - [ ] CLIP LED connected and checked against the −3 dBFS threshold: raise a sine slowly and compare the moment the LED lights with the level in a codec capture; check the 150 ms hold.
-- [ ] Pedal: CH7 codes at heel and toe (75 and 196, 2026-12-22) and with nothing plugged in (not checked yet) (see [Pedal input](#pedal-input-decided-2026-12-22)).
+- [x] Pedal: CH7 codes at heel and toe (75 and 196, 2026-12-22) and with nothing plugged in (255, 2026-12-22) (see [Pedal input](#pedal-input-decided-2026-12-22)).
 
 ## Sources
 
