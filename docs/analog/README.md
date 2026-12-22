@@ -250,7 +250,7 @@ Measured 2026-12-22 (Jakub, wired, console monitor, sensitivity knob at minimum)
 
 Still open:
 
-- The heel and toe codes in the firmware (T18), from the measured 75 and 196 with a small margin at each end, so the pedal reaches 0 and 1.
+- The pedal in the firmware (T18, built 2026-12-22: ends at codes 78 and 192, `PEDAL_HEEL_CODE` and `PEDAL_TOE_CODE`): not yet checked on the device with the pedal, plugged in and unplugged.
 
 ### Codec path check (2026-12-18)
 

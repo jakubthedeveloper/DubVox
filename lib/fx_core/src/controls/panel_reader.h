@@ -19,6 +19,7 @@ class PanelReader {
 
  private:
     std::array<KnobConditioner, KNOB_CHANNELS.size()> knobs_;
+    KnobConditioner pedal_{PEDAL_HEEL_CODE, PEDAL_TOE_CODE};
     SwitchDecoder modeSwitch_;
 };
 }  // namespace fx::controls
