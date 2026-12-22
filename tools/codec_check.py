@@ -121,7 +121,8 @@ class Firmware:
                     self.lines.append((time.monotonic(), line.decode(errors="replace").strip()))
 
     def send(self, command):
-        os.write(self.fd, command.encode())
+        # The newline first ends whatever stray characters the box has received so far.
+        os.write(self.fd, f"\n{command}\n".encode())
 
     def levels_between(self, start, end):
         with self.lock:
@@ -130,7 +131,7 @@ class Firmware:
 
     def wait_for_level(self, timeout=3.0):
         start = time.monotonic()
-        self.send("s")
+        self.send("status")
         while time.monotonic() - start < timeout:
             levels = self.levels_between(start, time.monotonic())
             if levels:
@@ -139,7 +140,7 @@ class Firmware:
         raise RuntimeError("no status line from the firmware: is the codec check flashed and the port right?")
 
     def set_wet(self, on):
-        self.send("w" if on else "x")
+        self.send("wet on" if on else "wet off")
         time.sleep(0.6)  # Let the delay line flush through and the change settle.
 
     @classmethod

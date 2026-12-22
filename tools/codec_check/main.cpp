@@ -3,9 +3,9 @@
 // stands apart from the dry path. tools/codec_check.py plays the test signals and measures.
 // Build and flash with: pio run -e codec_check -t upload
 //
-// Serial commands, 115200 baud, one character each:
-//   w  wet on (the default)     x  wet off: the codec output plays zeros
-//   s  print the status line now
+// Serial commands, 115200 baud, one per line, as the box firmware's (device/console_command.h):
+//   wet on   the default         wet off  the codec output plays zeros
+//   status   print the status line now
 // Every REPORT_PERIOD_MS the firmware prints one line:
 //   level wet=1 delay_ms=250 in_peak=-20.1 in_rms=-23.2 other_peak=-90.3 clipped=0 errors=0
 // Levels are dBFS over the period; other_peak is the input slot that is not used, as a check
@@ -15,6 +15,8 @@
 #include <Wire.h>
 #include <driver/i2s_std.h>
 #include <math.h>
+
+#include "device/console_command.h"
 
 namespace {
 
@@ -218,12 +220,15 @@ void report() {
     meter = Meter{};
 }
 
+fx::device::ConsoleCommandReader commands;
+
 void handleCommands() {
+    using Command = fx::device::ConsoleCommand;
     while (Serial.available() > 0) {
-        const int command = Serial.read();
-        if (command == 'w') wetOn = true;
-        if (command == 'x') wetOn = false;
-        if (command == 'w' || command == 'x' || command == 's') report();
+        const Command command = commands.take(Serial.read());
+        if (command == Command::WetOn) wetOn = true;
+        if (command == Command::WetOff) wetOn = false;
+        if (command == Command::WetOn || command == Command::WetOff || command == Command::Status) report();
     }
 }
 

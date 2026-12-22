@@ -23,7 +23,8 @@ struct BootReport {
     SilenceCheck selfCheck;
 };
 
-// Starts the serial diagnostics at the configured speed.
+// Starts the serial diagnostics at the configured speed, with a pull-up on the serial input: idle is high, and nothing
+// else may hold the line when no computer is connected.
 void startDiagnostics();
 
 // Prints the heap before and the PSRAM lines, then `error memory <name>`, so the cause of a failed allocation shows.

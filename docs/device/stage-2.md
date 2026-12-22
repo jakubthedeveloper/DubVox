@@ -88,6 +88,15 @@ Claude's tests run on the rig of [docs/hardware-testing.md](../hardware-testing.
 
 - [x] **Fixed** (Jakub, removing a capacitor of the microphone network; Claude, codec check), 2026-12-21: wet is −8.0 dB against dry, flat within 0.5 dB from 63 Hz to 16 kHz ([docs/analog](../analog/README.md#codec-path-check-2026-12-18)).
 
+## The silent wet path after a power-on
+
+- **Found** (Jakub, on the box), 2026-12-22: after a power-on the wet path was often silent, while the CLIP LED still reacted. BOOT or RESET brought it back, sometimes only at the second or third press.
+- **Cause** (Claude, serial, on the box while it was silent): the firmware had muted itself. The status line said `wet=0`, the samples sent to the codec were all zero, and the codec's 53 registers were the same as on a working box. Only the console's one-letter command `x` clears that flag, and nobody had sent it; sending `w` brought the signal back with no reset.
+- **Where the `x` came from is not measured.** Likely noise on the serial input when no computer is connected: the console took every character as a command. An earlier theory, a wrong start of the codec, was tried and dropped: a power-on failed with it too.
+- **Fix:** a command is now a whole line (`wet off`, `wet on`), and the serial input has a pull-up ([console](../console.md)).
+- [x] **Stray characters on the box** (Claude, serial), 2026-12-22: `x` alone, `x` with Enter and 8,000 random bytes leave `wet=1`, with no errors and no dropouts; `wet off` and `wet on` work.
+- [ ] **20 power-ons without a computer, wet heard after each one**, some of them after several minutes without power. **Not tested yet.**
+
 ## Not done
 
 - The 10-minute soak and the digital checks of D8.

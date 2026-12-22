@@ -3,18 +3,15 @@
 #include <Arduino.h>
 #include <esp_intr_alloc.h>
 
-#include "device/console_command.h"
 #include "device/status_line.h"
 #include "device_config.h"
 
 namespace fx::device {
 namespace {
 constexpr size_t LINE_CAPACITY = 256;
-// `i` is a driver command (it has no hardware-free logic), so it is read here, beside consoleCommandFor.
-constexpr int INTERRUPT_DUMP_CHARACTER = 'i';
 }  // namespace
 
-// The one-slot queue keeps its item when peeked, so the line shows the latest report again for `s`.
+// The one-slot queue keeps its item when peeked, so the line shows the latest report again for `status`.
 void ConsoleTask::printStatus() {
     char line[LINE_CAPACITY];
     formatStatusLine(latest_, link_.wet->load(std::memory_order_relaxed), line, sizeof(line));
@@ -42,20 +39,21 @@ void ConsoleTask::answerReport() {
     printStackLineOnce();
 }
 
+void ConsoleTask::answer(ConsoleCommand command) {
+    switch (command) {
+        case ConsoleCommand::WetOn: link_.wet->store(true, std::memory_order_relaxed); break;
+        case ConsoleCommand::WetOff: link_.wet->store(false, std::memory_order_relaxed); break;
+        case ConsoleCommand::Status: Serial.printf("console received=%u\n", static_cast<unsigned>(received_)); break;
+        case ConsoleCommand::Interrupts: esp_intr_dump(stdout); return;
+        case ConsoleCommand::None: return;
+    }
+    printStatus();
+}
+
 void ConsoleTask::answerCommands() {
     while (Serial.available() > 0) {
-        const int character = Serial.read();
-        if (character == INTERRUPT_DUMP_CHARACTER) {
-            esp_intr_dump(stdout);
-            continue;
-        }
-        switch (consoleCommandFor(character)) {
-            case ConsoleCommand::WetOn: link_.wet->store(true, std::memory_order_relaxed); break;
-            case ConsoleCommand::WetOff: link_.wet->store(false, std::memory_order_relaxed); break;
-            case ConsoleCommand::Status: break;
-            case ConsoleCommand::None: continue;
-        }
-        printStatus();
+        received_ += 1;
+        answer(commands_.take(Serial.read()));
     }
 }
 
