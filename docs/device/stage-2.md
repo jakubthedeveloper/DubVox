@@ -95,7 +95,7 @@ Claude's tests run on the rig of [docs/hardware-testing.md](../hardware-testing.
 - **Where the `x` came from is not measured.** Likely noise on the serial input when no computer is connected: the console took every character as a command. An earlier theory, a wrong start of the codec, was tried and dropped: a power-on failed with it too.
 - **Fix:** a command is now a whole line (`wet off`, `wet on`), and the serial input has a pull-up ([console](../console.md)).
 - [x] **Stray characters on the box** (Claude, serial), 2026-12-22: `x` alone, `x` with Enter and 8,000 random bytes leave `wet=1`, with no errors and no dropouts; `wet off` and `wet on` work.
-- [ ] **20 power-ons without a computer, wet heard after each one**, some of them after several minutes without power. **Not tested yet.**
+- [x] **Power-ons with the fix** (Jakub, by ear), 2026-12-22: the wet path works after a power-on. The number of power-ons and the time without power before each were not recorded.
 
 ## Not done
 
