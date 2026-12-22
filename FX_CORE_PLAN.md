@@ -233,6 +233,8 @@ T17 built: `ClipMeter` (level 2, `effects/clip_meter.{h,cpp}`) is owned by `DubV
 
 **T18. Pedal channel.** The pedal formula, its smoothing and its click tests are done (T7, T8, T9a). What is left, level 3 tests on the pedal channel of `PanelReader` and `KnobConditioner`: the pedal channel at full scale reads as 1.0 (pedal unplugged, spec section 7 proposal); a pedal at rest with ±1 LSB of noise does not move; a fast sweep reaches its target within the configured time. The model and wiring of the pedal (spec section 12) come first. Not started (2026-12-18, the overnight run stopped here): the M-Audio EX-P's resistance and which contact of its plug carries the wiper are still not recorded (SPEC section 12, `docs/analog/README.md`); they decide whether the pedal reaches full scale on CH7 and reads 0 at heel down. Jakub measures them first. Postponed by Jakub on 2026-12-18: the pedal is not at hand yet; T18 resumes once it is measured.
 
+T18 built (2026-12-22): `KnobConditioner` takes the codes of the two ends of the travel (0 and 255 for a knob), and `PanelReader` reads CH7 through one with `PEDAL_HEEL_CODE` 78 and `PEDAL_TOE_CODE` 192, set inside the measured 75 to 196 so the pedal reaches 0 and 1. The empty jack (255) gives 1.0 with no detection. The pedal shares the knobs' hysteresis and `KNOB_SMOOTHING_MS`. The console's panel line shows `pedal=`. Checked on the device over the console (2026-12-22): empty jack 1.00, heel 0.00, toe 1.00. By ear the pedal works very well (Jakub, 2026-12-22).
+
 ## 7. Decisions
 
 ### 7.1 Decided

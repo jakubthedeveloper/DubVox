@@ -36,10 +36,11 @@ size_t formatPanelLine(const ControlReport& report, char* out, size_t capacity) 
     const auto& c = report.codes;
     const int length = std::snprintf(
         out, capacity,
-        "panel send=%.2f time=%.2f feedback=%.2f level=%.2f tone=%.2f space=%.2f mode=%s "
+        "panel send=%.2f time=%.2f feedback=%.2f level=%.2f tone=%.2f space=%.2f pedal=%.2f mode=%s "
         "codes=%u,%u,%u,%u,%u,%u,%u,%u control_errors=%u clips=%u scan_us_max=%u clip_led=%d",
         asDouble(panel.send), asDouble(panel.time), asDouble(panel.feedback), asDouble(panel.level),
-        asDouble(panel.tone), asDouble(panel.space), modeName(panel.mode), static_cast<unsigned>(c[0]),
+        asDouble(panel.tone), asDouble(panel.space), asDouble(panel.pedal),
+        modeName(panel.mode), static_cast<unsigned>(c[0]),
         static_cast<unsigned>(c[1]), static_cast<unsigned>(c[2]), static_cast<unsigned>(c[3]),
         static_cast<unsigned>(c[4]), static_cast<unsigned>(c[5]), static_cast<unsigned>(c[6]),
         static_cast<unsigned>(c[7]), static_cast<unsigned>(report.errors), static_cast<unsigned>(report.clipScans),

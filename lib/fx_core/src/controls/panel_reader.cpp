@@ -20,7 +20,7 @@ fx::panel::PanelState PanelReader::next(const std::array<uint8_t, ADC_CHANNELS>&
     state.level = knobAt(LEVEL);
     state.tone = knobAt(TONE);
     state.space = knobAt(SPACE);
-    state.pedal = fx::panel::PEDAL_UNPLUGGED;
+    state.pedal = pedal_.next(codes[PEDAL_CHANNEL]);
     state.mode = delayModeOf(modeSwitch_.next(codes[MODE_CHANNEL]), MODE_CHAOS_AT_HIGH_CODE);
     return state;
 }

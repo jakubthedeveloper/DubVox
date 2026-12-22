@@ -82,6 +82,7 @@ void testThePanelLineHasTheAgreedFormat() {
     report.panel.level = 0.7f;
     report.panel.tone = 0.5f;
     report.panel.space = 0.3f;
+    report.panel.pedal = 0.75f;
     report.panel.mode = fx::panel::DelayMode::Song;
     report.errors = 0;
     report.clipScans = 0;
@@ -89,7 +90,7 @@ void testThePanelLineHasTheAgreedFormat() {
     char line[256];
     const size_t length = formatPanelLine(report, line, sizeof(line));
     const char* expected =
-        "panel send=0.50 time=0.25 feedback=0.40 level=0.70 tone=0.50 space=0.30 mode=song "
+        "panel send=0.50 time=0.25 feedback=0.40 level=0.70 tone=0.50 space=0.30 pedal=0.75 mode=song "
         "codes=128,64,102,179,128,77,255,255 control_errors=0 clips=0 scan_us_max=812 clip_led=0";
     TEST_ASSERT_EQUAL_STRING(expected, line);
     TEST_ASSERT_EQUAL_size_t(std::strlen(expected), length);

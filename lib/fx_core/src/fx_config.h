@@ -448,7 +448,15 @@ static_assert(SWITCH_LOW_BELOW_CODE >= 16 && SWITCH_LOW_BELOW_CODE < SWITCH_HIGH
 // Which polarity of the switch is CHAOS (a proposal until the switch is wired).
 inline constexpr bool MODE_CHAOS_AT_HIGH_CODE = true;
 
-// The ADS7830 channels (a proposal for the pedal and the switch; the knobs are CH0 to CH5).
+// The expression pedal's codes at the two ends of its travel. Measured on the box 2026-12-22: 75 at the heel, 196 at
+// the toe, 255 with nothing plugged in (docs/analog/README.md). Both ends are set a few codes inside the travel, so the
+// pedal reaches exactly 0 and 1. An empty jack is above the toe, so it reads as PEDAL_UNPLUGGED with no detection.
+inline constexpr int PEDAL_HEEL_CODE = 78;
+inline constexpr int PEDAL_TOE_CODE = 192;
+static_assert(PEDAL_HEEL_CODE >= 0 && PEDAL_TOE_CODE <= 255 && PEDAL_TOE_CODE - PEDAL_HEEL_CODE >= 32,
+              "the pedal ends must be ADC codes, the toe at least 32 above the heel");
+
+// The ADS7830 channels, as wired.
 // The ADS7830 has 8 single-ended channels.
 inline constexpr size_t ADC_CHANNELS = 8;
 static_assert(ADC_CHANNELS == 8, "the ADS7830 has 8 channels");

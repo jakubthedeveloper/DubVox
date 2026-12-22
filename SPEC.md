@@ -117,7 +117,7 @@ General: mono, 44.1 kHz, wet only at the output, analog bypass in the codec disa
 | SONG/CHAOS | switch | yes | delay mode |
 
 - PEDAL_MIN parameter in the firmware configuration, 0 by default.
-- Pedal jack with a switching contact: with nothing plugged in, the input sees full voltage, so the firmware does not need to detect the pedal **(proposal)**.
+- Pedal: M-Audio EX-P, sensitivity knob at minimum, on CH7. With nothing plugged in, the input sees full voltage, so the firmware does not need to detect the pedal. The circuit and the measured codes are in [docs/analog/README.md](docs/analog/README.md).
 - The existing LED shows that the codec input is close to clipping: the input peak is above -3 dBFS. It stays on for 150 ms, so short peaks are visible.
 - The red button stays without a function for now.
 
@@ -158,7 +158,6 @@ General: mono, 44.1 kHz, wet only at the output, analog bypass in the codec disa
 ## 12. Open questions
 
 - The plate algorithm: chosen by ear from rendered candidates. (The repeat sound and the delay interpolation were chosen this way: see Delay, tape character.)
-- Wiring of the expression pedal. The model is known: M-Audio EX-P (decided 2026-12-17); measured 2026-12-20: 1 kΩ to 12 kΩ over its travel with the sensitivity knob at minimum; its switch puts it between sleeve and tip (M-Audio) or sleeve and ring (Other), see docs/analog/README.md. Heel down is 1 kΩ. At maximum sensitivity 51.5 kΩ to 64.5 kΩ; the box is meant for the knob at minimum. Open: the input circuit on CH7.
 
 ## Out of scope
 

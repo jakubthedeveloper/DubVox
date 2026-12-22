@@ -7,7 +7,6 @@
 
 namespace fx::controls {
 namespace {
-constexpr float TOP_CODE = 255.0f;
 constexpr float HYSTERESIS_CODES = static_cast<float>(KNOB_HYSTERESIS_LSB);
 // Not a tuning value: the output takes the position when this close to it, so the ends read exactly 0 and 1.
 constexpr float TAKE_POSITION_WITHIN = 1e-6f;
@@ -24,8 +23,10 @@ float KnobConditioner::followTarget(float code) const {
     return target_;
 }
 
-float KnobConditioner::positionOfTarget(float target) {
-    float position = (target - HYSTERESIS_CODES) / (TOP_CODE - 2.0f * HYSTERESIS_CODES);
+float KnobConditioner::positionOfTarget(float target) const {
+    const float low = static_cast<float>(lowCode_) + HYSTERESIS_CODES;
+    const float high = static_cast<float>(highCode_) - HYSTERESIS_CODES;
+    float position = (target - low) / (high - low);
     return std::min(1.0f, std::max(0.0f, position));
 }
 
