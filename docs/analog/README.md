@@ -14,6 +14,7 @@ Every number is marked as **calculated** or **measured**. A calculated number ha
 | CLIP LED | Wired to GPIO22 and driven by the firmware (D10); checked by eye and ear 2026-12-20 | [CLIP LED](#clip-led-decided-2026-12-17) |
 | Wet path through the codec | Measured 2026-12-18: about 35 dB below the dry path at 1 kHz. 2026-12-21: three capacitors left of MIC2 removed, 20 kΩ at SUM; **fixed**: the third of them was the load; wet is −8.0 dB against dry, flat within 0.5 dB from 63 Hz to 16 kHz | [Codec path check](#codec-path-check-2026-12-18) |
 | Hum at the output | 2026-12-20: carried by the codec output itself, from the ESP32's pulsing supply current; a firmware trial with a steady CPU load removes it by ear (13 dB less noise in all, the 100 Hz line gone, 689 Hz 18 dB lower); not in the firmware yet | [Hum](#hum-2026-12-20) |
+| Pedal input on ADS7830 CH7 | Wired; 2026-12-22 the pedal reads 75 (heel) to 196 (toe), the empty jack 255 | [Pedal input](#pedal-input-decided-2026-12-22) |
 
 ## Test input: direct through a reversed DI
 
@@ -205,6 +206,51 @@ Wired (Jakub, 2026-12-20):
 - The firmware (D10) writes the pin only when the state changes, at most about 6 times a second. Jakub heard no click at the output when it switches.
 
 Still open: the GPIO22 check against the −3 dBFS threshold in the checklist below.
+
+### Pedal input (decided 2026-12-22)
+
+The M-Audio EX-P goes into a TS jack with two switching contacts: one closed to the tip and one closed to the sleeve while nothing is plugged in, both open with a plug in. The pedal is a variable resistor between tip and sleeve (its switch on **M-Audio**: "Other" uses the ring, which a TS jack does not have). A pull-up to 3.3 V turns it into a voltage on CH7, through the same kind of RC filter as the knobs.
+
+```
+3.3 V ──[ Rp 3.9 kΩ ]──┬──[ 620 Ω ]──┬── ADS7830 CH7
+                       │             │
+                  jack tip         100 nF
+                                     │
+jack sleeve ── GND                  GND
+
+contact closed to the tip:    not connected
+contact closed to the sleeve: not connected (optional plug detection, see below)
+```
+
+- The ADS7830 runs with its internal reference off (`lib/fx_device/src/device/ads7830.cpp`), so full scale is the 3.3 V that also feeds the pull-up: the reading is ratiometric.
+- Voltage on CH7: 3.3 V · R_pedal / (R_pedal + 3.9 kΩ).
+- 3.9 kΩ is close to the value that gives the widest span for 1 kΩ to 12 kΩ (√(1 kΩ · 12 kΩ) ≈ 3.5 kΩ).
+- 620 Ω and 100 nF filter the input like the knobs and limit the current into the ADS7830 from the tip, which comes from outside the box. With the source resistance of the divider (0.8 kΩ to 3.0 kΩ) the time constant is 0.14 ms to 0.36 ms, far below the 10 ms control scan.
+- Current through the pull-up: at most 0.85 mA, with the tip shorted to the sleeve.
+
+Readings, with the pedal's sensitivity knob at minimum (calculated, not measured):
+
+| State | Pedal | CH7 | ADS7830 code |
+|---|---|---|---|
+| Heel down | 1 kΩ | 0.67 V | about 52 |
+| Toe down | 12 kΩ | 2.49 V | about 192 |
+| Nothing plugged in | open | 3.3 V | 255 |
+
+- **No plug detection is needed.** The firmware maps heel to toe onto 0..1 and clamps; an empty jack reads above the toe, so it gives 1.0, as SPEC section 7 asks ("pedal = 1.0 when unplugged").
+- If the firmware ever needs to know whether a pedal is in, a threshold between the toe and full scale (about 225) tells them apart without a GPIO.
+- With the sensitivity knob at maximum (51.5 kΩ to 64.5 kΩ) the pedal would read about 237 to 240, almost an empty jack, with a span of three codes. The knob stays at minimum.
+- Optional, not planned: the contact closed to the sleeve, wired to a GPIO with a pull-up, reads low with nothing plugged in (it touches the grounded sleeve) and high with a plug in. The contact closed to the tip cannot detect a plug here: the tip sits at 3.3 V through Rp when the jack is empty.
+
+Measured 2026-12-22 (Jakub, wired, console monitor, sensitivity knob at minimum): CH7 moves over **75 to 196** across the pedal's travel, heel to toe.
+
+- Against the calculation (52 to 192) the heel end is 23 codes higher. Back-calculated with the 3.9 kΩ pull-up, the pedal in this jack is about 1.6 kΩ at the heel and 13 kΩ at the toe, against 1 kΩ and 12 kΩ measured on the free plug. Not checked with an ohmmeter; the difference may come from the TS jack (the ring), the wiring or the resistor tolerances.
+- The span is 121 codes, enough for 8 bits.
+- The toe (196) still sits well below full scale, so an empty jack is told apart from the toe.
+- With nothing plugged in CH7 reads **255**, as calculated, so an empty jack gives 1.0 with no detection.
+
+Still open:
+
+- The heel and toe codes in the firmware (T18), from the measured 75 and 196 with a small margin at each end, so the pedal reaches 0 and 1.
 
 ### Codec path check (2026-12-18)
 
@@ -412,6 +458,7 @@ To check next (untested):
 - [ ] No click from the DRY switch, and none or only a faint scratch when turning GAIN.
 - [ ] No hum or whine with the ESP32 running (stage 1 "done when"): none noticed 2026-12-16, but hum heard 2026-12-20, growing with GAIN; see [Hum](#hum-2026-12-20). Not measured; a noise figure with the send muted is still on the list above.
 - [ ] CLIP LED connected and checked against the −3 dBFS threshold: raise a sine slowly and compare the moment the LED lights with the level in a codec capture; check the 150 ms hold.
+- [x] Pedal: CH7 codes at heel and toe (75 and 196, 2026-12-22) and with nothing plugged in (255, 2026-12-22) (see [Pedal input](#pedal-input-decided-2026-12-22)).
 
 ## Sources
 
