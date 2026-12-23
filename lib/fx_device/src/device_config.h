@@ -110,7 +110,9 @@ static_assert(CLIP_LED_PIN >= 0 && CLIP_LED_PIN < GPIO_COUNT && (CLIP_LED_PIN < 
 
 // The audio path through the codec: I2S buffers, the audio task.
 namespace audio_io {
-inline constexpr uint32_t DMA_DESCRIPTORS = 4;
+// 6 since 2026-12-23 (4 before): a jump of TIME to a short delay makes several blocks in a row miss their deadline, and
+// with 4 that once lost 3 buffers. Each one more adds a block, 1.45 ms, to the latency of the wet path.
+inline constexpr uint32_t DMA_DESCRIPTORS = 6;
 static_assert(DMA_DESCRIPTORS >= 2 && DMA_DESCRIPTORS <= 8, "the I2S driver takes 2 to 8 DMA descriptors");
 // Equal to BLOCK_FRAMES on purpose: every read and write is exactly one DMA buffer, so a call that times out moves 0
 // bytes and never leaves the driver part-way through a buffer.
@@ -144,7 +146,7 @@ static_assert(ALIGN_WAIT_US * 4 >= DMA_FRAMES * 1000000 / fx::audio::SAMPLE_RATE
               "the alignment wait lies between a quarter and three quarters of a block");
 // The I2S part of the round trip, in frames.
 inline constexpr uint32_t PIPELINE_FRAMES = DMA_DESCRIPTORS * DMA_FRAMES;
-static_assert(PIPELINE_FRAMES == 256, "4 buffers of 64 frames are 256 frames, 5.80 ms");
+static_assert(PIPELINE_FRAMES == 384, "6 buffers of 64 frames are 384 frames, 8.71 ms");
 }  // namespace audio_io
 
 // The panel's controls: the ADS7830 on I2C bus 0, read by the control task on core 0.

@@ -248,7 +248,7 @@ T18 built (2026-12-22): `KnobConditioner` takes the codes of the two ends of the
 | Delay interpolation | Linear: the cubic Hermite was compared in T10, no audible difference with the tape character, the linear read costs less (Jakub, 2026-12-15) |
 | Tape character | Wow 0.2 %, flutter 0.05 % and drift 0.1 % on the tape speed; the cubic loop saturation; loop low-pass at 4.5 kHz (stays: Jakub confirmed by ear on the device on 2026-12-19 that the repeats die at a good pace); no hiss. One sound, no panel control (T9c, chosen by Jakub by ear) |
 | Plate algorithm | Candidates rendered and chosen by ear |
-| I/O latency | Not compensated (2026-12-22): 7.74 ms measured, it does not matter for a delay or a reverb |
+| I/O latency | Not compensated (2026-12-22): 7.74 ms measured with 4 DMA buffers, about 10.6 ms calculated with the 6 of 2026-12-23, it does not matter for a delay or a reverb |
 | Audio block size | Smaller than the 256 frames in RudeBox (for example 64 or 128), to keep the wet latency low, if the CPU allows |
 | LEVEL | Level of the delay repeats, up to unity, outside the feedback loop, before TONE **(proposal)** |
 | TONE | One-knob high-pass, flat at minimum, only cuts. Replaces FILTER and FOCUS |

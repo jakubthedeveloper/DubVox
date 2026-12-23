@@ -97,6 +97,13 @@ Claude's tests run on the rig of [docs/hardware-testing.md](../hardware-testing.
 - [x] **Stray characters on the box** (Claude, serial), 2026-12-22: `x` alone, `x` with Enter and 8,000 random bytes leave `wet=1`, with no errors and no dropouts; `wet off` and `wet on` work.
 - [x] **Power-ons with the fix** (Jakub, by ear), 2026-12-22: the wet path works after a power-on. The number of power-ons and the time without power before each were not recorded.
 
+## Limiters and a deeper audio buffer (2026-12-23)
+
+- **Limiters on the box** (Jakub playing, Claude on serial), firmware of `44d3cf5`: about 73 s, almost all in CHAOS with FEEDBACK at the top. Blocks mostly 93 to 99 % of the deadline, the worst 116 %. `errors=0`, but `dropouts=3`, all in one half second, at a jump of TIME from the longest delay to the shortest. Whether the limiters' cost caused it is not known: earlier runs reached 129 % without dropouts.
+- **Fix, not yet confirmed:** 6 DMA buffers instead of 4, so more late blocks in a row are absorbed. The wet path gets 2.9 ms later (calculated: about 10.6 ms in all). The box starts and runs 40 s with no errors and no dropouts, but with the knobs still.
+- [ ] Fast TIME turns with the 6 buffers.
+- [ ] The limiters by ear.
+
 ## Not done
 
 - The 10-minute soak and the digital checks of D8.
