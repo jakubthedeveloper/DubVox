@@ -27,7 +27,7 @@ Level 2  EFFECTS AND ROUTING   how the effects sound and how they are connected
 Level 3  TECHNICAL DETAILS     DSP building blocks, control conditioning, core handoff
          DelayLine, TapePositions, TapeReadHead, TapeMotor, TapeWobble, QuadratureOscillator, XorshiftNoise,
          LinearInterpolator, Smoother, Svf, SoftClip, CubicSaturation, DcBlocker, Allpass, KnobConditioner,
-         SwitchDecoder, PanelReader, PanelInbox
+         SwitchDecoder, PanelReader, PanelInbox, ReverbHandoff
 ```
 
 How the top level should read (sketch, not final code):
@@ -46,6 +46,7 @@ And one level lower, the routing from section 4 of the spec:
 float WetChain::processSample(float voice) {
   // SEND, the send high-pass, the feedback loop and LEVEL live in TapeDelay (T9a).
   float repeats = repeatTone_.process(delay_.process(voice));
+  // Two blocks late since 2026-12-23: the plate runs on the other core (4.3).
   float reverb = reverb_.process(repeats + voiceTone_.process(voice));
   return outputStage_.process(repeats + reverb);
 }
@@ -64,7 +65,7 @@ float WetChain::processSample(float voice) {
 - `TapeCharacter`: the tape character's settings, taken once when the delay is built: `configured()` (the one repeat sound of the device) and `none()` (the delay before the character, for the exact tests).
 - `ToneFilter`: the TONE high-pass (flat at minimum, only cuts), smoothed while turning.
 - `PlateReverb`: one plate algorithm, wet output only, level set from SPACE; the decay is a constant.
-- `OutputStage`: summing and the output soft clip with a ceiling of 0.9 of full scale.
+- `OutputStage`: summing, the output limiter (from 0.6 of full scale, since 2026-12-23) and the soft clip with a ceiling of 0.9 behind it.
 - `ClipMeter`: watches the codec input and lights the CLIP LED when the peak passes -3 dBFS, holding it for 150 ms.
 
 ### 3.3 Level 3 - technical details
@@ -103,7 +104,7 @@ In [CODING_STANDARDS.md](CODING_STANDARDS.md). The style follows the RudeBox arc
 
 ### 4.3 Two CPU cores
 
-Audio runs on its own CPU core and does nothing else. The other core reads the ADS7830, conditions the knobs, drives the LED and passes a `PanelState` to the audio core through `PanelInbox`. The audio core never touches I2C, so a slow or failed control read cannot cause a dropout. (In RudeBox the I2C scan runs in the same loop as the audio, which is fine for a drum voice but risky next to a delay, the TONE filters and a plate.)
+Audio runs on its own CPU core and does nothing else. The other core reads the ADS7830, conditions the knobs, drives the LED and passes a `PanelState` to the audio core through `PanelInbox`. The audio core never touches I2C, so a slow or failed control read cannot cause a dropout. Since 2026-12-23 the plate also runs on the other core, two blocks (2.9 ms) behind the repeats: `WetChain::processAudio` hands its input over through `ReverbHandoff` and never waits, and `WetChain::processReverb` runs it. On the host `process` does both, with the same latency. (In RudeBox the I2C scan runs in the same loop as the audio, which is fine for a drum voice but risky next to a delay, the TONE filters and a plate.)
 
 ### 4.4 Memory
 
@@ -113,7 +114,7 @@ Buffers are passed in from outside (`FxMemory`), so the ESP32 code can put the d
 
 - Audio in: codec samples to `float` before `DubVoxBox::process()`. An N-bit codec sample is divided by 2^(N-1), so full scale is 1.0 and -3 dBFS is `CLIP_THRESHOLD`; the codec's ADC digital volume is at 0 dB and its ALC off. Audio out: `float` to codec samples after it, saturating at full scale, never wrapping.
 - Controls in: eight raw ADS7830 codes into `PanelReader`, on the control core.
-- Between the cores: `PanelInbox`.
+- Between the cores: `PanelInbox` for the panel, `ReverbHandoff` for the reverb.
 - Indicator out: the clip flag to the LED driver, on the control core.
 - **The build that ships (D03a, 2026-12-18):** on the ESP32 `fx_core` alone is compiled at `-O2` with LTO, and its per-block and per-frame functions carry `FX_HOT`, which puts them in IRAM (`tools/hot_code_check.sh` enforces it); the host build is unchanged. Measured on the box: the slowest block of every bench case but `glide` is 59.6 to 67.8 % of the deadline (`docs/device/stage-2.md`). This is step 1 of the fix orders below for the plate, TONE and the delay's gains; their `-Os` and no-LTO estimates are history.
 - The stage 2 CPU check (from T5): run the full chain with a tail decaying into silence for about 30 s after the input stops (whether the ESP32 FPU is slow on denormals is unverified), and with an input loud enough to keep the output above the soft clip knee on every sample (`tanhf` per sample; T9 adds a second clip in the loop, since T9c the cubic, a polynomial without `tanhf`, plus the tape wobble per sample; their cost on the ESP32 is unverified). In the cubic, `x * x` is subnormal for |x| of about 3e-23 to 1.1e-19, which the last pass of a decaying tail can reach (nothing subnormal is stored: the loop write goes through `flushToZero`); if stage 2 measures a cost there, the fix is a guard at the top of `CubicSaturation::process`: `if (magnitude < EXACT_ZERO_BELOW) return x;` (below it the cubic term is far under one float step of x).
@@ -248,13 +249,14 @@ T18 built (2026-12-22): `KnobConditioner` takes the codes of the two ends of the
 | Delay interpolation | Linear: the cubic Hermite was compared in T10, no audible difference with the tape character, the linear read costs less (Jakub, 2026-12-15) |
 | Tape character | Wow 0.2 %, flutter 0.05 % and drift 0.1 % on the tape speed; the cubic loop saturation; loop low-pass at 4.5 kHz (stays: Jakub confirmed by ear on the device on 2026-12-19 that the repeats die at a good pace); no hiss. One sound, no panel control (T9c, chosen by Jakub by ear) |
 | Plate algorithm | Candidates rendered and chosen by ear |
-| I/O latency | Not compensated (2026-12-22): 7.74 ms measured, it does not matter for a delay or a reverb |
+| I/O latency | Not compensated (2026-12-22): 7.74 ms measured, plus 2.9 ms for the reverb since 2026-12-23, it does not matter for a delay or a reverb |
 | Audio block size | Smaller than the 256 frames in RudeBox (for example 64 or 128), to keep the wet latency low, if the CPU allows |
 | LEVEL | Level of the delay repeats, up to unity, outside the feedback loop, before TONE **(proposal)** |
 | TONE | One-knob high-pass, flat at minimum, only cuts. Replaces FILTER and FOCUS |
 | Voice into the reverb | Through a TONE filter with the same setting |
 | CLIP LED | Input peak above -3 dBFS, held for 150 ms |
-| Output | Soft clip with a ceiling of 0.9 of full scale |
+| Output | A limiter from 0.6 of full scale, then a soft clip from 0.75 with a ceiling of 0.9 (2026-12-23; the soft clip alone, from 0.6, before that) |
+| Delay loop level | A limiter on the feedback from 0.5 of full scale, before the cubic saturation (2026-12-23) |
 | Delay buffer | `float` |
 | Click detector in tests | Required. Second difference against the bound of a clean sine at `fMax`, at the local level; `fMax` = highest tone × pitch ratio × 2 |
 | Code conventions | [CODING_STANDARDS.md](CODING_STANDARDS.md), audio on its own CPU core |
@@ -274,7 +276,7 @@ Read from the RudeBox code, its history and the "Lessons from debugging" chapter
 - One configuration file with `static_assert` range checks.
 - Native tests through the real signal path, with SVG plots in `test/artifacts/` to look at after a change (T1, T2).
 - Exponential knob mappings between two configured end points (T8).
-- 6 dB of digital headroom and a 0.9 output ceiling. RudeBox uses a brickwall limiter; here the spec asks for a soft clip at the same ceiling.
+- 6 dB of digital headroom and a 0.9 output ceiling. RudeBox uses a brickwall limiter; here the spec asked for a soft clip at the same ceiling; since 2026-12-23 a limiter works before it.
 - A lesson for the click detector: RudeBox's knob filter (exponential moving average plus a 2 LSB threshold) is good for settings captured at a hit, but a continuous control such as TIME needs smoothing without a threshold (T11).
 
 ### 8.2 For the device stages (later)

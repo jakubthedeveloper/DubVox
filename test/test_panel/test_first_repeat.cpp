@@ -21,11 +21,11 @@ using fx::panel::PanelState;
 using fx::test::Signal;
 
 namespace {
-// The loudest level the output soft clip passes unchanged, so the repeat can be compared sample for sample.
-// It follows the knee when the knee is tuned.
-constexpr float TEST_LEVEL_BELOW_KNEE = fx::output::OUTPUT_SOFT_CLIP_KNEE;
+// The loudest level the output stage passes unchanged, so the repeat can be compared sample for sample.
+// It follows the limiter's threshold when that is tuned.
+constexpr float TEST_LEVEL_BELOW_LIMITER = fx::output::OUTPUT_LIMITER_THRESHOLD;
 // The send high-pass can raise a sample peak of noise: its impulse response sums in magnitude to 2 (1 - G) < 2. Noise
-// at the knee over this stays below the knee after it.
+// at the threshold over this stays below the threshold after it.
 constexpr float SEND_HIGHPASS_PEAK_GAIN_BOUND = 2.0f;
 constexpr float FULL_SCALE = 1.0f;
 constexpr size_t IMPULSE_FRAME = 1000;
@@ -98,7 +98,7 @@ void assertSameSamples(const Signal& expected, const Signal& actual) {
 void assertOneRepeatOfAnImpulse(float send, float time) {
     const size_t repeatFrame = IMPULSE_FRAME + delayFramesAt(time);
     const size_t frames = repeatFrame + fx::test::framesFor(AFTER_REPEAT_SECONDS);
-    const Signal voice = fx::test::impulse(frames, IMPULSE_FRAME, TEST_LEVEL_BELOW_KNEE);
+    const Signal voice = fx::test::impulse(frames, IMPULSE_FRAME, TEST_LEVEL_BELOW_LIMITER);
 
     const Signal wet = throughNewBox(voice, panelWith(send, time));
     // Nothing before the repeat, and the repeat on its frame: the arrival stays exact.
@@ -133,7 +133,7 @@ void testNothingOfTheVoiceComesOutBeforeTheRepeat() {
 }
 
 void testTheRepeatIsTheVoiceDelayedSampleForSample() {
-    const Signal voice = noiseAt(TEST_LEVEL_BELOW_KNEE / SEND_HIGHPASS_PEAK_GAIN_BOUND);
+    const Signal voice = noiseAt(TEST_LEVEL_BELOW_LIMITER / SEND_HIGHPASS_PEAK_GAIN_BOUND);
     assertSameSamples(delayedBy(sentIntoTheDelay(voice, FULL_SEND), delayFramesAt(SHORTEST_TIME)),
                       throughNewBox(voice, panelWith(FULL_SEND, SHORTEST_TIME)));
 }

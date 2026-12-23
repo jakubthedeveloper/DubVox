@@ -76,5 +76,5 @@ Notice that the repeats are at the same times and at about the same heights as b
 - The low end of your voice reaches the reverb through TONE. Turn TONE up to keep a big room from clouding the low end. See [TONE](tone.md).
 - The pedal does not touch SPACE. It moves only the delay send.
 - Turning SPACE does not change the delay repeats. TIME, FEEDBACK and LEVEL stay as they are.
-- A loud voice or melodica note at the top of SPACE is safe: together with the delay the output is kept under its ceiling by a soft limit, so it does not jump out as a click.
+- A loud voice or melodica note at the top of SPACE is safe: together with the delay a limiter turns the output down when it gets too loud, so it does not clip.
 - At SPACE 0 the reverb is exactly off, not just quiet. Turning it back to zero ends the room after a fraction of a second, and the tail fades out instead of being cut.

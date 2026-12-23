@@ -56,7 +56,8 @@ allowList=(
 
 # Functions that must be found in IRAM (a check that found nothing must not pass).
 mustBeInIram=(
-    'fx::panel::DubVoxBox::process(float const*, float*, unsigned int)'
+    'fx::panel::DubVoxBox::processAudio(float const*, float*, unsigned int)'
+    'fx::panel::DubVoxBox::processReverb()'
     'fx::panel::DubVoxBox::setPanel(fx::panel::PanelState const&)'
 )
 # Also required in the box firmware (the esp32dev build), whose audio task links the inbox and the clip indicator.

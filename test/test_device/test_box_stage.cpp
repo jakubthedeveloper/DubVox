@@ -31,12 +31,29 @@ PanelState audiblePanel() {
     return panel;
 }
 
+// The reverb core in the audio core's place: it runs the waiting blocks at once, or never.
+class FakeReverbCore final : public ReverbWaker {
+ public:
+    explicit FakeReverbCore(fx::panel::DubVoxBox& box) : box_(box) {}
+    void wake() override {
+        wakes += 1;
+        while (running && box_.processReverb()) {}
+    }
+
+    size_t wakes = 0;
+    bool running = true;
+
+ private:
+    fx::panel::DubVoxBox& box_;
+};
+
 // A box on test memory with its inbox and stage, and a running sine.
 struct Rig {
     fx::test::BoxMemory memory;
     fx::panel::DubVoxBox box{memory.memory()};
     PanelInbox inbox;
-    BoxStage stage{box, inbox};
+    FakeReverbCore reverbCore{box};
+    BoxStage stage{box, inbox, reverbCore};
     std::vector<float> tone;
     std::vector<float> silence = std::vector<float>(BLOCK, 0.0f);
     size_t position = 0;
@@ -89,6 +106,28 @@ void testWithTheOutputOffTheOutputIsExactZerosAndTheBoxKeepsRunning() {
     TEST_ASSERT_TRUE(heardAfterOn > 0.001f);
 }
 
+void testTheReverbCoreIsWokenOncePerBlockAndItsReverbIsHeard() {
+    Rig rig;
+    PanelState reverbOnly;
+    reverbOnly.space = 1.0f;
+    rig.inbox.post(reverbOnly);
+
+    const float peak = rig.run(SECOND_IN_BLOCKS, true);
+
+    TEST_ASSERT_EQUAL_size_t(SECOND_IN_BLOCKS, rig.reverbCore.wakes);
+    TEST_ASSERT_TRUE(peak > 0.01f);
+    TEST_ASSERT_EQUAL_UINT32(0, rig.box.lateReverbBlocks());
+}
+
+void testWithAStoppedReverbCoreTheRepeatsGoOnAndTheLateBlocksAreCounted() {
+    Rig rig;
+    rig.inbox.post(audiblePanel());
+    rig.reverbCore.running = false;
+
+    TEST_ASSERT_TRUE(rig.run(SECOND_IN_BLOCKS, true) > 0.01f);
+    TEST_ASSERT_EQUAL_UINT32(SECOND_IN_BLOCKS - fx::plate::REVERB_LATENCY_BLOCKS, rig.box.lateReverbBlocks());
+}
+
 void testAClipLitByTheBoxReachesTheInbox() {
     Rig quiet;
     quiet.inbox.post(audiblePanel());
@@ -105,5 +144,7 @@ void testAClipLitByTheBoxReachesTheInbox() {
 void runBoxStageTests() {
     RUN_TEST(testTheBoxGetsTheInboxsPanelBeforeEachBlock);
     RUN_TEST(testWithTheOutputOffTheOutputIsExactZerosAndTheBoxKeepsRunning);
+    RUN_TEST(testTheReverbCoreIsWokenOncePerBlockAndItsReverbIsHeard);
+    RUN_TEST(testWithAStoppedReverbCoreTheRepeatsGoOnAndTheLateBlocksAreCounted);
     RUN_TEST(testAClipLitByTheBoxReachesTheInbox);
 }

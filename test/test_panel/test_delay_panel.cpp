@@ -45,7 +45,7 @@ namespace {
 // ---- What the tests agree on, with the reason for each number.
 
 constexpr size_t BLOCK = fx::audio::BLOCK_FRAMES;
-constexpr float KNEE = fx::output::OUTPUT_SOFT_CLIP_KNEE;
+constexpr float LIMITER_THRESHOLD = fx::output::OUTPUT_LIMITER_THRESHOLD;
 
 // The ends of the knobs, and a full-scale knob setting.
 constexpr float KNOB_MIN = 0.0f;
@@ -55,7 +55,7 @@ constexpr float KNOB_MAX = 1.0f;
 constexpr float BURST_LEVEL = 0.25f;
 constexpr float TONE_LEVEL = 0.5f;
 constexpr float IMPULSE_LEVEL = 0.5f;
-static_assert(TONE_LEVEL < KNEE && IMPULSE_LEVEL < KNEE && BURST_LEVEL < KNEE, "test levels stay below the knee");
+static_assert(TONE_LEVEL < LIMITER_THRESHOLD && IMPULSE_LEVEL < LIMITER_THRESHOLD && BURST_LEVEL < LIMITER_THRESHOLD, "test levels stay below the limiter");
 
 constexpr float BURST_HZ = 1000.0f;
 constexpr float VOICE_TONE_HZ = 220.0f;

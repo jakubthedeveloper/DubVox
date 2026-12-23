@@ -13,6 +13,7 @@ void runControlStepTests();
 void runInputMeterTests();
 void runSampleFormatTests();
 void runMemoryPlanTests();
+void runReverbStepTests();
 void runSelfCheckTests();
 
 void setUp() {}
@@ -33,6 +34,7 @@ int main() {
     runInputMeterTests();
     runSampleFormatTests();
     runMemoryPlanTests();
+    runReverbStepTests();
     runSelfCheckTests();
     return UNITY_END();
 }

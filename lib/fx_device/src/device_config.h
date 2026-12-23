@@ -110,6 +110,8 @@ static_assert(CLIP_LED_PIN >= 0 && CLIP_LED_PIN < GPIO_COUNT && (CLIP_LED_PIN < 
 
 // The audio path through the codec: I2S buffers, the audio task.
 namespace audio_io {
+// Each one more adds a block, 1.45 ms, to the latency of the wet path. 6 did not cure the dropouts of an overloaded audio
+// core; moving the plate to core 0 did (docs/device/stage-2.md).
 inline constexpr uint32_t DMA_DESCRIPTORS = 4;
 static_assert(DMA_DESCRIPTORS >= 2 && DMA_DESCRIPTORS <= 8, "the I2S driver takes 2 to 8 DMA descriptors");
 // Equal to BLOCK_FRAMES on purpose: every read and write is exactly one DMA buffer, so a call that times out moves 0
@@ -176,6 +178,19 @@ static_assert(SCANS_PER_REPORT >= 1 && SCANS_PER_REPORT * SCAN_MS == diagnostics
 inline constexpr uint32_t TASK_STACK_BYTES = 3072;
 static_assert(TASK_STACK_BYTES >= 2048 && TASK_STACK_BYTES <= 8192, "the control stack is 2048 to 8192 bytes");
 }  // namespace controls_io
+
+// The reverb task: the plate, on the control core, so the audio core keeps a margin (DEVICE_PLAN D11).
+namespace reverb_task {
+inline constexpr int TASK_CORE = 0;
+static_assert(TASK_CORE == 0 || TASK_CORE == 1, "the ESP32 has cores 0 and 1");
+static_assert(TASK_CORE != audio_io::TASK_CORE, "the reverb runs beside the audio task, not on its core");
+// Above the control task and the console, which can wait for a block of reverb; below the system tasks.
+inline constexpr unsigned TASK_PRIORITY = 19;
+static_assert(TASK_PRIORITY > controls_io::TASK_PRIORITY && TASK_PRIORITY < 22,
+              "the reverb runs above the control task and below the ESP-IDF timer and system tasks (22 and 24)");
+inline constexpr uint32_t TASK_STACK_BYTES = 4096;
+static_assert(TASK_STACK_BYTES >= 2048 && TASK_STACK_BYTES <= 16384, "the reverb stack is 2048 to 16384 bytes");
+}  // namespace reverb_task
 
 // The bypass: a fixed delay standing in for the FX core.
 namespace bypass {

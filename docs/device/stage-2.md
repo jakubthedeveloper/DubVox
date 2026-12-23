@@ -97,7 +97,37 @@ Claude's tests run on the rig of [docs/hardware-testing.md](../hardware-testing.
 - [x] **Stray characters on the box** (Claude, serial), 2026-12-22: `x` alone, `x` with Enter and 8,000 random bytes leave `wet=1`, with no errors and no dropouts; `wet off` and `wet on` work.
 - [x] **Power-ons with the fix** (Jakub, by ear), 2026-12-22: the wet path works after a power-on. The number of power-ons and the time without power before each were not recorded.
 
+## Limiters and a deeper audio buffer (2026-12-23)
+
+- **Limiters on the box** (Jakub playing, Claude on serial), firmware of `44d3cf5`: about 73 s, almost all in CHAOS with FEEDBACK at the top. Blocks mostly 93 to 99 % of the deadline, the worst 116 %. `errors=0`, but `dropouts=3`, all in one half second, at a jump of TIME from the longest delay to the shortest. Whether the limiters' cost caused it is not known: earlier runs reached 129 % without dropouts.
+- **First try, not enough:** 6 DMA buffers instead of 4, so more late blocks in a row are absorbed. The wet path gets 2.9 ms later (calculated: about 10.6 ms in all). The box starts and runs 40 s with no errors and no dropouts, but with the knobs still.
+- [ ] **Fast TIME turns with the 6 buffers: failed** (Jakub turning, Claude on serial), firmware of `7f7a69f`: about 78 s in CHAOS, at least 24 large TIME moves. `errors=0`, `dropouts=7`, in three places (4, 1 and 2), each at a fast TIME turn; the worst block 131.6 % of the deadline, the median of the half-second maxima 95.5 %. So little is left between the turns that a deeper buffer cannot make up for them: the load itself has to go down (DEVICE_PLAN D11). The firmware without the limiters was not put through the same turns.
+- [x] **The limiters by ear** (Jakub, on the box), 2026-12-23: it sounds good.
+
+## D11 - the plate on core 0 (2026-12-23)
+
+- [x] **CPU load at rest** (Claude, serial), `esp32dev`, 43 s with SPACE at 1, nobody turning the knobs: `errors=0`, `dropouts=0`, `late=0`. The half-second maxima, in % of the block deadline:
+
+  | | median | worst |
+  |---|---|---|
+  | Audio core | 58.8 | 66.9 |
+  | Plate, core 0 | 55.6 | 68.6 |
+
+- **Panel scan:** the longest scan went from about 2.7 to about 5.9 ms, because the plate interrupts it; the scan period is 10 ms.
+- **The hum, measured against the firmware before the move (`0a2b1e8`):** `wet off`, two 12 s recordings of each through the ZEDi-10, same knobs. The box reached the recording only on USB channel 4 and very quietly, so these levels compare the two firmwares with each other and not with the numbers of 2026-12-20. dBFS:
+
+  | Line | Before | Plate on core 0 |
+  |---|---|---|
+  | 100 Hz | -111.2, -110.8 | -113.9, -113.8 |
+  | 200 Hz | -113.4, -113.2 | -132.2, -132.4 |
+  | 689 Hz | -126.3, -131.5 | -111.0, -110.9 |
+
+  So the tone at the block rate came back in part (15 to 20 dB up) and the 200 Hz line fell by 19 dB. Both firmwares were recorded with the USB cable to the computer connected; the difference was not measured without it.
+- [x] **Fast TIME turns** (Jakub turning, Claude on serial), firmware of `f7a8f96`: about 77 s in CHAOS with FEEDBACK and, most of the time, SPACE at 1. `errors=0`, `dropouts=0`, `late=0`. The audio core's worst block 78.9 % of the deadline (131.6 % before the move), the median of the half-second maxima 58.9 %; the plate at most 69.1 % of core 0. The status lines, two a second, show 14 TIME moves of more than half the knob, against 24 in the run that lost 7 buffers. The longest panel scan was 7.6 ms of its 10 ms period.
+- [x] **Back to 4 DMA buffers** (Claude, serial): the margin makes 6 unnecessary, and the wet path is 2.9 ms earlier again. 27 s with the knobs still: `errors=0`, `dropouts=0`, `late=0`, the worst audio block 63.2 % of the deadline.
+- [x] **Fast TIME turns with the 4 buffers** (Jakub turning, Claude on serial), firmware of `a8a1d68`: about 77 s, almost all in CHAOS. `errors=0`, `dropouts=0`, `late=0`; the audio core's worst block 79.6 % of the deadline, the median of the half-second maxima 57.8 %, the plate at most 69.2 % of core 0. The status lines show 11 TIME moves of more than half the knob. The longest panel scan was 8.0 ms of its 10 ms period.
+- [x] **The whine by ear** (Jakub), 2026-12-23: it comes from the USB cable connected to the computer. Not measured with the cable unplugged.
+
 ## Not done
 
 - The 10-minute soak and the digital checks of D8.
-- The plate on core 0 (D11).

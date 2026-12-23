@@ -29,6 +29,27 @@ static_assert(HIGHEST_CORNER_PER_SAMPLE_RATE > 0.0f && HIGHEST_CORNER_PER_SAMPLE
               "HIGHEST_CORNER_PER_SAMPLE_RATE must be above 0 and below 0.5 (tan has its pole at fs / 2)");
 }  // namespace fx::audio
 
+namespace fx::limiter {
+// The two limiters (in the delay loop and on the wet output, spec section 6, "Protection") turn a loud signal down
+// before it reaches the clips. Both share these times; each has its own threshold.
+// How fast the gain comes down: the time to arrive within 1 % (a one-pole). Shorter lets less of a sudden loud sound
+// through above the threshold, but bends low notes.
+inline constexpr float LIMITER_ATTACK_MS = 5.0f;
+static_assert(LIMITER_ATTACK_MS >= 1.0f && LIMITER_ATTACK_MS <= 50.0f, "LIMITER_ATTACK_MS must be between 1 and 50");
+// How slowly the level comes back: the peak envelope falls to 1 % in this time, about 31 dB per second. Slow, so the
+// gain stays still within a wave of a low note and the sound does not pump.
+inline constexpr float LIMITER_RELEASE_MS = 1300.0f;
+static_assert(LIMITER_RELEASE_MS >= 300.0f && LIMITER_RELEASE_MS <= 10000.0f,
+              "LIMITER_RELEASE_MS must be between 300 and 10000");
+// The frames between two updates of the target gain (each may need a division). A divisor of the block.
+inline constexpr int LIMITER_UPDATE_FRAMES = 16;
+static_assert(LIMITER_UPDATE_FRAMES >= 1 && LIMITER_UPDATE_FRAMES <= 64 &&
+                  fx::audio::BLOCK_FRAMES % LIMITER_UPDATE_FRAMES == 0,
+              "LIMITER_UPDATE_FRAMES must be between 1 and 64 and a divisor of BLOCK_FRAMES");
+// Not a tuning value: the loudest peak the envelope takes, so an infinity cannot hold the gain at 0 for good.
+inline constexpr float LIMITER_LOUDEST_PEAK = 100.0f;
+}  // namespace fx::limiter
+
 namespace fx::delay {
 // The delay time at each end of the TIME knob, on an exponential curve (equal ratio per turn) between them. Either
 // may be the larger one: swapping them turns TIME into SPEED (long times at the minimum).
@@ -123,6 +144,11 @@ static_assert(DELAY_LOOP_CLIP_KNEE >= DELAY_LOOP_CLIP_CEILING / 2.0f && DELAY_LO
               "DELAY_LOOP_CLIP_KNEE must be at least half of DELAY_LOOP_CLIP_CEILING and below it");
 static_assert(DELAY_LOOP_CLIP_KNEE + (DELAY_LOOP_CLIP_CEILING - DELAY_LOOP_CLIP_KNEE) <= DELAY_LOOP_CLIP_CEILING,
               "the loop soft clip must end at or below DELAY_LOOP_CLIP_CEILING in float");
+// The limiter on the feedback, before the loop clip: a loop that builds up is turned down to this peak, of full scale,
+// so the tape's saturation only colours it. Not in TapeCharacter::none().
+inline constexpr float DELAY_LOOP_LIMITER_THRESHOLD = 0.5f;
+static_assert(DELAY_LOOP_LIMITER_THRESHOLD >= 0.1f && DELAY_LOOP_LIMITER_THRESHOLD < DELAY_LOOP_CLIP_CEILING,
+              "DELAY_LOOP_LIMITER_THRESHOLD must be between 0.1 and below DELAY_LOOP_CLIP_CEILING");
 // The gain of the delay repeats with LEVEL at its maximum. At most 1: LEVEL never boosts.
 inline constexpr float DELAY_LEVEL_MAX = 1.0f;
 static_assert(DELAY_LEVEL_MAX >= 0.1f && DELAY_LEVEL_MAX <= 1.0f, "DELAY_LEVEL_MAX must be between 0.1 and 1");
@@ -224,8 +250,13 @@ namespace fx::output {
 // The wet signal never goes above this, of full scale (spec section 6, "Protection").
 inline constexpr float OUTPUT_CEILING = 0.9f;
 static_assert(OUTPUT_CEILING >= 0.5f && OUTPUT_CEILING <= 1.0f, "OUTPUT_CEILING must be between 0.5 and 1.0");
-// Below this level, of full scale, the output passes unchanged; above it the soft clip bends towards the ceiling.
-inline constexpr float OUTPUT_SOFT_CLIP_KNEE = 0.6f;
+// The output passes unchanged up to this peak, of full scale; above it the limiter turns it down to this peak.
+inline constexpr float OUTPUT_LIMITER_THRESHOLD = 0.6f;
+// The soft clip after the limiter bends only what passes above this: the start of a sudden loud sound, before the
+// limiter's gain arrives. It was 0.6 while the clip was the only protection.
+inline constexpr float OUTPUT_SOFT_CLIP_KNEE = 0.75f;
+static_assert(OUTPUT_LIMITER_THRESHOLD >= 0.1f && OUTPUT_LIMITER_THRESHOLD < OUTPUT_SOFT_CLIP_KNEE,
+              "OUTPUT_LIMITER_THRESHOLD must be between 0.1 and below OUTPUT_SOFT_CLIP_KNEE");
 static_assert(OUTPUT_SOFT_CLIP_KNEE >= 0.1f && OUTPUT_SOFT_CLIP_KNEE < OUTPUT_CEILING,
               "OUTPUT_SOFT_CLIP_KNEE must be between 0.1 and below OUTPUT_CEILING");
 // The soft clip's precondition: from half the ceiling up, ceiling - knee is exact in float (Sterbenz lemma), so the
@@ -421,6 +452,13 @@ static_assert((PLATE_HIGH_CUT_HZ >= 2000.0f && PLATE_HIGH_CUT_HZ < PLATE_HIGH_CU
 // swings by about 8 dB around that.
 inline constexpr float PLATE_OUTPUT_GAIN = 0.18f;
 static_assert(PLATE_OUTPUT_GAIN > 0.0f && PLATE_OUTPUT_GAIN <= 1.0f, "PLATE_OUTPUT_GAIN must be above 0 and at most 1");
+// How many blocks the reverb is behind the repeats: the plate runs on the other CPU core, which gets a block when the
+// audio core has finished it and has until the block after the next to give it back, 2.9 ms in all. 1 would make the
+// audio core wait; more would only add slack. The host computes the same latency.
+inline constexpr int REVERB_LATENCY_BLOCKS = 2;
+static_assert(REVERB_LATENCY_BLOCKS == 2 || REVERB_LATENCY_BLOCKS == 4,
+              "REVERB_LATENCY_BLOCKS must be 2 or 4: at least 2, and a power of two for the wrapping block counts");
+inline constexpr int REVERB_LATENCY_FRAMES = REVERB_LATENCY_BLOCKS * fx::audio::BLOCK_FRAMES;
 }  // namespace fx::plate
 
 namespace fx::controls {

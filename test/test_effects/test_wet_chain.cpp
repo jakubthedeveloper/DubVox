@@ -4,6 +4,7 @@
 #include <cmath>
 #include <cstddef>
 #include <cstdint>
+#include <deque>
 #include <type_traits>
 #include <vector>
 
@@ -12,9 +13,9 @@
 #include "box_memory.h"
 #include "dsp/flush_to_zero.h"
 #include "dsp/one_pole_highpass.h"
-#include "dsp/soft_clip.h"
 #include "effects/fx_memory.h"
 #include "effects/fx_parameters.h"
+#include "effects/output_stage.h"
 #include "effects/plate_reverb.h"
 #include "effects/tape_delay.h"
 #include "effects/tone_filter.h"
@@ -35,8 +36,8 @@ constexpr float FULL_SCALE = 1.0f;
 constexpr float NOISE_SECONDS = 1.0f;
 constexpr uint32_t NOISE_SEED = 13;
 constexpr float HALF_SEND = 0.5f;
-// The loudest level the output stage passes unchanged, so exact comparisons need no soft clip. It follows the knee.
-constexpr float TEST_LEVEL_BELOW_KNEE = fx::output::OUTPUT_SOFT_CLIP_KNEE;
+// The loudest level the output stage passes unchanged, so exact comparisons need no limiter. It follows its threshold.
+constexpr float TEST_LEVEL_BELOW_LIMITER = fx::output::OUTPUT_LIMITER_THRESHOLD;
 constexpr float FULL_SEND = 1.0f;
 constexpr float TONE_HZ = 1000.0f;
 constexpr float TONE_AMOUNT = 0.7f;
@@ -47,18 +48,12 @@ constexpr float QUIET_NOISE_LEVEL = 0.25f;
 constexpr float FULL_REVERB = 1.0f;
 constexpr float CUT_TONE_HZ = 1000.0f;
 constexpr float LOW_SINE_HZ = 100.0f;
-// Quiet enough that the output stays below the knee, so the soft clip does not squeeze the louder result.
+// Quiet enough that the output stays below the limiter, so it does not turn down the louder result.
 constexpr float SINE_LEVEL = 0.1f;
 constexpr float SINE_SECONDS = 1.0f;
 // The voice TONE must take at least this much off a tone a decade below its corner (a one-pole: about 20 dB).
 constexpr float VOICE_TONE_CUT_DB = 12.0f;
 constexpr float DB_PER_AMPLITUDE_DECADE = 20.0f;
-
-// The output soft clip, built for comparison.
-float softClip(float x) {
-    constexpr fx::dsp::SoftClip clip{fx::output::OUTPUT_SOFT_CLIP_KNEE, fx::output::OUTPUT_CEILING};
-    return clip.process(x);
-}
 
 // A delay set as the chain sets it: send, time, feedback and level all in the delay.
 void setLikeTheChain(TapeDelay& delay, const FxParameters& parameters) {
@@ -71,6 +66,25 @@ void setLikeTheChain(TapeDelay& delay, const FxParameters& parameters) {
 size_t expectedDelayFrames(float delayMs) {
     return static_cast<size_t>(std::lround(static_cast<double>(delayMs) * fx::test::SAMPLE_RATE_HZ_DOUBLE / 1000.0));
 }
+
+// The plate as the chain has it: REVERB_LATENCY_FRAMES behind its input.
+class LatePlate {
+ public:
+    explicit LatePlate(const FxParameters& parameters) : plate_(memory_.pieces()) {
+        plate_.set(parameters.reverbLevel, parameters.reverbDecaySeconds);
+    }
+    float process(float input) {
+        waiting_.push_back(plate_.process(input));
+        const float output = waiting_.front();
+        waiting_.pop_front();
+        return output;
+    }
+
+ private:
+    fx::test::ReverbMemory memory_;
+    PlateReverb plate_;
+    std::deque<float> waiting_ = std::deque<float>(fx::plate::REVERB_LATENCY_FRAMES, 0.0f);
+};
 
 // The chain gets its parameters once per block, as from the box.
 Signal throughChain(const FxParameters& parameters, const Signal& voice) {
@@ -131,7 +145,7 @@ void testAtFullLevelTheRepeatsAreTheVoiceTimesTheSendGainDelayedAndNeverLouder()
     parameters.sendGain = HALF_SEND;
     parameters.delayMs = fx::delay::TIME_AT_KNOB_MIN_MS;
     parameters.delayLevel = FULL_LEVEL;
-    const Signal voice = noiseAt(TEST_LEVEL_BELOW_KNEE);
+    const Signal voice = noiseAt(TEST_LEVEL_BELOW_LIMITER);
     const size_t delayFrames = expectedDelayFrames(parameters.delayMs);
 
     const Signal wet = throughChain(parameters, voice);
@@ -195,13 +209,14 @@ void testLevelDoesNotTouchTheVoiceIntoTheReverb() {
 
 void testWithToneAmountZeroTheRepeatsAreTheDelayAloneThroughTheOutputStage() {
     const FxParameters parameters = plainParameters(FULL_SEND, 0.0f);
-    const Signal voice = noiseAt(TEST_LEVEL_BELOW_KNEE);
+    const Signal voice = noiseAt(TEST_LEVEL_BELOW_LIMITER);
     std::vector<float> delayMemory(fx::effects::DELAY_MEMORY_FRAMES);
     std::vector<uint32_t> delayPositions(fx::effects::DELAY_MEMORY_FRAMES);
     TapeDelay delay(delayMemory.data(), delayPositions.data(), delayMemory.size(), TapeCharacter::none());
     setLikeTheChain(delay, parameters);
+    fx::effects::OutputStage output;
     Signal expected;
-    for (float sample : voice) expected.push_back(softClip(delay.process(sample)));
+    for (float sample : voice) expected.push_back(output.process(delay.process(sample), 0.0f));
 
     TEST_ASSERT_TRUE(fx::test::peak(expected) > 0.0f);
     TEST_ASSERT_EQUAL_size_t(0, differencesBetween(expected, throughChain(parameters, voice)));
@@ -210,17 +225,16 @@ void testWithToneAmountZeroTheRepeatsAreTheDelayAloneThroughTheOutputStage() {
 void testWithToneAmountZeroTheReverbInputIsTheVoiceAlone() {
     const FxParameters parameters = plainParameters(0.0f, FULL_REVERB);
     const Signal voice = fullScaleNoise();
-    fx::test::ReverbMemory reverbMemory;
-    PlateReverb plate(reverbMemory.pieces());
-    plate.set(parameters.reverbLevel, parameters.reverbDecaySeconds);
+    LatePlate plate(parameters);
+    fx::effects::OutputStage output;
     Signal expected;
-    for (float sample : voice) expected.push_back(softClip(plate.process(sample)));
+    for (float sample : voice) expected.push_back(output.process(plate.process(sample), 0.0f));
 
     TEST_ASSERT_TRUE(fx::test::peak(expected) > 0.0f);
     TEST_ASSERT_EQUAL_size_t(0, differencesBetween(expected, throughChain(parameters, voice)));
 }
 
-void testWithoutReverbTheWetSignalIsTheSoftClippedToneOfTheLeveledRepeat() {
+void testWithoutReverbTheWetSignalIsTheToneOfTheLeveledRepeat() {
     const FxParameters parameters = toneParameters(FULL_SEND, 0.0f);
     const Signal voice = fullScaleNoise();
     std::vector<float> delayMemory(fx::effects::DELAY_MEMORY_FRAMES);
@@ -229,25 +243,24 @@ void testWithoutReverbTheWetSignalIsTheSoftClippedToneOfTheLeveledRepeat() {
     setLikeTheChain(delay, parameters);
     ToneFilter repeatTone;
     repeatTone.set(parameters.toneHz, parameters.toneAmount);
+    fx::effects::OutputStage output;
     Signal expected;
     for (float sample : voice) {
-        expected.push_back(
-            softClip(repeatTone.process(delay.process(sample))));
+        expected.push_back(output.process(repeatTone.process(delay.process(sample)), 0.0f));
     }
 
     TEST_ASSERT_EQUAL_size_t(0, differencesBetween(expected, throughChain(parameters, voice)));
 }
 
-void testWithoutSendTheWetSignalIsTheSoftClippedPlateOfTheToneOfTheVoice() {
+void testWithoutSendTheWetSignalIsThePlateOfTheToneOfTheVoice() {
     const FxParameters parameters = toneParameters(0.0f, FULL_REVERB);
     const Signal voice = fullScaleNoise();
     ToneFilter voiceTone;
     voiceTone.set(parameters.toneHz, parameters.toneAmount);
-    fx::test::ReverbMemory reverbMemory;
-    PlateReverb plate(reverbMemory.pieces());
-    plate.set(parameters.reverbLevel, parameters.reverbDecaySeconds);
+    LatePlate plate(parameters);
+    fx::effects::OutputStage output;
     Signal expected;
-    for (float sample : voice) expected.push_back(softClip(plate.process(voiceTone.process(sample))));
+    for (float sample : voice) expected.push_back(output.process(plate.process(voiceTone.process(sample)), 0.0f));
 
     TEST_ASSERT_TRUE(fx::test::peak(expected) > 0.0f);
     TEST_ASSERT_EQUAL_size_t(0, differencesBetween(expected, throughChain(parameters, voice)));
@@ -264,13 +277,12 @@ void testWithSendAndReverbTheWetSignalIsTheRepeatsPlusThePlateOfRepeatsAndVoice(
     repeatTone.set(parameters.toneHz, parameters.toneAmount);
     ToneFilter voiceTone;
     voiceTone.set(parameters.toneHz, parameters.toneAmount);
-    fx::test::ReverbMemory reverbMemory;
-    PlateReverb plate(reverbMemory.pieces());
-    plate.set(parameters.reverbLevel, parameters.reverbDecaySeconds);
+    LatePlate plate(parameters);
+    fx::effects::OutputStage output;
     Signal expected;
     for (float sample : voice) {
         const float repeats = repeatTone.process(delay.process(sample));
-        expected.push_back(softClip(repeats + plate.process(repeats + voiceTone.process(sample))));
+        expected.push_back(output.process(repeats, plate.process(repeats + voiceTone.process(sample))));
     }
 
     TEST_ASSERT_EQUAL_size_t(0, differencesBetween(expected, throughChain(parameters, voice)));
@@ -306,8 +318,8 @@ void runWetChainTests() {
     RUN_TEST(testLevelDoesNotTouchTheVoiceIntoTheReverb);
     RUN_TEST(testWithToneAmountZeroTheRepeatsAreTheDelayAloneThroughTheOutputStage);
     RUN_TEST(testWithToneAmountZeroTheReverbInputIsTheVoiceAlone);
-    RUN_TEST(testWithoutReverbTheWetSignalIsTheSoftClippedToneOfTheLeveledRepeat);
-    RUN_TEST(testWithoutSendTheWetSignalIsTheSoftClippedPlateOfTheToneOfTheVoice);
+    RUN_TEST(testWithoutReverbTheWetSignalIsTheToneOfTheLeveledRepeat);
+    RUN_TEST(testWithoutSendTheWetSignalIsThePlateOfTheToneOfTheVoice);
     RUN_TEST(testWithSendAndReverbTheWetSignalIsTheRepeatsPlusThePlateOfRepeatsAndVoice);
     RUN_TEST(testTheVoiceGoesIntoTheReverbThroughTheTone);
 }

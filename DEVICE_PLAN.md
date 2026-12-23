@@ -1,6 +1,6 @@
 # Device - task plan
 
-Draft 0.3, 2026-12-22. A plan for the firmware that runs the FX core on the box: the codec, the control converter, the two CPU cores, the memory, and the tests on the hardware. It starts with stage 2 of [SPEC.md](SPEC.md) (section 10); later stages add their sections here. The hardware-free core is planned in [FX_CORE_PLAN.md](FX_CORE_PLAN.md), and this plan builds on its seams (section 4.5) and on what it takes from RudeBox (section 8.2). D1 to D4, D6, D7, D9 and D10 are done, D5 is dropped, D8 and D11 are not done. Points marked **(proposal)** are not confirmed yet. Platform facts cited as "FACTS" are rows of [docs/platform/FACTS.md](docs/platform/FACTS.md).
+Draft 0.3, 2026-12-22. A plan for the firmware that runs the FX core on the box: the codec, the control converter, the two CPU cores, the memory, and the tests on the hardware. It starts with stage 2 of [SPEC.md](SPEC.md) (section 10); later stages add their sections here. The hardware-free core is planned in [FX_CORE_PLAN.md](FX_CORE_PLAN.md), and this plan builds on its seams (section 4.5) and on what it takes from RudeBox (section 8.2). D1 to D4, D6, D7, D9 and D10 are done, D5 is dropped, D8 is not done, D11 is done. Points marked **(proposal)** are not confirmed yet. Platform facts cited as "FACTS" are rows of [docs/platform/FACTS.md](docs/platform/FACTS.md).
 
 ## 1. Scope
 
@@ -137,6 +137,9 @@ D9 ships an idle callback on both cores, in IRAM, that spins 1,000 passes before
 **D10. The CLIP LED** (`tasks/D10-clip-led.md`, added 2026-12-20, done 2026-12-20). The panel LED on GPIO22 (to ground, lit when high; the board's LED4 on the same pin lights when low) follows the core's clip indicator. The control task drives it after each scan, from the inbox's clip flag.
 
 **D11. The plate on core 0** (D3 step 5, allowed by Jakub on 2026-12-18), to win back the audio core's margin after D9. The task repeats D9's hum recording, because core 0 then works instead of spinning.
+- **Built 2026-12-23** (docs/device/stage-2.md): `ReverbTask` on core 0, priority 19, woken by the audio task with every block. At rest the audio core's blocks went from about 93 to about 59 % of the deadline; the plate takes about 56 % of core 0.
+- **Fast TIME turns, 2026-12-23:** no dropouts, no late reverb blocks, the worst audio block 79 % of the deadline.
+- **The 689 Hz tone** came back in part in recordings made with the USB cable connected. Jakub, by ear: the whine comes from the USB cable to the computer. Not measured without the cable.
 
 ## 5. Claude's tests on the rig
 

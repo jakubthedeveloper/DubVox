@@ -4,6 +4,7 @@
 #include <optional>
 
 #include "dsp/delay_line.h"
+#include "dsp/limiter.h"
 #include "dsp/linear_interpolator.h"
 #include "dsp/one_pole_highpass.h"
 #include "dsp/one_pole_lowpass.h"
@@ -18,8 +19,8 @@
 
 namespace fx::effects {
 // The delay of the box, everything of it in one place: the send (smoothed gain, then a high-pass that cuts the low
-// end), the feedback loop (the line, a low-pass and a high-pass that only cut, the smoothed loop gain and a saturation
-// curve that bounds the level), and LEVEL (smoothed) on the repeats, outside the loop. The first repeat is the sent
+// end), the feedback loop (the line, a low-pass and a high-pass that only cut, the smoothed loop gain, a limiter that
+// turns a build-up down and a saturation curve that bounds the level), and LEVEL (smoothed) on the repeats, outside the loop. The first repeat is the sent
 // voice; each later one has been once more through the loop filters, so it is darker and thinner.
 // TIME runs a tape motor (TapeMotor): the speed glides towards the speed of the new time, the read head follows the
 // tape (TapeReadHead), and the line is read between frames (LinearInterpolator). So a TIME change slides the pitch of
@@ -82,7 +83,7 @@ class TapeDelay {
     // 1; negative and NaN give 0.
     void setSendGain(float sendGain);
     // The loop gain, smoothed over FEEDBACK_SMOOTHING_MS. Kept between 0 and CHAOS_FEEDBACK_MAX; negative and NaN give
-    // 0. Below 1 the repeats die out; above it the loop self-oscillates under the loop clip ceiling.
+    // 0. Below 1 the repeats die out; above it the loop self-oscillates, held at the loop limiter's threshold.
     void setFeedback(float loopGain);
     // The gain of the repeats, smoothed over LEVEL_SMOOTHING_MS. Kept between 0 and DELAY_LEVEL_MAX; negative and NaN
     // give 0.
@@ -107,6 +108,7 @@ class TapeDelay {
     float sent(float voice);
     float repeatAt(const std::optional<fx::dsp::ReadPoint>& point) const;
     float fedBack(float repeat);
+    float limited(float loop);
     float saturated(float loop) const;
     float atLevel(float repeat);
 
@@ -121,6 +123,8 @@ class TapeDelay {
     fx::dsp::TapeReadHead head_;
     // Wow, flutter and drift: the oscillators stay on the unit circle, the drift's low-pass is flushed to exact 0.
     fx::dsp::TapeWobble wobble_;
+    bool limitsLoop_;
+    fx::dsp::Limiter loopLimiter_{fx::delay::DELAY_LOOP_LIMITER_THRESHOLD};
     LoopSaturation saturation_;
     // The three gains glide in two stages, so a change of the target never kinks their slope (a one-pole's kink at
     // every block boundary is a click where the output is quiet). Each stage is flushed: a target of 0 ends in exact 0.

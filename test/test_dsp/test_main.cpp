@@ -21,6 +21,7 @@ void runTapeWobbleTests();
 void runCubicSaturationTests();
 void runSvfTests();
 void runTwoStageSmootherTests();
+void runLimiterTests();
 
 void setUp() {}
 void tearDown() {}
@@ -51,5 +52,6 @@ int main() {
     runCubicSaturationTests();
     runSvfTests();
     runTwoStageSmootherTests();
+    runLimiterTests();
     return UNITY_END();
 }

@@ -65,7 +65,7 @@ The slide takes about a third of a second to follow your hand. A slow turn gives
 
 ## CHAOS
 
-In CHAOS the top of the FEEDBACK knob goes past the point where the repeats die out. The delay then feeds itself and keeps sounding on its own, like a howl. It does not grow without limit: the loop is held under a ceiling, so it stays at a steady level.
+In CHAOS the top of the FEEDBACK knob goes past the point where the repeats die out. The delay then feeds itself and keeps sounding on its own, like a howl. It does not grow without limit: a limiter turns the loop down when it gets loud, so it stays at a steady level without breaking up. When you play over it, the build-up makes room; it comes back over about a second.
 
 Switch to SONG and the sound fades away by itself. Turning FEEDBACK down also stops it, without a click.
 

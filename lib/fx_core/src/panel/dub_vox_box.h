@@ -1,5 +1,6 @@
 #pragma once
 #include <cstddef>
+#include <cstdint>
 
 #include "effects/clip_meter.h"
 #include "effects/fx_memory.h"
@@ -22,10 +23,18 @@ class DubVoxBox {
     // Once per block, before the block is processed.
     void setPanel(const PanelState& panel);
 
-    // frames <= fx::audio::BLOCK_FRAMES; `voice` and `wet` do not overlap.
+    // A whole block on one core: processAudio, then processReverb. frames <= fx::audio::BLOCK_FRAMES, the same for every
+    // block (the last one may be shorter); `voice` and `wet` do not overlap.
     void process(const float* voice, float* wet, size_t frames);
 
-    // Whether the CLIP LED should be lit, as of the end of the last process call: the voice at the input passed
+    // The same split over two cores (WetChain): the audio core calls processAudio once per block, the reverb core
+    // processReverb until it returns false. The output is the same as from process() while no reverb block is late.
+    void processAudio(const float* voice, float* wet, size_t frames);
+    bool processReverb();
+    // Any context.
+    uint32_t lateReverbBlocks() const { return chain_.lateReverbBlocks(); }
+
+    // Whether the CLIP LED should be lit, as of the end of the last process or processAudio call: the voice at the input passed
     // CLIP_THRESHOLD in the last CLIP_HOLD_FRAMES. It does not depend on the panel. Audio-core only, in the context of process.
     bool clipIndicator() const;
 

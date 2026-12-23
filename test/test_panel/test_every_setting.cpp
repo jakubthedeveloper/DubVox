@@ -438,7 +438,7 @@ void testABoxThatGotOneBrokenPanelInTheMiddleOfARunStillEndsInExactZeros() {
 // ================= Jumping between corners (criteria 8 and 9) =================
 
 constexpr float JUMP_TONE_HZ = 220.0f;
-// At most this at the output keeps the sum of the dry tone's repeats and the reverb under OUTPUT_SOFT_CLIP_KNEE (the
+// At most this at the output keeps the sum of the dry tone's repeats and the reverb under OUTPUT_LIMITER_THRESHOLD (the
 // test asserts it), so the click detector looks at the linear path of the output stage and the loops.
 constexpr float JUMP_TONE_LEVEL = 0.15f;
 constexpr float JUMP_TONE_FADE_IN_SECONDS = 0.1f;
@@ -485,11 +485,11 @@ void assertNoClick(const Signal& output, float fMaxHz, const char* what) {
                            static_cast<double>(report.worstRatio), static_cast<double>(fMaxHz));
 }
 
-void assertUnderTheKnee(const Signal& output, const char* what) {
-    if (fx::test::peak(output) >= fx::output::OUTPUT_SOFT_CLIP_KNEE)
-        fx::test::failWith("%s: peak %.4f is not under the knee %.4f, so the jump tone is too loud for the click check",
+void assertUnderTheLimiter(const Signal& output, const char* what) {
+    if (fx::test::peak(output) >= fx::output::OUTPUT_LIMITER_THRESHOLD)
+        fx::test::failWith("%s: peak %.4f is not under the limiter %.4f, so the jump tone is too loud for the click check",
                            what, static_cast<double>(fx::test::peak(output)),
-                           static_cast<double>(fx::output::OUTPUT_SOFT_CLIP_KNEE));
+                           static_cast<double>(fx::output::OUTPUT_LIMITER_THRESHOLD));
 }
 
 // TIME is held at one end of the knob: a TIME jump changes the pitch by up to the ratio of the TIME ends (30), which
@@ -497,7 +497,7 @@ void assertUnderTheKnee(const Signal& output, const char* what) {
 // covered by T7 and T9b.
 void assertJumpingWithTimeHeldAtMakesNoClick(float time, const char* what) {
     const Signal output = throughTheConfiguredBox(steadyJumpTone(), jumpingEveryBlock(time));
-    assertUnderTheKnee(output, what);
+    assertUnderTheLimiter(output, what);
     assertNoClick(output, fMaxWithTimeHeld(), what);
 }
 
@@ -542,7 +542,7 @@ void testTheJumpsActOnTheOutput() {
 
 // A step of this size at a block boundary, on top of the jumping output, is what the detector has to flag at this fMax
 // and level. The smallest step it flags at fMax (about 443 Hz) is CLICK_RATIO_LIMIT * (2 sin(pi fMax / fs))^2 times the
-// local level, and the local level at the knee is about 0.6 (the output stays under it), so a step of 0.01 is only
+// local level, and the local level at the limiter is about 0.6 (the output stays under it), so a step of 0.01 is only
 // about 1.04 times that at the loudest; at the quieter places it is far above. A step at a quiet block boundary is the
 // case that matters, so the step is planted at the middle of the run, and the test first asserts that the unplanted
 // output has no click.

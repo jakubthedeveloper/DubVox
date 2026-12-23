@@ -9,6 +9,7 @@
 #include "device/console_command.h"
 #include "device/control_step.h"
 #include "device/input_meter.h"
+#include "device/reverb_step.h"
 
 namespace fx::device {
 // What the console task shares with the audio task. All of it lives as long as the firmware.
@@ -18,6 +19,8 @@ struct ConsoleLink {
     TaskHandle_t audioTask;  // for its stack high-water mark
     QueueHandle_t controlReports;  // a one-slot queue of ControlReport, written by the control task
     TaskHandle_t controlTask;      // for its stack high-water mark
+    QueueHandle_t reverbReports;   // a one-slot queue of ReverbReport, written by the reverb task
+    TaskHandle_t reverbTask;       // for its stack high-water mark
 };
 
 // The console task: blocks on the report queue between polls of the serial input, prints the status line when a period
@@ -43,6 +46,7 @@ class ConsoleTask {
     uint32_t received_ = 0;  // serial characters since boot
     LevelReport latest_{};
     ControlReport control_{};
+    ReverbReport reverb_{};
     bool stackLinePrinted_ = false;
 };
 

@@ -14,8 +14,10 @@
 #include "device/control_step.h"
 #include "device/memory_plan.h"
 #include "device/self_check.h"
+#include "device/reverb_step.h"
 #include "device_config.h"
 #include "panel/dub_vox_box.h"
+#include "reverb_task.h"
 #include "steady_load.h"
 
 namespace {
@@ -36,6 +38,8 @@ std::optional<fx::panel::DubVoxBox> box;
 // ---- The audio path: whole long-lived objects in static storage (internal RAM, firmware lifetime), built in setup()
 // once their memory exists.
 fx::device::AudioPort audioPort;
+std::optional<fx::device::ReverbStep> reverbStep;
+std::optional<fx::device::ReverbTask> reverbTask;
 std::optional<fx::device::BoxStage> boxStage;
 std::optional<fx::device::AudioBlock> audioBlock;
 std::optional<fx::device::AudioTask> audioTask;
@@ -74,8 +78,16 @@ void startDiagnosticsIfAny() {
     if (BOOT_REPORT || CONSOLE) fx::device::startDiagnostics();
 }
 
+// Before the audio block and task: the audio task wakes the reverb task with every block. It takes the box over from the
+// self check, which ran the reverb itself.
+void startReverbTask() {
+    reverbStep.emplace(*box, fx::device::cpuCycles);
+    reverbTask.emplace(*reverbStep);
+    if (!reverbTask->start()) haltWithError("task reverb");
+}
+
 void buildAudioBlock() {
-    boxStage.emplace(*box, inbox);
+    boxStage.emplace(*box, inbox, *reverbTask);
     audioBlock.emplace(*boxStage, fx::device::cpuCycles);
 }
 
@@ -105,7 +117,8 @@ void startControlTask() {
 void startConsoleTask() {
     if (!CONSOLE) return;
     consoleTask.emplace(fx::device::ConsoleLink{audioTask->reports(), &boxStage->output(), audioTask->handle(),
-                                                    controlTask->reports(), controlTask->handle()});
+                                                    controlTask->reports(), controlTask->handle(),
+                                                    reverbTask->reports(), reverbTask->handle()});
     if (!consoleTask->start()) haltWithError("task console");
     fx::device::printReady(fx::device::internalHeap());
 }
@@ -128,6 +141,7 @@ void setup() {
     } else {
         buildBox();
     }
+    startReverbTask();
     buildAudioBlock();
     startAudioPort();
     startAudioTask();

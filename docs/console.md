@@ -12,7 +12,7 @@ Type the command and press Enter. The monitor does not show what you type. Anyth
 
 | Command | What it does |
 |---|---|
-| `status` | prints the status now: `console received=...`, the number of serial characters since boot, then the `level` and `panel` lines |
+| `status` | prints the status now: `console received=...`, the number of serial characters since boot, then the `level`, `panel` and `reverb` lines |
 | `wet off` | mutes the box's own output (delay, TONE and reverb). The effects keep running, and the analog dry path is not touched |
 | `wet on` | turns that output on again (the state at start) |
 | `interrupts` | prints the ESP32's interrupt allocation table (for debugging) |
@@ -40,6 +40,7 @@ Every half second:
 ```text
 level wet=1 delay_ms=250 in_peak=... in_rms=... other_peak=... clipped=0 errors=0 dropouts=0 block_cycles_max=...
 panel send=... time=... feedback=... level=... tone=... space=... pedal=... mode=song codes=...,... control_errors=0 clips=0 scan_us_max=... clip_led=0
+reverb late=0 cycles_max=...
 ```
 
 | Field | Meaning |
@@ -50,7 +51,7 @@ panel send=... time=... feedback=... level=... tone=... space=... pedal=... mode
 | `clipped` | input samples at full scale |
 | `errors` | audio reads and writes that failed, since boot |
 | `dropouts` | audio buffers lost because the processing was late |
-| `block_cycles_max` | the longest block of the period in CPU cycles; a block has 348,299 |
+| `block_cycles_max` | the longest block of the period on the audio core, without the reverb, in CPU cycles; a block has 348,299 |
 | `send` ... `pedal` | the panel as the effects get it, 0 to 1; `pedal` is 1 with nothing plugged in |
 | `mode` | `song` or `chaos` |
 | `codes` | the eight raw readings of the ADS7830, CH0 to CH7, 0 to 255: SEND, TIME, FEEDBACK, LEVEL, TONE, SPACE, the SONG/CHAOS switch, the pedal |
@@ -58,12 +59,14 @@ panel send=... time=... feedback=... level=... tone=... space=... pedal=... mode
 | `clips` | how often the CLIP indicator was taken up by a panel read, since boot |
 | `scan_us_max` | the longest panel read of the period, in microseconds |
 | `clip_led` | 1: the CLIP LED is lit |
+| `late` | blocks of reverb that the other core did not finish in time, since boot; each is 1.45 ms without reverb |
+| `cycles_max` | the longest reverb block of the period, on the other core, in CPU cycles |
 
 Once, after the first status, a `tasks` line shows how much stack each task never used, and how many audio blocks were thrown away at start.
 
 ## Errors
 
-A start that fails prints one line and the box stays silent: `error memory <name>`, `error i2s`, `error codec bus`, `error codec 0x..` (the codec register that could not be written), `error task audio`, `error task control`, `error task console` or `error idle hook`.
+A start that fails prints one line and the box stays silent: `error memory <name>`, `error i2s`, `error codec bus`, `error codec 0x..` (the codec register that could not be written), `error task audio`, `error task control`, `error task reverb`, `error task console` or `error idle hook`.
 
 ## Building without the console
 

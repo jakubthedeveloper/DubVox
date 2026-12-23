@@ -71,6 +71,7 @@ TapeDelay::TapeDelay(Memory memory, const TapeCharacter& character)
       longestDelay_(longestDelayOf(line_, wobbles(character))),
       positions_(memory.positions, memory.frames),
       wobble_(character.wobble(), fx::delay::TAPE_WOBBLE_SEED),
+      limitsLoop_(character.limitsLoop),
       saturation_(character.saturation) {
     sendGain_.setTimeMs(fx::delay::SEND_SMOOTHING_MS);
     feedback_.setTimeMs(fx::delay::FEEDBACK_SMOOTHING_MS);
@@ -143,10 +144,13 @@ FX_HOT float TapeDelay::repeatAt(const std::optional<fx::dsp::ReadPoint>& point)
 }
 
 // A feedback delay with filters in its loop (the tape echo model, e.g. Zoelzer, DAFX ch. 2): both filters only cut,
-// so with a loop gain below 1 every frequency dies out; the clip bounds the loop when the gain is above 1.
+// so with a loop gain below 1 every frequency dies out; above 1 the limiter turns the loop
+// down, so it holds its level without being bent, and the clip bounds what passes before the limiter acts.
 FX_HOT float TapeDelay::fedBack(float repeat) {
-    return saturated(feedback_.next() * loopHighpass_.process(loopLowpass_.process(repeat)));
+    return saturated(limited(feedback_.next() * loopHighpass_.process(loopLowpass_.process(repeat))));
 }
+
+FX_HOT float TapeDelay::limited(float loop) { return limitsLoop_ ? loopLimiter_.process(loop) : loop; }
 
 // The tape's saturation, the cubic, or the T9a knee for the delay without a tape character.
 FX_HOT float TapeDelay::saturated(float loop) const {
