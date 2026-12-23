@@ -111,7 +111,7 @@ static_assert(CLIP_LED_PIN >= 0 && CLIP_LED_PIN < GPIO_COUNT && (CLIP_LED_PIN < 
 // The audio path through the codec: I2S buffers, the audio task.
 namespace audio_io {
 // 6 since 2026-12-23 (4 before): a jump of TIME to a short delay makes several blocks in a row miss their deadline, and
-// with 4 that once lost 3 buffers. Each one more adds a block, 1.45 ms, to the latency of the wet path.
+// with 4 that once lost 3 buffers. 6 does not cure it (docs/device/stage-2.md). Each one more adds a block, 1.45 ms, to the latency of the wet path.
 inline constexpr uint32_t DMA_DESCRIPTORS = 6;
 static_assert(DMA_DESCRIPTORS >= 2 && DMA_DESCRIPTORS <= 8, "the I2S driver takes 2 to 8 DMA descriptors");
 // Equal to BLOCK_FRAMES on purpose: every read and write is exactly one DMA buffer, so a call that times out moves 0

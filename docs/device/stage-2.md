@@ -100,8 +100,8 @@ Claude's tests run on the rig of [docs/hardware-testing.md](../hardware-testing.
 ## Limiters and a deeper audio buffer (2026-12-23)
 
 - **Limiters on the box** (Jakub playing, Claude on serial), firmware of `44d3cf5`: about 73 s, almost all in CHAOS with FEEDBACK at the top. Blocks mostly 93 to 99 % of the deadline, the worst 116 %. `errors=0`, but `dropouts=3`, all in one half second, at a jump of TIME from the longest delay to the shortest. Whether the limiters' cost caused it is not known: earlier runs reached 129 % without dropouts.
-- **Fix, not yet confirmed:** 6 DMA buffers instead of 4, so more late blocks in a row are absorbed. The wet path gets 2.9 ms later (calculated: about 10.6 ms in all). The box starts and runs 40 s with no errors and no dropouts, but with the knobs still.
-- [ ] Fast TIME turns with the 6 buffers.
+- **First try, not enough:** 6 DMA buffers instead of 4, so more late blocks in a row are absorbed. The wet path gets 2.9 ms later (calculated: about 10.6 ms in all). The box starts and runs 40 s with no errors and no dropouts, but with the knobs still.
+- [ ] **Fast TIME turns with the 6 buffers: failed** (Jakub turning, Claude on serial), firmware of `7f7a69f`: about 78 s in CHAOS, at least 24 large TIME moves. `errors=0`, `dropouts=7`, in three places (4, 1 and 2), each at a fast TIME turn; the worst block 131.6 % of the deadline, the median of the half-second maxima 95.5 %. So little is left between the turns that a deeper buffer cannot make up for them: the load itself has to go down (DEVICE_PLAN D11). The firmware without the limiters was not put through the same turns.
 - [ ] The limiters by ear.
 
 ## Not done
