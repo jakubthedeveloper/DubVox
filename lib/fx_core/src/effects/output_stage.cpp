@@ -9,5 +9,7 @@ namespace {
 constexpr fx::dsp::SoftClip OUTPUT_SOFT_CLIP{fx::output::OUTPUT_SOFT_CLIP_KNEE, fx::output::OUTPUT_CEILING};
 }  // namespace
 
-FX_HOT float OutputStage::process(float repeats, float reverb) const { return OUTPUT_SOFT_CLIP.process(repeats + reverb); }
+FX_HOT float OutputStage::process(float repeats, float reverb) {
+    return OUTPUT_SOFT_CLIP.process(limiter_.process(repeats + reverb));
+}
 }  // namespace fx::effects

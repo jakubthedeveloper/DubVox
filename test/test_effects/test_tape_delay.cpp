@@ -1403,8 +1403,7 @@ void testWithTheConfiguredCharacterASongTailEndsInExactZeros() {
 constexpr float CURVE_OSCILLATION_SECONDS = 20.0f;
 constexpr float SUSTAIN_TEST_DELAY_MS = 400.0f;
 constexpr size_t SUSTAIN_PASSES_CHECKED = 30;
-// A loop that did not oscillate would prove nothing. The cubic holds the oscillation at the level where its gain meets
-// 1 / the loop gain (an oscillation peak of about 0.62, measured); a loop that only decays at the SONG
+// A loop that did not oscillate would prove nothing. The loop limiter holds the oscillation near its threshold; a loop that only decays at the SONG
 // maximum is below 1e-8 after the 400 passes of the run.
 constexpr float CURVE_OSCILLATION_FLOOR = 0.1f;
 
@@ -1427,6 +1426,23 @@ void testTheConfiguredCurveBoundsASelfOscillatingLoop() {
     if (!(lastSecondPeak > CURVE_OSCILLATION_FLOOR))
         fx::test::failWithLimit("no oscillation: the last second's peak", asDouble(lastSecondPeak),
                                 asDouble(CURVE_OSCILLATION_FLOOR));
+}
+
+// The loop limiter's own share: the cubic alone holds the same oscillation at about 0.62, bending it on every pass.
+constexpr float LIMITED_LEVEL_TOLERANCE = 0.05f;
+
+void testWithTheConfiguredCharacterTheLoopIsTurnedDownToItsLimiter() {
+    CharacterDelay rig(TapeCharacter::configured());
+    atUnity(rig.delay);
+    rig.delay.setFeedback(CHAOS_FEEDBACK_MAX);
+    rig.delay.setDelayMs(fx::delay::TIME_AT_KNOB_MIN_MS);
+    Signal input = burstAt(BURST_HZ, FULL_SCALE, BURST_START + framesOf(BURST_SECONDS));
+    input.resize(framesOf(CURVE_OSCILLATION_SECONDS), 0.0f);
+    const Signal output = throughDelay(rig.delay, input);
+    const size_t last = framesOf(LAST_SECOND);
+    const double peak = asDouble(fx::test::peak(fx::test::slice(output, output.size() - last, last)));
+    const double limit = asDouble(fx::delay::DELAY_LOOP_LIMITER_THRESHOLD * (1.0f + LIMITED_LEVEL_TOLERANCE));
+    if (!(peak <= limit)) fx::test::failWithLimit("the oscillation's peak", peak, limit);
 }
 
 // A loud burst shorter than the delay, so the passes do not overlap: each pass's peak below the one before.
@@ -1899,6 +1915,7 @@ void runTapeDelayTests() {
     RUN_TEST(testOnASmallerMemoryAWobblingCharacterKeepsTheHeadroomOutOfItsLongestDelay);
     RUN_TEST(testWithTheConfiguredCharacterASongTailEndsInExactZeros);
     RUN_TEST(testTheConfiguredCurveBoundsASelfOscillatingLoop);
+    RUN_TEST(testWithTheConfiguredCharacterTheLoopIsTurnedDownToItsLimiter);
     RUN_TEST(testWithTheConfiguredCharacterEachSongRepeatIsQuieterThanTheOneBefore);
     RUN_TEST(testTheCubicBendsALoudRepeatDifferentlyFromTheKnee);
     RUN_TEST(testTheCubicBendsAQuietRepeatWithAThirdHarmonic);

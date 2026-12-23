@@ -4,7 +4,7 @@ namespace fx::effects {
 TapeCharacter TapeCharacter::configured() {
     return TapeCharacter{fx::delay::WOW_DEPTH,          fx::delay::WOW_RATE_HZ,        fx::delay::FLUTTER_DEPTH,
                          fx::delay::FLUTTER_RATE_HZ,    fx::delay::WOBBLE_DRIFT_DEPTH, fx::delay::WOBBLE_DRIFT_HZ,
-                         fx::delay::LOOP_SATURATION,    fx::delay::DELAY_LOOP_LOWPASS_HZ};
+                         fx::delay::LOOP_SATURATION,    fx::delay::DELAY_LOOP_LOWPASS_HZ, true};
 }
 
 // The rates are the configured ones: with every depth at 0 they change nothing.
@@ -15,6 +15,7 @@ TapeCharacter TapeCharacter::none() {
     character.driftDepth = 0.0f;
     character.saturation = LoopSaturation::Knee;
     character.loopLowpassHz = fx::delay::DELAY_LOOP_LOWPASS_HZ;
+    character.limitsLoop = false;
     return character;
 }
 

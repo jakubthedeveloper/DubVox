@@ -64,7 +64,7 @@ float WetChain::processSample(float voice) {
 - `TapeCharacter`: the tape character's settings, taken once when the delay is built: `configured()` (the one repeat sound of the device) and `none()` (the delay before the character, for the exact tests).
 - `ToneFilter`: the TONE high-pass (flat at minimum, only cuts), smoothed while turning.
 - `PlateReverb`: one plate algorithm, wet output only, level set from SPACE; the decay is a constant.
-- `OutputStage`: summing and the output soft clip with a ceiling of 0.9 of full scale.
+- `OutputStage`: summing, the output limiter (from 0.6 of full scale, since 2026-12-23) and the soft clip with a ceiling of 0.9 behind it.
 - `ClipMeter`: watches the codec input and lights the CLIP LED when the peak passes -3 dBFS, holding it for 150 ms.
 
 ### 3.3 Level 3 - technical details
@@ -254,7 +254,8 @@ T18 built (2026-12-22): `KnobConditioner` takes the codes of the two ends of the
 | TONE | One-knob high-pass, flat at minimum, only cuts. Replaces FILTER and FOCUS |
 | Voice into the reverb | Through a TONE filter with the same setting |
 | CLIP LED | Input peak above -3 dBFS, held for 150 ms |
-| Output | Soft clip with a ceiling of 0.9 of full scale |
+| Output | A limiter from 0.6 of full scale, then a soft clip from 0.75 with a ceiling of 0.9 (2026-12-23; the soft clip alone, from 0.6, before that) |
+| Delay loop level | A limiter on the feedback from 0.5 of full scale, before the cubic saturation (2026-12-23) |
 | Delay buffer | `float` |
 | Click detector in tests | Required. Second difference against the bound of a clean sine at `fMax`, at the local level; `fMax` = highest tone × pitch ratio × 2 |
 | Code conventions | [CODING_STANDARDS.md](CODING_STANDARDS.md), audio on its own CPU core |
@@ -274,7 +275,7 @@ Read from the RudeBox code, its history and the "Lessons from debugging" chapter
 - One configuration file with `static_assert` range checks.
 - Native tests through the real signal path, with SVG plots in `test/artifacts/` to look at after a change (T1, T2).
 - Exponential knob mappings between two configured end points (T8).
-- 6 dB of digital headroom and a 0.9 output ceiling. RudeBox uses a brickwall limiter; here the spec asks for a soft clip at the same ceiling.
+- 6 dB of digital headroom and a 0.9 output ceiling. RudeBox uses a brickwall limiter; here the spec asked for a soft clip at the same ceiling; since 2026-12-23 a limiter works before it.
 - A lesson for the click detector: RudeBox's knob filter (exponential moving average plus a 2 LSB threshold) is good for settings captured at a hit, but a continuous control such as TIME needs smoothing without a threshold (T11).
 
 ### 8.2 For the device stages (later)

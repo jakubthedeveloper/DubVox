@@ -4,6 +4,7 @@ Level 3, technical details (audio): DSP building blocks such as the delay line, 
 - `delay_line.{h,cpp}`: `DelayLine`, a ring buffer of past samples over memory handed in from outside, with a read for feedback paths.
 - `flush_to_zero.h`: `flushToZero`, exactly 0 below `EXACT_ZERO_BELOW`, for every value stored and fed back from one sample to the next, so silent tails end in exact zeros instead of denormals.
 - `frames.h`: `framesForMs`, a time in milliseconds as whole frames.
+- `limiter.{h,cpp}`: `Limiter`, a peak limiter: the signal bit for bit up to a threshold, turned down to it above (fast attack, slow release, no look-ahead), its waveform kept; a clip that states a hard ceiling belongs after it.
 - `linear_interpolator.{h,cpp}`: `LinearInterpolator`, the fractional read of a delay line between the two frames around a read point; it states the extra frames it reads (none), the 4-point cubic Hermite was compared in T10 and not kept: with the tape character the difference was not audible, so the cheaper linear read stays.
 - `modulated_allpass.{h,cpp}`: `ModulatedAllpass`, a Schroeder allpass whose delay moves around a centre by up to an excursion, read between frames by linear interpolation (|H| = 1 at a whole-frame delay, stable at any delay, kept between one frame and what its memory holds), with taps into its line for a reverb's output.
 - `one_pole_highpass.{h,cpp}`: `OnePoleHighpass`, the one-pole TPT high-pass (the input minus the low-pass), never above unity gain.

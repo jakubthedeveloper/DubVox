@@ -22,7 +22,7 @@ constexpr float SLOPE_STEP = 1e-3f;
 // (step / (ceiling - knee))^2 / 3 over one step, float rounding of the differences by about 1e-4.
 constexpr float SLOPE_JUMP_TOLERANCE = 0.01f;
 // Inputs above the knee, from just above it to far into the bend.
-constexpr float ABOVE_THE_KNEE[] = {0.7f, 0.9f, 1.5f, 3.0f};
+constexpr float ABOVE_THE_KNEE[] = {0.8f, 0.9f, 1.5f, 3.0f};
 // float tanh and float arithmetic against the curve in double: a few float roundings of values below 1.
 constexpr float CURVE_TOLERANCE = 1e-6f;
 

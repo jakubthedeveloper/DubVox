@@ -7,7 +7,7 @@ namespace fx::effects {
 using LoopSaturation = fx::delay::LoopSaturation;
 
 // The tape character of the delay's repeats in one place: wow, flutter and drift (relative speed deviations and their
-// rates), the curve of the loop clip and the corner of the loop low-pass. A plain settings struct; the delay takes it
+// rates), the curve of the loop clip, the corner of the loop low-pass and the loop limiter. A plain settings struct; the delay takes it
 // once, when it is built, and keeps every value in range then. The device has one repeat sound, configured(), and no
 // panel control for it; none() is the delay before the tape character, for the exact tests and to compare by ear.
 struct TapeCharacter {
@@ -19,10 +19,12 @@ struct TapeCharacter {
     float driftHz;
     LoopSaturation saturation;
     float loopLowpassHz;
+    // Whether the loop is turned down before the clip (DELAY_LOOP_LIMITER_THRESHOLD).
+    bool limitsLoop;
 
     // The fx_config.h values: the box on the device and in renders.
     static TapeCharacter configured();
-    // No wow, flutter or drift, the knee (the T9a loop clip) and the configured loop low-pass: the T9b delay at the T9b
+    // No wow, flutter or drift, the knee (the T9a loop clip), no loop limiter and the configured loop low-pass: the T9b delay at the T9b
     // corner, apart from the two-stage gain glides of T16a. For the tests that check exact samples, timing or pitch.
     static TapeCharacter none();
 
