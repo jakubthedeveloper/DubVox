@@ -102,7 +102,7 @@ Claude's tests run on the rig of [docs/hardware-testing.md](../hardware-testing.
 - **Limiters on the box** (Jakub playing, Claude on serial), firmware of `44d3cf5`: about 73 s, almost all in CHAOS with FEEDBACK at the top. Blocks mostly 93 to 99 % of the deadline, the worst 116 %. `errors=0`, but `dropouts=3`, all in one half second, at a jump of TIME from the longest delay to the shortest. Whether the limiters' cost caused it is not known: earlier runs reached 129 % without dropouts.
 - **First try, not enough:** 6 DMA buffers instead of 4, so more late blocks in a row are absorbed. The wet path gets 2.9 ms later (calculated: about 10.6 ms in all). The box starts and runs 40 s with no errors and no dropouts, but with the knobs still.
 - [ ] **Fast TIME turns with the 6 buffers: failed** (Jakub turning, Claude on serial), firmware of `7f7a69f`: about 78 s in CHAOS, at least 24 large TIME moves. `errors=0`, `dropouts=7`, in three places (4, 1 and 2), each at a fast TIME turn; the worst block 131.6 % of the deadline, the median of the half-second maxima 95.5 %. So little is left between the turns that a deeper buffer cannot make up for them: the load itself has to go down (DEVICE_PLAN D11). The firmware without the limiters was not put through the same turns.
-- [ ] The limiters by ear.
+- [x] **The limiters by ear** (Jakub, on the box), 2026-12-23: it sounds good.
 
 ## D11 - the plate on core 0 (2026-12-23)
 
@@ -122,11 +122,11 @@ Claude's tests run on the rig of [docs/hardware-testing.md](../hardware-testing.
   | 200 Hz | -113.4, -113.2 | -132.2, -132.4 |
   | 689 Hz | -126.3, -131.5 | -111.0, -110.9 |
 
-  So the tone at the block rate came back in part (15 to 20 dB up) and the 200 Hz line fell by 19 dB. Whether 689 Hz is heard is for Jakub's ears, at the VOLUME he plays with.
+  So the tone at the block rate came back in part (15 to 20 dB up) and the 200 Hz line fell by 19 dB. Both firmwares were recorded with the USB cable to the computer connected; the difference was not measured without it.
 - [x] **Fast TIME turns** (Jakub turning, Claude on serial), firmware of `f7a8f96`: about 77 s in CHAOS with FEEDBACK and, most of the time, SPACE at 1. `errors=0`, `dropouts=0`, `late=0`. The audio core's worst block 78.9 % of the deadline (131.6 % before the move), the median of the half-second maxima 58.9 %; the plate at most 69.1 % of core 0. The status lines, two a second, show 14 TIME moves of more than half the knob, against 24 in the run that lost 7 buffers. The longest panel scan was 7.6 ms of its 10 ms period.
 - [x] **Back to 4 DMA buffers** (Claude, serial): the margin makes 6 unnecessary, and the wet path is 2.9 ms earlier again. 27 s with the knobs still: `errors=0`, `dropouts=0`, `late=0`, the worst audio block 63.2 % of the deadline.
 - [x] **Fast TIME turns with the 4 buffers** (Jakub turning, Claude on serial), firmware of `a8a1d68`: about 77 s, almost all in CHAOS. `errors=0`, `dropouts=0`, `late=0`; the audio core's worst block 79.6 % of the deadline, the median of the half-second maxima 57.8 %, the plate at most 69.2 % of core 0. The status lines show 11 TIME moves of more than half the knob. The longest panel scan was 8.0 ms of its 10 ms period.
-- [ ] The hum by ear.
+- [x] **The whine by ear** (Jakub), 2026-12-23: it comes from the USB cable connected to the computer. Not measured with the cable unplugged.
 
 ## Not done
 

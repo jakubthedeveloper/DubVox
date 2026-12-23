@@ -100,7 +100,7 @@ General: mono, 44.1 kHz, wet only at the output, analog bypass in the codec disa
 
 ### Protection
 
-- A limiter in the delay loop (from a peak of 0.5 of full scale) and one on the wet output (from 0.6) turn a loud signal down instead of clipping it: the gain comes down within 5 ms and comes back slowly, over about a second. Added on 2026-12-23, after Jakub played the box: the clipping of a build-up was ugly and he had to turn the delay down quickly. Not yet checked by ear on the device.
+- A limiter in the delay loop (from a peak of 0.5 of full scale) and one on the wet output (from 0.6) turn a loud signal down instead of clipping it: the gain comes down within 5 ms and comes back slowly, over about a second. Added on 2026-12-23, after Jakub played the box: the clipping of a build-up was ugly and he had to turn the delay down quickly. Checked by ear on the device by Jakub on 2026-12-23: it sounds good.
 - Behind each limiter stays a clipper, for the first milliseconds of a sudden loud sound: the tape saturation in the loop and a soft clip on the wet output (from 0.75), with the output ceiling at 0.9 of full scale. None of this protects the dry path, or the codec input: a too high GAIN still clips there, and the CLIP LED shows it.
 - The filters inside the feedback loop only cut, so they never add loop gain. TONE sits outside the loop and does boost a little: its resonance adds a peak of about +4 dB at its corner, and the limiter and the soft clip on the wet output keep the ceiling.
 - The delay send has its low end slightly cut.
