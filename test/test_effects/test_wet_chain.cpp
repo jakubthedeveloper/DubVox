@@ -4,6 +4,7 @@
 #include <cmath>
 #include <cstddef>
 #include <cstdint>
+#include <deque>
 #include <type_traits>
 #include <vector>
 
@@ -65,6 +66,25 @@ void setLikeTheChain(TapeDelay& delay, const FxParameters& parameters) {
 size_t expectedDelayFrames(float delayMs) {
     return static_cast<size_t>(std::lround(static_cast<double>(delayMs) * fx::test::SAMPLE_RATE_HZ_DOUBLE / 1000.0));
 }
+
+// The plate as the chain has it: REVERB_LATENCY_FRAMES behind its input.
+class LatePlate {
+ public:
+    explicit LatePlate(const FxParameters& parameters) : plate_(memory_.pieces()) {
+        plate_.set(parameters.reverbLevel, parameters.reverbDecaySeconds);
+    }
+    float process(float input) {
+        waiting_.push_back(plate_.process(input));
+        const float output = waiting_.front();
+        waiting_.pop_front();
+        return output;
+    }
+
+ private:
+    fx::test::ReverbMemory memory_;
+    PlateReverb plate_;
+    std::deque<float> waiting_ = std::deque<float>(fx::plate::REVERB_LATENCY_FRAMES, 0.0f);
+};
 
 // The chain gets its parameters once per block, as from the box.
 Signal throughChain(const FxParameters& parameters, const Signal& voice) {
@@ -205,9 +225,7 @@ void testWithToneAmountZeroTheRepeatsAreTheDelayAloneThroughTheOutputStage() {
 void testWithToneAmountZeroTheReverbInputIsTheVoiceAlone() {
     const FxParameters parameters = plainParameters(0.0f, FULL_REVERB);
     const Signal voice = fullScaleNoise();
-    fx::test::ReverbMemory reverbMemory;
-    PlateReverb plate(reverbMemory.pieces());
-    plate.set(parameters.reverbLevel, parameters.reverbDecaySeconds);
+    LatePlate plate(parameters);
     fx::effects::OutputStage output;
     Signal expected;
     for (float sample : voice) expected.push_back(output.process(plate.process(sample), 0.0f));
@@ -239,9 +257,7 @@ void testWithoutSendTheWetSignalIsThePlateOfTheToneOfTheVoice() {
     const Signal voice = fullScaleNoise();
     ToneFilter voiceTone;
     voiceTone.set(parameters.toneHz, parameters.toneAmount);
-    fx::test::ReverbMemory reverbMemory;
-    PlateReverb plate(reverbMemory.pieces());
-    plate.set(parameters.reverbLevel, parameters.reverbDecaySeconds);
+    LatePlate plate(parameters);
     fx::effects::OutputStage output;
     Signal expected;
     for (float sample : voice) expected.push_back(output.process(plate.process(voiceTone.process(sample)), 0.0f));
@@ -261,9 +277,7 @@ void testWithSendAndReverbTheWetSignalIsTheRepeatsPlusThePlateOfRepeatsAndVoice(
     repeatTone.set(parameters.toneHz, parameters.toneAmount);
     ToneFilter voiceTone;
     voiceTone.set(parameters.toneHz, parameters.toneAmount);
-    fx::test::ReverbMemory reverbMemory;
-    PlateReverb plate(reverbMemory.pieces());
-    plate.set(parameters.reverbLevel, parameters.reverbDecaySeconds);
+    LatePlate plate(parameters);
     fx::effects::OutputStage output;
     Signal expected;
     for (float sample : voice) {

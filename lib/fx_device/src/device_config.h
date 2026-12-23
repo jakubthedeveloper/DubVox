@@ -179,6 +179,19 @@ inline constexpr uint32_t TASK_STACK_BYTES = 3072;
 static_assert(TASK_STACK_BYTES >= 2048 && TASK_STACK_BYTES <= 8192, "the control stack is 2048 to 8192 bytes");
 }  // namespace controls_io
 
+// The reverb task: the plate, on the control core, so the audio core keeps a margin (DEVICE_PLAN D11).
+namespace reverb_task {
+inline constexpr int TASK_CORE = 0;
+static_assert(TASK_CORE == 0 || TASK_CORE == 1, "the ESP32 has cores 0 and 1");
+static_assert(TASK_CORE != audio_io::TASK_CORE, "the reverb runs beside the audio task, not on its core");
+// Above the control task and the console, which can wait for a block of reverb; below the system tasks.
+inline constexpr unsigned TASK_PRIORITY = 19;
+static_assert(TASK_PRIORITY > controls_io::TASK_PRIORITY && TASK_PRIORITY < 22,
+              "the reverb runs above the control task and below the ESP-IDF timer and system tasks (22 and 24)");
+inline constexpr uint32_t TASK_STACK_BYTES = 4096;
+static_assert(TASK_STACK_BYTES >= 2048 && TASK_STACK_BYTES <= 16384, "the reverb stack is 2048 to 16384 bytes");
+}  // namespace reverb_task
+
 // The bypass: a fixed delay standing in for the FX core.
 namespace bypass {
 inline constexpr uint32_t DELAY_MS = 250;

@@ -19,15 +19,20 @@ void ConsoleTask::printStatus() {
     xQueuePeek(link_.controlReports, &control_, 0);
     formatPanelLine(control_, line, sizeof(line));
     Serial.println(line);
+    xQueuePeek(link_.reverbReports, &reverb_, 0);
+    formatReverbLine(reverb_, line, sizeof(line));
+    Serial.println(line);
 }
 
 void ConsoleTask::printStackLineOnce() {
     if (stackLinePrinted_) return;
     stackLinePrinted_ = true;
-    Serial.printf("tasks audio_stack_free=%u console_stack_free=%u control_stack_free=%u drain_blocks=%u\n",
+    Serial.printf("tasks audio_stack_free=%u console_stack_free=%u control_stack_free=%u reverb_stack_free=%u "
+                  "drain_blocks=%u\n",
                   static_cast<unsigned>(uxTaskGetStackHighWaterMark(link_.audioTask)),
                   static_cast<unsigned>(uxTaskGetStackHighWaterMark(nullptr)),
                   static_cast<unsigned>(uxTaskGetStackHighWaterMark(link_.controlTask)),
+                  static_cast<unsigned>(uxTaskGetStackHighWaterMark(link_.reverbTask)),
                   static_cast<unsigned>(latest_.drainBlocks));
 }
 

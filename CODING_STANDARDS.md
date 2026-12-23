@@ -46,7 +46,7 @@ One exception: `PanelReader` and `PanelInbox` (controls, level 3) may include `p
 - C++17. Samples are `float` in the range -1..1, mono, 44.1 kHz.
 - The core is hardware-free: no Arduino, ESP-IDF or driver headers under `lib/fx_core/`.
 - Real-time code (`process()` and everything it calls) allocates no memory, takes no locks, does no I/O and throws no exceptions.
-- A function of `fx_core` that runs on the audio core per block or per frame carries `FX_HOT` (`fx_hot.h`) on its definition, in the `.cpp`, never in a header; on the ESP32 build it goes to internal RAM, because flash code is evicted from the cache by the PSRAM delay line. `tools/hot_code_check.sh` enforces it on the ESP32 build.
+- A function of `fx_core` that runs on the audio path, on either core, per block or per frame carries `FX_HOT` (`fx_hot.h`) on its definition, in the `.cpp`, never in a header; on the ESP32 build it goes to internal RAM, because flash code is evicted from the cache by the PSRAM delay line. `tools/hot_code_check.sh` enforces it on the ESP32 build.
 - State lives in objects, never in globals or namespace-level variables, so each test gets a fresh instance.
 - The one place for static storage is `src/main.cpp`: it owns the firmware's long-lived objects (the core's memory, the box, the audio port and the like), whole objects that live as long as the firmware and so sit in internal RAM. No loose counters, buffers or handles there: they belong inside those objects. The only other static state is what an interrupt handler in a driver writes (for example the I2S overflow counters), because the handler gets no object.
 - Buffers are passed in from outside, never allocated by the effect.

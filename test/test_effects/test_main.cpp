@@ -4,6 +4,7 @@
 
 void runFxMemoryTests();
 void runTapeDelayTests();
+void runReverbHandoffTests();
 void runWetChainTests();
 void runToneFilterTests();
 void runOutputStageTests();
@@ -23,6 +24,7 @@ int main() {
     RUN_TEST(testEffectsSuiteSeesCoreConfig);
     runFxMemoryTests();
     runTapeDelayTests();
+    runReverbHandoffTests();
     runWetChainTests();
     runToneFilterTests();
     runOutputStageTests();

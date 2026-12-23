@@ -27,7 +27,7 @@ Level 2  EFFECTS AND ROUTING   how the effects sound and how they are connected
 Level 3  TECHNICAL DETAILS     DSP building blocks, control conditioning, core handoff
          DelayLine, TapePositions, TapeReadHead, TapeMotor, TapeWobble, QuadratureOscillator, XorshiftNoise,
          LinearInterpolator, Smoother, Svf, SoftClip, CubicSaturation, DcBlocker, Allpass, KnobConditioner,
-         SwitchDecoder, PanelReader, PanelInbox
+         SwitchDecoder, PanelReader, PanelInbox, ReverbHandoff
 ```
 
 How the top level should read (sketch, not final code):
@@ -46,6 +46,7 @@ And one level lower, the routing from section 4 of the spec:
 float WetChain::processSample(float voice) {
   // SEND, the send high-pass, the feedback loop and LEVEL live in TapeDelay (T9a).
   float repeats = repeatTone_.process(delay_.process(voice));
+  // Two blocks late since 2026-12-23: the plate runs on the other core (4.3).
   float reverb = reverb_.process(repeats + voiceTone_.process(voice));
   return outputStage_.process(repeats + reverb);
 }
@@ -103,7 +104,7 @@ In [CODING_STANDARDS.md](CODING_STANDARDS.md). The style follows the RudeBox arc
 
 ### 4.3 Two CPU cores
 
-Audio runs on its own CPU core and does nothing else. The other core reads the ADS7830, conditions the knobs, drives the LED and passes a `PanelState` to the audio core through `PanelInbox`. The audio core never touches I2C, so a slow or failed control read cannot cause a dropout. (In RudeBox the I2C scan runs in the same loop as the audio, which is fine for a drum voice but risky next to a delay, the TONE filters and a plate.)
+Audio runs on its own CPU core and does nothing else. The other core reads the ADS7830, conditions the knobs, drives the LED and passes a `PanelState` to the audio core through `PanelInbox`. The audio core never touches I2C, so a slow or failed control read cannot cause a dropout. Since 2026-12-23 the plate also runs on the other core, two blocks (2.9 ms) behind the repeats: `WetChain::processAudio` hands its input over through `ReverbHandoff` and never waits, and `WetChain::processReverb` runs it. On the host `process` does both, with the same latency. (In RudeBox the I2C scan runs in the same loop as the audio, which is fine for a drum voice but risky next to a delay, the TONE filters and a plate.)
 
 ### 4.4 Memory
 
@@ -113,7 +114,7 @@ Buffers are passed in from outside (`FxMemory`), so the ESP32 code can put the d
 
 - Audio in: codec samples to `float` before `DubVoxBox::process()`. An N-bit codec sample is divided by 2^(N-1), so full scale is 1.0 and -3 dBFS is `CLIP_THRESHOLD`; the codec's ADC digital volume is at 0 dB and its ALC off. Audio out: `float` to codec samples after it, saturating at full scale, never wrapping.
 - Controls in: eight raw ADS7830 codes into `PanelReader`, on the control core.
-- Between the cores: `PanelInbox`.
+- Between the cores: `PanelInbox` for the panel, `ReverbHandoff` for the reverb.
 - Indicator out: the clip flag to the LED driver, on the control core.
 - **The build that ships (D03a, 2026-12-18):** on the ESP32 `fx_core` alone is compiled at `-O2` with LTO, and its per-block and per-frame functions carry `FX_HOT`, which puts them in IRAM (`tools/hot_code_check.sh` enforces it); the host build is unchanged. Measured on the box: the slowest block of every bench case but `glide` is 59.6 to 67.8 % of the deadline (`docs/device/stage-2.md`). This is step 1 of the fix orders below for the plate, TONE and the delay's gains; their `-Os` and no-LTO estimates are history.
 - The stage 2 CPU check (from T5): run the full chain with a tail decaying into silence for about 30 s after the input stops (whether the ESP32 FPU is slow on denormals is unverified), and with an input loud enough to keep the output above the soft clip knee on every sample (`tanhf` per sample; T9 adds a second clip in the loop, since T9c the cubic, a polynomial without `tanhf`, plus the tape wobble per sample; their cost on the ESP32 is unverified). In the cubic, `x * x` is subnormal for |x| of about 3e-23 to 1.1e-19, which the last pass of a decaying tail can reach (nothing subnormal is stored: the loop write goes through `flushToZero`); if stage 2 measures a cost there, the fix is a guard at the top of `CubicSaturation::process`: `if (magnitude < EXACT_ZERO_BELOW) return x;` (below it the cubic term is far under one float step of x).

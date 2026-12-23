@@ -104,7 +104,28 @@ Claude's tests run on the rig of [docs/hardware-testing.md](../hardware-testing.
 - [ ] **Fast TIME turns with the 6 buffers: failed** (Jakub turning, Claude on serial), firmware of `7f7a69f`: about 78 s in CHAOS, at least 24 large TIME moves. `errors=0`, `dropouts=7`, in three places (4, 1 and 2), each at a fast TIME turn; the worst block 131.6 % of the deadline, the median of the half-second maxima 95.5 %. So little is left between the turns that a deeper buffer cannot make up for them: the load itself has to go down (DEVICE_PLAN D11). The firmware without the limiters was not put through the same turns.
 - [ ] The limiters by ear.
 
+## D11 - the plate on core 0 (2026-12-23)
+
+- [x] **CPU load at rest** (Claude, serial), `esp32dev`, 43 s with SPACE at 1, nobody turning the knobs: `errors=0`, `dropouts=0`, `late=0`. The half-second maxima, in % of the block deadline:
+
+  | | median | worst |
+  |---|---|---|
+  | Audio core | 58.8 | 66.9 |
+  | Plate, core 0 | 55.6 | 68.6 |
+
+- **Panel scan:** the longest scan went from about 2.7 to about 5.9 ms, because the plate interrupts it; the scan period is 10 ms.
+- **The hum, measured against the firmware before the move (`0a2b1e8`):** `wet off`, two 12 s recordings of each through the ZEDi-10, same knobs. The box reached the recording only on USB channel 4 and very quietly, so these levels compare the two firmwares with each other and not with the numbers of 2026-12-20. dBFS:
+
+  | Line | Before | Plate on core 0 |
+  |---|---|---|
+  | 100 Hz | -111.2, -110.8 | -113.9, -113.8 |
+  | 200 Hz | -113.4, -113.2 | -132.2, -132.4 |
+  | 689 Hz | -126.3, -131.5 | -111.0, -110.9 |
+
+  So the tone at the block rate came back in part (15 to 20 dB up) and the 200 Hz line fell by 19 dB. Whether 689 Hz is heard is for Jakub's ears, at the VOLUME he plays with.
+- [ ] Fast TIME turns.
+- [ ] The hum by ear.
+
 ## Not done
 
 - The 10-minute soak and the digital checks of D8.
-- The plate on core 0 (D11).

@@ -66,7 +66,8 @@ void testTheVoiceNeverComesOutDirectly() {
     const Signal wet =
         throughNewBox(fx::test::impulse(fx::test::framesFor(IMPULSE_INPUT_SECONDS), IMPULSE_FRAME, FULL_SCALE), panel);
 
-    const size_t firstPossible = IMPULSE_FRAME + std::min(PlateReverb::shortestPathFrames(), shortestRepeatFrames());
+    const size_t firstPossible = IMPULSE_FRAME + std::min(
+        PlateReverb::shortestPathFrames() + fx::plate::REVERB_LATENCY_FRAMES, shortestRepeatFrames());
     for (size_t n = 0; n < firstPossible; ++n) TEST_ASSERT_TRUE_MESSAGE(wet[n] == 0.0f, "the voice came out directly");
     TEST_ASSERT_TRUE_MESSAGE(wet[firstPossible] != 0.0f, "nothing after the first reflection or repeat");
 }

@@ -452,6 +452,13 @@ static_assert((PLATE_HIGH_CUT_HZ >= 2000.0f && PLATE_HIGH_CUT_HZ < PLATE_HIGH_CU
 // swings by about 8 dB around that.
 inline constexpr float PLATE_OUTPUT_GAIN = 0.18f;
 static_assert(PLATE_OUTPUT_GAIN > 0.0f && PLATE_OUTPUT_GAIN <= 1.0f, "PLATE_OUTPUT_GAIN must be above 0 and at most 1");
+// How many blocks the reverb is behind the repeats: the plate runs on the other CPU core, which gets a block when the
+// audio core has finished it and has until the block after the next to give it back, 2.9 ms in all. 1 would make the
+// audio core wait; more would only add slack. The host computes the same latency.
+inline constexpr int REVERB_LATENCY_BLOCKS = 2;
+static_assert(REVERB_LATENCY_BLOCKS == 2 || REVERB_LATENCY_BLOCKS == 4,
+              "REVERB_LATENCY_BLOCKS must be 2 or 4: at least 2, and a power of two for the wrapping block counts");
+inline constexpr int REVERB_LATENCY_FRAMES = REVERB_LATENCY_BLOCKS * fx::audio::BLOCK_FRAMES;
 }  // namespace fx::plate
 
 namespace fx::controls {

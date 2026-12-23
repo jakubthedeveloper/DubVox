@@ -1,6 +1,6 @@
 #pragma once
 
-// Marks a function that runs on the audio core per block or per frame: on the ESP32 build of fx_core (FX_HOT_IN_IRAM) it
+// Marks a function that runs on the audio path, on either core, per block or per frame: on the ESP32 build of fx_core (FX_HOT_IN_IRAM) it
 // is placed in internal instruction RAM, because flash code is evicted from the cache by the PSRAM delay line. The
 // section name is unique within a file, as in ESP-IDF's IRAM_ATTR. Put it on the definition in a .cpp, never in a
 // header. Elsewhere it is empty.
