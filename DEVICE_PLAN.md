@@ -138,7 +138,8 @@ D9 ships an idle callback on both cores, in IRAM, that spins 1,000 passes before
 
 **D11. The plate on core 0** (D3 step 5, allowed by Jakub on 2026-12-18), to win back the audio core's margin after D9. The task repeats D9's hum recording, because core 0 then works instead of spinning.
 - **Built 2026-12-23** (docs/device/stage-2.md): `ReverbTask` on core 0, priority 19, woken by the audio task with every block. At rest the audio core's blocks went from about 93 to about 59 % of the deadline; the plate takes about 56 % of core 0.
-- **Open:** fast TIME turns, and the 689 Hz tone, which came back in part.
+- **Fast TIME turns, 2026-12-23:** no dropouts, no late reverb blocks, the worst audio block 79 % of the deadline.
+- **Open:** the 689 Hz tone, which came back in part, by ear.
 
 ## 5. Claude's tests on the rig
 
