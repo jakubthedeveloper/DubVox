@@ -124,6 +124,8 @@ Claude's tests run on the rig of [docs/hardware-testing.md](../hardware-testing.
 
   So the tone at the block rate came back in part (15 to 20 dB up) and the 200 Hz line fell by 19 dB. Whether 689 Hz is heard is for Jakub's ears, at the VOLUME he plays with.
 - [x] **Fast TIME turns** (Jakub turning, Claude on serial), firmware of `f7a8f96`: about 77 s in CHAOS with FEEDBACK and, most of the time, SPACE at 1. `errors=0`, `dropouts=0`, `late=0`. The audio core's worst block 78.9 % of the deadline (131.6 % before the move), the median of the half-second maxima 58.9 %; the plate at most 69.1 % of core 0. The status lines, two a second, show 14 TIME moves of more than half the knob, against 24 in the run that lost 7 buffers. The longest panel scan was 7.6 ms of its 10 ms period.
+- [x] **Back to 4 DMA buffers** (Claude, serial): the margin makes 6 unnecessary, and the wet path is 2.9 ms earlier again. 27 s with the knobs still: `errors=0`, `dropouts=0`, `late=0`, the worst audio block 63.2 % of the deadline.
+- [ ] Fast TIME turns with the 4 buffers.
 - [ ] The hum by ear.
 
 ## Not done
