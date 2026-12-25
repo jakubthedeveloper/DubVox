@@ -133,14 +133,15 @@ Claude's tests run on the rig of [docs/hardware-testing.md](../hardware-testing.
 Reported by Jakub after playing the box:
 
 - [ ] **The wet signal is too quiet against the dry one.** With LEVEL at its maximum the dry voice is still much louder. Jakub's idea: if the wet signal cannot be raised, turn the dry one down. Not started.
-- [ ] **Distortion at high FEEDBACK is still annoying**, only later than before the limiters. Turning TONE up removes it. It is heard at a low VOLUME too, so it is made inside the box, not in the mixer. Jakub's idea: a higher high-pass in the delay loop.
+- [x] **Distortion at high FEEDBACK is still annoying**, only later than before the limiters. Turning TONE up removes it. It is heard at a low VOLUME too, so it is made inside the box, not in the mixer. Jakub's idea: a higher high-pass in the delay loop.
   - Cause, measured on the host: the limiters turned the gain down within 5 ms, so the gain followed the waves and bent them. In the loop this added up on every pass. The loop saturation added about 1 % per pass on top.
   - Fix: both limiters move their gain over 200 ms, the one in the loop remembers the loudest peak for one pass of the delay, and the loop saturation is softer (ceiling 2.0 instead of 0.9).
   - Tried and dropped: a slow attack alone (a short note in CHAOS grew to full scale at long TIMEs) and a slow release (a loud hit muted CHAOS for seconds at short TIMEs).
   - Result on the host, two notes at a time, 82 to 988 Hz, sine, triangle, saw and square, two input levels, SONG and CHAOS, FEEDBACK at the top: the worst distortion went from 11.9 % to 1.3 %. A single short note left in CHAOS went from 5.1 % to 1 %. `test_clean_build_up.cpp` guards both.
   - A higher high-pass alone did not do it: at 200 Hz the worst case was still 13.9 %. It stays at 100 Hz.
   - Known limit: after a very loud hit (full scale) in CHAOS the repeats dip for a few seconds, to about 0.2 from 0.5 of full scale, then come back.
-  - Open: the box was not connected. Not checked: by ear, the CPU load, and whether the analog output stage clips when a loud dry and wet signal are summed.
+  - On the box (Jakub), 2026-12-25: it is good.
+  - Open: not measured on the box: the CPU load, and whether the analog output stage clips when a loud dry and wet signal are summed.
 
 ## Not done
 
