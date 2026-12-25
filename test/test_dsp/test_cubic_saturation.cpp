@@ -15,7 +15,7 @@ using fx::dsp::CubicSaturation;
 // The input, as a share of the ceiling, from which the cubic sits at the ceiling.
 constexpr float CUBIC_SATURATES_FROM = 1.5f;
 // The loop's ceiling and the largest a curve may have.
-constexpr float CEILINGS[] = {fx::delay::DELAY_LOOP_CLIP_CEILING, 1.0f};
+constexpr float CEILINGS[] = {fx::delay::DELAY_LOOP_SATURATION_CEILING, 1.0f};
 constexpr size_t SWEEP_POINTS = 200001;
 constexpr float SWEEP_END = 4.0f;
 constexpr float INFINITY_F = std::numeric_limits<float>::infinity();
@@ -184,14 +184,14 @@ void testNearZeroTheCubicHasASlopeOfOne() {
 }
 
 // The device's curve is built at compile time from the configured ceiling: its coefficients cost nothing per sample.
-constexpr CubicSaturation CONFIGURED_CURVE{fx::delay::DELAY_LOOP_CLIP_CEILING};
+constexpr CubicSaturation CONFIGURED_CURVE{fx::delay::DELAY_LOOP_SATURATION_CEILING};
 
 void testACurveBuiltAtCompileTimeIsTheSameCurve() {
-    const CubicSaturation built(fx::delay::DELAY_LOOP_CLIP_CEILING);
+    const CubicSaturation built(fx::delay::DELAY_LOOP_SATURATION_CEILING);
     for (float x : inputs()) {
         const float y = CONFIGURED_CURVE.process(x);
         if (!(y == built.process(x)) && !(std::isnan(y) && std::isnan(built.process(x))))
-            failAt(fx::delay::DELAY_LOOP_CLIP_CEILING, "differs from the curve built at run time", x,
+            failAt(fx::delay::DELAY_LOOP_SATURATION_CEILING, "differs from the curve built at run time", x,
                    static_cast<double>(y));
     }
 }

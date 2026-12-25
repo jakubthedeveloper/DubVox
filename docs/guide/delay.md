@@ -87,7 +87,7 @@ Notice that the repeats fade as the pedal goes down and come back when it goes u
 
 ## Tape character
 
-The repeats are not exact copies. Like a tape echo, the tape speed wavers a little: a slow wow (0.2 %, about 3.5 cents), a faster flutter (0.05 %) and a slow random drift, so no two repeats sound quite alike. The longer TIME is, the more a repeat has wavered by the time you hear it. Each pass through the loop also bends the repeat gently (a soft saturation that adds a little third harmonic, more on loud repeats) and darkens it (a low-pass at 4.5 kHz). None of this is a knob: it is the one sound of the delay. It never makes a repeat louder than the one before, so in SONG every tail still dies out into complete silence.
+The repeats are not exact copies. Like a tape echo, the tape speed wavers a little: a slow wow (0.2 %, about 3.5 cents), a faster flutter (0.05 %) and a slow random drift, so no two repeats sound quite alike. The longer TIME is, the more a repeat has wavered by the time you hear it. Each pass through the loop also bends the repeat gently (a very soft saturation that adds a trace of third harmonic, more on loud repeats) and darkens it (a low-pass at 4.5 kHz). None of this is a knob: it is the one sound of the delay. It never makes a repeat louder than the one before, so in SONG every tail still dies out into complete silence.
 
 To hear it, render a scenario through the box with the tape character (`box`) and through the same box without it (`box-plain`), from the project root:
 

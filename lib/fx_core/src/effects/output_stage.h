@@ -12,6 +12,6 @@ class OutputStage {
     float process(float repeats, float reverb);
 
  private:
-    fx::dsp::Limiter limiter_{fx::output::OUTPUT_LIMITER_THRESHOLD};
+    fx::dsp::Limiter limiter_{fx::output::OUTPUT_LIMITER_THRESHOLD, fx::output::OUTPUT_LIMITER_RELEASE_MS};
 };
 }  // namespace fx::effects

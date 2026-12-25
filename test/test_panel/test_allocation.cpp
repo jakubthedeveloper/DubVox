@@ -75,7 +75,7 @@ void testTheTapeCharacterPartsAllocateNoMemory() {
 
     const size_t before = allocationCount;
     fx::dsp::TapeWobble wobble(settings, fx::delay::TAPE_WOBBLE_SEED);
-    const fx::dsp::CubicSaturation curve(fx::delay::DELAY_LOOP_CLIP_CEILING);
+    const fx::dsp::CubicSaturation curve(fx::delay::DELAY_LOOP_SATURATION_CEILING);
     float sum = 0.0f;
     for (int block = 0; block < BLOCKS_PROCESSED; ++block) {
         for (float sample : noise) {

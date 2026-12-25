@@ -31,16 +31,19 @@ static_assert(HIGHEST_CORNER_PER_SAMPLE_RATE > 0.0f && HIGHEST_CORNER_PER_SAMPLE
 
 namespace fx::limiter {
 // The two limiters (in the delay loop and on the wet output, spec section 6, "Protection") turn a loud signal down
-// before it reaches the clips. Both share these times; each has its own threshold.
-// How fast the gain comes down: the time to arrive within 1 % (a one-pole). Shorter lets less of a sudden loud sound
-// through above the threshold, but bends low notes.
-inline constexpr float LIMITER_ATTACK_MS = 5.0f;
-static_assert(LIMITER_ATTACK_MS >= 1.0f && LIMITER_ATTACK_MS <= 50.0f, "LIMITER_ATTACK_MS must be between 1 and 50");
-// How slowly the level comes back: the peak envelope falls to 1 % in this time, about 31 dB per second. Slow, so the
-// gain stays still within a wave of a low note and the sound does not pump.
-inline constexpr float LIMITER_RELEASE_MS = 1300.0f;
-static_assert(LIMITER_RELEASE_MS >= 300.0f && LIMITER_RELEASE_MS <= 10000.0f,
-              "LIMITER_RELEASE_MS must be between 300 and 10000");
+// before it reaches the clips. They share the attack; each has its own threshold and release.
+// The attack is how fast the gain moves: the time to arrive within 1 % (a one-pole). It must be long against a wave:
+// at 5 ms (until 2026-12-25) the gain moved within every wave of a low note and with every beat between a voice's
+// partials, which is heard as distortion.
+inline constexpr float LIMITER_ATTACK_MS = 200.0f;
+static_assert(LIMITER_ATTACK_MS >= 1.0f && LIMITER_ATTACK_MS <= 1000.0f,
+              "LIMITER_ATTACK_MS must be between 1 and 1000");
+// The release is how slowly the level comes back: the peak envelope falls to 1 % in this time.
+inline constexpr float LIMITER_SHORTEST_RELEASE_MS = 50.0f;
+inline constexpr float LIMITER_LONGEST_RELEASE_MS = 10000.0f;
+// Not a tuning value: the held time is kept as this many peaks, so the hold ends at most this share late.
+inline constexpr int LIMITER_HOLD_PARTS = 8;
+static_assert(LIMITER_HOLD_PARTS >= 2 && LIMITER_HOLD_PARTS <= 32, "LIMITER_HOLD_PARTS must be between 2 and 32");
 // The frames between two updates of the target gain (each may need a division). A divisor of the block.
 inline constexpr int LIMITER_UPDATE_FRAMES = 16;
 static_assert(LIMITER_UPDATE_FRAMES >= 1 && LIMITER_UPDATE_FRAMES <= 64 &&
@@ -133,6 +136,7 @@ static_assert(DELAY_LOOP_HIGHPASS_HZ >= 20.0f && DELAY_LOOP_HIGHPASS_HZ <= 500.0
               "DELAY_LOOP_HIGHPASS_HZ must be between 20 and 500");
 // The clip on the feedback inside the loop (the tape's saturation, LOOP_SATURATION): it bounds a self-oscillating
 // loop (CHAOS) below the ceiling, whichever its curve.
+// This ceiling is the knee's, for TapeCharacter::none(); the box's cubic has DELAY_LOOP_SATURATION_CEILING.
 inline constexpr float DELAY_LOOP_CLIP_CEILING = 0.9f;
 static_assert(DELAY_LOOP_CLIP_CEILING > 0.0f && DELAY_LOOP_CLIP_CEILING <= 1.0f,
               "DELAY_LOOP_CLIP_CEILING must be above 0 and at most 1");
@@ -149,6 +153,19 @@ static_assert(DELAY_LOOP_CLIP_KNEE + (DELAY_LOOP_CLIP_CEILING - DELAY_LOOP_CLIP_
 inline constexpr float DELAY_LOOP_LIMITER_THRESHOLD = 0.5f;
 static_assert(DELAY_LOOP_LIMITER_THRESHOLD >= 0.1f && DELAY_LOOP_LIMITER_THRESHOLD < DELAY_LOOP_CLIP_CEILING,
               "DELAY_LOOP_LIMITER_THRESHOLD must be between 0.1 and below DELAY_LOOP_CLIP_CEILING");
+// The loop's limiter holds the peak for one pass of the loop, so a note that goes round finds the gain it left. Only
+// then the envelope falls, fast: a gain that stayed low would mute a short loop for seconds.
+inline constexpr float DELAY_LOOP_LIMITER_RELEASE_MS = 100.0f;
+static_assert(DELAY_LOOP_LIMITER_RELEASE_MS >= fx::limiter::LIMITER_SHORTEST_RELEASE_MS &&
+                  DELAY_LOOP_LIMITER_RELEASE_MS <= fx::limiter::LIMITER_LONGEST_RELEASE_MS,
+              "DELAY_LOOP_LIMITER_RELEASE_MS must be between the shortest and the longest release");
+// The ceiling of the cubic, the tape's saturation in the box. The curve bends everything, by the square of the level
+// over this, on every pass: at 0.9 (until 2026-12-25) about 1 % a pass at the limiter's threshold, at 2 a fifth of
+// that.
+// Above full scale on purpose: the line is float, and the output stage keeps the wet signal under OUTPUT_CEILING.
+inline constexpr float DELAY_LOOP_SATURATION_CEILING = 2.0f;
+static_assert(DELAY_LOOP_SATURATION_CEILING > DELAY_LOOP_LIMITER_THRESHOLD && DELAY_LOOP_SATURATION_CEILING <= 4.0f,
+              "DELAY_LOOP_SATURATION_CEILING must be above DELAY_LOOP_LIMITER_THRESHOLD and at most 4");
 // The gain of the delay repeats with LEVEL at its maximum. At most 1: LEVEL never boosts.
 inline constexpr float DELAY_LEVEL_MAX = 1.0f;
 static_assert(DELAY_LEVEL_MAX >= 0.1f && DELAY_LEVEL_MAX <= 1.0f, "DELAY_LEVEL_MAX must be between 0.1 and 1");
@@ -197,8 +214,9 @@ inline constexpr uint32_t TAPE_WOBBLE_SEED = 0x2545F491u;
 static_assert(TAPE_WOBBLE_SEED != 0u, "TAPE_WOBBLE_SEED must not be 0 (xorshift would stay at 0)");
 
 // The curve of the loop clip, the tape's saturation; each is odd, 0 at 0, slope at most 1 and never above
-// DELAY_LOOP_CLIP_CEILING. Cubic is the device's (chosen by ear on 2026-12-15, T9c): a soft third harmonic on every
-// repeat. Knee is the T9a loop clip (DELAY_LOOP_CLIP_KNEE), kept only for TapeCharacter::none(), so the delay without
+// its ceiling. Cubic is the device's (chosen by ear on 2026-12-15, T9c): a soft third harmonic on every repeat, much
+// softer since 2026-12-25 (DELAY_LOOP_SATURATION_CEILING). Knee is the T9a loop clip (DELAY_LOOP_CLIP_KNEE), kept only
+// for TapeCharacter::none(), so the delay without
 // a tape character stays the T9b delay (but for T16a's two-stage gain glides). Declared here, not in the effects, so
 // this file includes no effects header.
 enum class LoopSaturation { Knee, Cubic };
@@ -252,6 +270,11 @@ inline constexpr float OUTPUT_CEILING = 0.9f;
 static_assert(OUTPUT_CEILING >= 0.5f && OUTPUT_CEILING <= 1.0f, "OUTPUT_CEILING must be between 0.5 and 1.0");
 // The output passes unchanged up to this peak, of full scale; above it the limiter turns it down to this peak.
 inline constexpr float OUTPUT_LIMITER_THRESHOLD = 0.6f;
+// About 31 dB per second. Slow, so the gain stays still within a wave of a low note and the sound does not pump.
+inline constexpr float OUTPUT_LIMITER_RELEASE_MS = 1300.0f;
+static_assert(OUTPUT_LIMITER_RELEASE_MS >= 300.0f &&
+                  OUTPUT_LIMITER_RELEASE_MS <= fx::limiter::LIMITER_LONGEST_RELEASE_MS,
+              "OUTPUT_LIMITER_RELEASE_MS must be between 300 and the longest release");
 // The soft clip after the limiter bends only what passes above this: the start of a sudden loud sound, before the
 // limiter's gain arrives. It was 0.6 while the clip was the only protection.
 inline constexpr float OUTPUT_SOFT_CLIP_KNEE = 0.75f;

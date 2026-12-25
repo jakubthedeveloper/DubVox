@@ -26,7 +26,7 @@ static_assert(LONGER_TIME_MS <= LARGEST_TIME_RATIO * SHORTER_TIME_MS,
 // The loop's two curves, each odd, slope at most 1 and 0 at 0: neither weakens a decay, and a feedback of exactly 0
 // adds exactly 0. The knee is the T9a loop clip (TapeCharacter::none()); the cubic is the tape's saturation.
 constexpr fx::dsp::SoftClip LOOP_KNEE{fx::delay::DELAY_LOOP_CLIP_KNEE, fx::delay::DELAY_LOOP_CLIP_CEILING};
-constexpr fx::dsp::CubicSaturation LOOP_CUBIC{fx::delay::DELAY_LOOP_CLIP_CEILING};
+constexpr fx::dsp::CubicSaturation LOOP_CUBIC{fx::delay::DELAY_LOOP_SATURATION_CEILING};
 
 // The send at its top: the whole voice goes into the delay.
 constexpr float FULL_SEND = 1.0f;
@@ -88,7 +88,11 @@ TapeDelay::Memory TapeDelay::usable(Memory memory) {
     return isUsable ? memory : Memory{};
 }
 
-FX_HOT void TapeDelay::setDelayMs(float delayMs) { motor_.setTargetDelayFrames(delayFramesFor(delayMs)); }
+FX_HOT void TapeDelay::setDelayMs(float delayMs) {
+    const size_t frames = delayFramesFor(delayMs);
+    motor_.setTargetDelayFrames(frames);
+    loopLimiter_.holdPeaksFor(frames);
+}
 
 // Not std::clamp: an empty line has a longest delay of 0, below the shortest; it reads 0 at any delay.
 FX_HOT size_t TapeDelay::delayFramesFor(float delayMs) const {
