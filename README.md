@@ -10,6 +10,8 @@ A tabletop effects box for voice and melodica (delay, tone and reverb, with an a
 
 The first version of the device, a real photo.
 
+▶️ **Video:** [I Built a Dub Effects Box with an ESP32 | DIY Delay & Reverb](https://www.youtube.com/watch?v=6WXTeMKXkpk) on YouTube.
+
 This is the first version of the device. It plays: delay, TONE, reverb, the pedal, the CLIP LED and the analog dry path work on the hardware and were checked by ear. The sound may still be tuned.
 
 ## Documentation
