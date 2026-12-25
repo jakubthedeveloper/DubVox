@@ -12,7 +12,7 @@ Every number is marked as **calculated** or **measured**. A calculated number ha
 | Input: microphone through a reversed DI box | In use; the DI now feeds the gain stage | [Test input](#test-input-direct-through-a-reversed-di) |
 | Gain stage with a GAIN knob, dry path, DRY switch, summing, VOLUME, output buffer (SPEC section 5) | Assembled; dry path, GAIN and VOLUME checked by ear and by hand (2026-12-16); numbers not measured yet | [Analog board](#analog-board-one-tl074) |
 | CLIP LED | Wired to GPIO22 and driven by the firmware (D10); checked by eye and ear 2026-12-20 | [CLIP LED](#clip-led-decided-2026-12-17) |
-| Wet path through the codec | Measured 2026-12-18: about 35 dB below the dry path at 1 kHz. 2026-12-21: three capacitors left of MIC2 removed, 20 kΩ at SUM; **fixed**: the third of them was the load; wet is −8.0 dB against dry, flat within 0.5 dB from 63 Hz to 16 kHz | [Codec path check](#codec-path-check-2026-12-18) |
+| Wet path through the codec | Measured 2026-12-18: about 35 dB below the dry path at 1 kHz. 2026-12-21: three capacitors left of MIC2 removed, 20 kΩ at SUM; **fixed**: the third of them was the load; wet is −8.0 dB against dry, flat within 0.5 dB from 63 Hz to 16 kHz. 2026-12-25: dry turned down with 43 kΩ at SUM, wet about −2.2 dB against dry (calculated); the balance is good by ear | [Dry level](#change-dry-turned-down-at-sum-2026-12-25) |
 | Hum at the output | 2026-12-20: carried by the codec output itself, from the ESP32's pulsing supply current; a firmware trial with a steady CPU load removed it by ear; in the firmware since 2026-12-20 (689 Hz 40 dB lower, 100 Hz 11 dB lower) | [Hum](#hum-2026-12-20) |
 | Pedal input on ADS7830 CH7 | Wired; 2026-12-22 the pedal reads 75 (heel) to 196 (toe), the empty jack 255 | [Pedal input](#pedal-input-decided-2026-12-22) |
 
@@ -137,7 +137,7 @@ CODEC SEND
                        └── 15k ── AGND
 
 SUM (U1B, inverting)
-  PRE ── 22k ── DRY switch ──────────┬── pin 6
+  PRE ── 43k ── DRY switch ──────────┬── pin 6
   codec output ── −1u+ ── 20k ───────┘
   pin 7 ── 22k ∥ 220p ── pin 6                     pin 5 ── VREF
 
@@ -159,7 +159,8 @@ Both SUM and the output stage invert, so the dry path keeps its polarity. Both a
 |---|---|
 | Input impedance | 470 kΩ |
 | Gain | about +0.8 to +12 dB, **calculated** (GAIN pot 100 kΩ, 1 + 10 k / (3.3 k + pot)); the maximum is at the pot turned to 0 Ω |
-| SUM and output stage | unity for dry; +0.8 dB for wet (22 k / 20 k, **calculated**, since 2026-12-21) |
+| SUM | −5.8 dB for dry (22 k / 43 k, **calculated**, since 2026-12-25); +0.8 dB for wet (22 k / 20 k, **calculated**, since 2026-12-21) |
+| Output stage | unity |
 | VREF with V+ about 8.5 V | about 4.8 V |
 | Op amp output before clipping (non-H, assumed 1.5 V from each rail) | about 2.1 V peak, +6 dBu |
 | Highest input peak inside the non-H input range | about 0.8 V, −2 dBu |
@@ -175,6 +176,23 @@ The expected level from the SM58 through the reversed DI is about −6 dBu for c
 Decision made while assembling the board. The BOOST switch, its 20 kΩ trimmer, the 680 Ω resistor and the 1 MΩ capacitor-charging resistor are gone. The 50 kΩ base-gain trimmer became a 100 kΩ potentiometer on the panel, below VOLUME (the former spare position). The gain range is about the same at the top (+12 dB) and goes slightly lower at the bottom (+0.8 dB instead of +1.5 dB). The 1 MΩ resistor is not needed: the 47 µF capacitor now always has a DC path to ground through the pot.
 
 Not decided or not recorded yet: the pot taper (the gain changes fastest at the low-resistance end, so a reverse-log taper may feel more even than a linear one), and whether the wiper is tied to one end of the pot so a dirty wiper cannot open the circuit. Marked as untested until measured.
+
+### Change: dry turned down at SUM (2026-12-25)
+
+The wet signal was too quiet: with LEVEL at its maximum the dry voice was still much louder. Jakub replaced the 22 kΩ between PRE and the DRY switch with **43 kΩ**. By ear the balance of dry and wet is now good.
+
+| | Before (22 kΩ) | Now (43 kΩ) |
+|---|---|---|
+| Gain of SUM for dry, **calculated** | 0 dB | −5.8 dB |
+| Wet against dry, the analog path and the codec | −8.0 dB, **measured** 2026-12-21 | −2.2 dB, **calculated** from it |
+| Highest peak SUM may be asked for, loud dry and wet together, **calculated** | 3.5 V | 2.5 V |
+
+- The effects take about 2 dB more at SEND and LEVEL at their maximum (simulated with a voice, FEEDBACK at 0.5), so the repeats are then about 4 dB below the voice.
+- Dry was turned down instead of wet up because SUM clips at about 2.1 V peak (calculated). A sum of the loudest dry and wet can still clip there, but by less than before.
+- The cost: the voice leaves the box 5.8 dB quieter. With VOLUME or the mixer turned up to make up for it, the noise and hum of the codec output are 5.8 dB louder against the voice than before (calculated). Not judged yet.
+- The codec PGA stays at 0 dB. The proposed +3 dB is not needed, and it would leave only about 1 dB between the clipping of the gain stage and the clipping of the codec input (calculated).
+
+- [ ] Repeat the codec check: wet about −2.2 dB against dry expected, flat with frequency.
 
 ### Checked on the hardware (2026-12-16)
 
@@ -340,7 +358,7 @@ The level rose by 16 to 17.5 dB at every frequency; the tilt of about 12 dB did 
   | −8.5 | −7.7 | −8.0 | −8.0 | −8.0 | −7.9 | −8.0 | −8.1 | −8.1 | −7.7 dB |
 
   The calculation gives −6.7 dB, so about 1.3 dB is unexplained. At the codec input the 1 kHz test tone rose from −33.2 to −22.5 dBFS RMS. 2nd and 3rd harmonic −58 and −62 dB. Noise added by the wet path at the box output: −61.4 dBFS RMS, against −60.0 dBFS with the wet path off. From the fit above this capacitor is most likely C20; the designator is not confirmed. The two capacitors removed before it had no measurable effect on the tilt. They served only the microphone, so they need not go back.
-- [ ] Decide on a gain in software (codec PGA +3 dB proposed): possible now that the response is flat.
+- [x] Decide on a gain in software (codec PGA +3 dB proposed): not needed. The dry path was turned down instead, see [Dry level](#change-dry-turned-down-at-sum-2026-12-25).
 
 ### Hum (2026-12-20)
 

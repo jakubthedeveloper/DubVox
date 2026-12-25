@@ -132,7 +132,9 @@ Claude's tests run on the rig of [docs/hardware-testing.md](../hardware-testing.
 
 Reported by Jakub after playing the box:
 
-- [ ] **The wet signal is too quiet against the dry one.** With LEVEL at its maximum the dry voice is still much louder. Jakub's idea: if the wet signal cannot be raised, turn the dry one down. Not started.
+- [x] **The wet signal is too quiet against the dry one.** With LEVEL at its maximum the dry voice is still much louder. Jakub's idea: if the wet signal cannot be raised, turn the dry one down.
+  - Fix (Jakub), 2026-12-25: the dry resistor at SUM is 43 kΩ instead of 22 kΩ, which turns the dry signal down by 5.8 dB (calculated). By ear the balance is good ([docs/analog](../analog/README.md#change-dry-turned-down-at-sum-2026-12-25)).
+  - Open: the codec check with the new resistor, about −2.2 dB for wet against dry expected.
 - [x] **Distortion at high FEEDBACK is still annoying**, only later than before the limiters. Turning TONE up removes it. It is heard at a low VOLUME too, so it is made inside the box, not in the mixer. Jakub's idea: a higher high-pass in the delay loop.
   - Cause, measured on the host: the limiters turned the gain down within 5 ms, so the gain followed the waves and bent them. In the loop this added up on every pass. The loop saturation added about 1 % per pass on top.
   - Fix: both limiters move their gain over 200 ms, the one in the loop remembers the loudest peak for one pass of the delay, and the loop saturation is softer (ceiling 2.0 instead of 0.9).
