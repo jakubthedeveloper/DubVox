@@ -1407,7 +1407,7 @@ constexpr size_t SUSTAIN_PASSES_CHECKED = 30;
 // maximum is below 1e-8 after the 400 passes of the run.
 constexpr float CURVE_OSCILLATION_FLOOR = 0.1f;
 
-// The T9a bound: the clip ceiling plus the sent input.
+// The bound: the ceiling of the saturation plus the sent input.
 void testTheConfiguredCurveBoundsASelfOscillatingLoop() {
     CharacterDelay rig(TapeCharacter::configured());
     atUnity(rig.delay);
@@ -1415,7 +1415,7 @@ void testTheConfiguredCurveBoundsASelfOscillatingLoop() {
     rig.delay.setDelayMs(fx::delay::TIME_AT_KNOB_MIN_MS);
     const size_t frames = framesOf(CURVE_OSCILLATION_SECONDS);
     const Signal input = burstAt(BURST_HZ, FULL_SCALE, BURST_START + framesOf(BURST_SECONDS));
-    const double bound = asDouble(fx::delay::DELAY_LOOP_CLIP_CEILING) + asDouble(peakOfSent(input));
+    const double bound = asDouble(fx::delay::DELAY_LOOP_SATURATION_CEILING) + asDouble(peakOfSent(input));
     float lastSecondPeak = 0.0f;
     for (size_t n = 0; n < frames; ++n) {
         const float output = rig.delay.process(n < input.size() ? input[n] : 0.0f);
@@ -1445,6 +1445,32 @@ void testWithTheConfiguredCharacterTheLoopIsTurnedDownToItsLimiter() {
     if (!(peak <= limit)) fx::test::failWithLimit("the oscillation's peak", peak, limit);
 }
 
+// A gain that comes back too slowly after a loud note would mute the loop: at a short TIME it goes round many times a
+// second.
+constexpr float LOUD_HIT_LEVEL = 0.5f;
+constexpr float LOUD_HIT_DELAYS_MS[] = {50.0f, 100.0f, 200.0f, 400.0f, 900.0f};
+constexpr float LOUD_HIT_SECONDS = 30.0f;
+constexpr float QUIETEST_AFTER_A_LOUD_HIT = 0.3f;
+
+void testWithTheConfiguredCharacterALoudHitDoesNotMuteChaos() {
+    for (float delayMs : LOUD_HIT_DELAYS_MS) {
+        CharacterDelay rig(TapeCharacter::configured());
+        atUnity(rig.delay);
+        rig.delay.setFeedback(CHAOS_FEEDBACK_MAX);
+        rig.delay.setDelayMs(delayMs);
+        Signal input = burstAt(BURST_HZ, LOUD_HIT_LEVEL, BURST_START + framesOf(BURST_SECONDS));
+        input.resize(framesOf(LOUD_HIT_SECONDS), 0.0f);
+        const Signal output = throughDelay(rig.delay, input);
+        const size_t second = framesOf(LAST_SECOND);
+        for (size_t from = second; from + second <= output.size(); from += second) {
+            const float peak = fx::test::peak(fx::test::slice(output, from, second));
+            if (!(peak >= QUIETEST_AFTER_A_LOUD_HIT))
+                failWith("at %.0f ms, second %zu after the hit: a peak of %.3f", asDouble(delayMs), from / second,
+                         asDouble(peak));
+        }
+    }
+}
+
 // A loud burst shorter than the delay, so the passes do not overlap: each pass's peak below the one before.
 void testWithTheConfiguredCharacterEachSongRepeatIsQuieterThanTheOneBefore() {
     CharacterDelay rig(TapeCharacter::configured());
@@ -1467,9 +1493,9 @@ void testWithTheConfiguredCharacterEachSongRepeatIsQuieterThanTheOneBefore() {
 // ---- The character's curve and corner reach the loop. Without wobble (none() with one setting changed), the
 // second repeat of a burst is the first through the loop filters and the curve, read on whole frames.
 
-constexpr float LOUD_REPEAT_LEVEL = 0.8f;
-// At the SONG maximum a loop input of about 0.75, above the knee (0.5): each curve bends it its own way. The knee and
-// the cubic leave the fundamental of the second repeat 6 % apart (measured).
+constexpr float LOUD_REPEAT_LEVEL = 1.2f;
+// At the SONG maximum a loop input of about 1.1, well above the knee (0.5): each curve bends it its own way. The knee
+// and the cubic leave the fundamental of the second repeat 12 % apart (measured).
 constexpr double LOUD_CURVES_DIFFER_SHARE = 0.02;
 // About 0.28 in the loop at the SONG maximum: below the knee, where the knee is the identity.
 constexpr float QUIET_REPEAT_LEVEL = 0.3f;
@@ -1541,7 +1567,7 @@ void testTheCubicBendsALoudRepeatDifferentlyFromTheKnee() {
 
 // k A^3 / 4, with A from the measured fundamental: A - 3 k A^3 / 4 = measured, solved by one step from A = measured.
 double cubicThirdHarmonicFor(double measuredFundamental) {
-    const double ceiling = asDouble(fx::delay::DELAY_LOOP_CLIP_CEILING);
+    const double ceiling = asDouble(fx::delay::DELAY_LOOP_SATURATION_CEILING);
     const double k = CUBIC_K_NUMERATOR / (CUBIC_K_DENOMINATOR * ceiling * ceiling);
     const double cubed = measuredFundamental * measuredFundamental * measuredFundamental;
     const double amplitude = measuredFundamental + SIN_CUBED_FUNDAMENTAL * k * cubed;
@@ -1916,6 +1942,7 @@ void runTapeDelayTests() {
     RUN_TEST(testWithTheConfiguredCharacterASongTailEndsInExactZeros);
     RUN_TEST(testTheConfiguredCurveBoundsASelfOscillatingLoop);
     RUN_TEST(testWithTheConfiguredCharacterTheLoopIsTurnedDownToItsLimiter);
+    RUN_TEST(testWithTheConfiguredCharacterALoudHitDoesNotMuteChaos);
     RUN_TEST(testWithTheConfiguredCharacterEachSongRepeatIsQuieterThanTheOneBefore);
     RUN_TEST(testTheCubicBendsALoudRepeatDifferentlyFromTheKnee);
     RUN_TEST(testTheCubicBendsAQuietRepeatWithAThirdHarmonic);

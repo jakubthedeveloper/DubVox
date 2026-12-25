@@ -87,7 +87,7 @@ constexpr float HIGH_BURST_HZ = 1000.0f;
 
 // The hold is a number of passes of the corner's own delay, but never shorter than HOLD_AT_LEAST_SECONDS. Two passes
 // carry the noise (clipped at the loop ceiling) round the loop, so a CHAOS corner at FEEDBACK 1 (gain 1.1, saturating
-// at DELAY_LOOP_CLIP_CEILING) is self-oscillating at the drop. A burst run needs one: it is there for the peak, NaN and
+// at DELAY_LOOP_SATURATION_CEILING) is self-oscillating at the drop. A burst run needs one: it is there for the peak, NaN and
 // DC of a first trip round the loop, the oscillation is the noise run's. The shortest delay still gets half a second,
 // long enough for the send high-pass (about 35 of its time constants, a few tens of ms) and the voice's TONE filter
 // to have settled.
@@ -147,7 +147,7 @@ PanelState withFeedbackDown(PanelState panel) {
 //      may still go round.
 //   2. Then the last pass: what the line holds is read once more, one delay on the slowest tape (wobbling).
 //   3. The line takes the sent voice plus the saturated feedback. After the voice and the send high-pass tail have
-//      ended (during the hold) it takes only the clipped feedback, at most the loop clip ceiling; the loop filters can
+//      ended (during the hold) it takes only the clipped feedback, at most the loop saturation ceiling; the loop filters can
 //      overshoot it by LOOP_TRANSIENT_ALLOWANCE (their impulse responses sum in magnitude below 2); call that the
 //      repeat peak. The loop low-pass and high-pass, each a one-pole, then ring out from it. These two filter terms
 //      are margin kept from the brief: the loop filters are inside the pass that term 2 counts, and the TONE filter
@@ -158,7 +158,7 @@ PanelState withFeedbackDown(PanelState panel) {
 //      peak). The voice stopped before the drop, so counting it from the drop is only the more careful.
 //   The send high-pass and the voice's own TONE tail ended during the hold, and are in 5 as the voice peak.
 size_t framesToExactZeroAfterTheDrop(const PanelState& panel, double voicePeak) {
-    const double repeatPeak = LOOP_TRANSIENT_ALLOWANCE * static_cast<double>(fx::delay::DELAY_LOOP_CLIP_CEILING);
+    const double repeatPeak = LOOP_TRANSIENT_ALLOWANCE * static_cast<double>(fx::delay::DELAY_LOOP_SATURATION_CEILING);
     const double plateInputPeak = TONE_PEAK_GAIN_BOUND * (repeatPeak + voicePeak);
     const float loopLowpassHz = fx::effects::TapeCharacter::configured().loopLowpassHz;
     const double decaySeconds = static_cast<double>(fx::panel::parametersFor(panel).reverbDecaySeconds);

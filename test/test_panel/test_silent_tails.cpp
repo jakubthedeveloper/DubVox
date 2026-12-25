@@ -115,12 +115,12 @@ PanelState songTailPanel() {
 }
 
 // The T6a stages with the loop in them: from the end of the voice, the send high-pass's tail; the passes of the loop
-// on the slowest tape, from the loop's peak (the loop clip's ceiling plus the sent voice, with the loop filters'
+// on the slowest tape, from the loop's peak (the loop saturation's ceiling plus the sent voice, with the loop filters'
 // overshoot), each at most the SONG maximum (the curve's slope is at most 1); the repeat TONE filter's tail and the
 // plate's.
 size_t framesToExactZeroAfterASongTail(double voicePeak) {
     const double sentPeak = static_cast<double>(FULL_SEND) * voicePeak * SEND_HIGHPASS_PEAK_GAIN_BOUND;
-    const double repeatPeak = static_cast<double>(fx::delay::DELAY_LOOP_CLIP_CEILING) + sentPeak;
+    const double repeatPeak = static_cast<double>(fx::delay::DELAY_LOOP_SATURATION_CEILING) + sentPeak;
     const double loopPeak = LOOP_TRANSIENT_ALLOWANCE * repeatPeak;
     const double gainPerPass = static_cast<double>(fx::delay::SONG_FEEDBACK_MAX);
     const double plateInputPeak = TONE_PEAK_GAIN_BOUND * (loopPeak + voicePeak);

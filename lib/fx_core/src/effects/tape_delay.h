@@ -20,8 +20,9 @@
 namespace fx::effects {
 // The delay of the box, everything of it in one place: the send (smoothed gain, then a high-pass that cuts the low
 // end), the feedback loop (the line, a low-pass and a high-pass that only cut, the smoothed loop gain, a limiter that
-// turns a build-up down and a saturation curve that bounds the level), and LEVEL (smoothed) on the repeats, outside the loop. The first repeat is the sent
-// voice; each later one has been once more through the loop filters, so it is darker and thinner.
+// turns a build-up down, holding its peak for one pass, and a saturation curve that bounds the level), and LEVEL
+// (smoothed) on the repeats, outside the loop. The first repeat is the sent voice; each later one has been once more
+// through the loop filters, so it is darker and thinner.
 // TIME runs a tape motor (TapeMotor): the speed glides towards the speed of the new time, the read head follows the
 // tape (TapeReadHead), and the line is read between frames (LinearInterpolator). So a TIME change slides the pitch of
 // the repeats (down when the time gets longer, up when shorter) and never clicks; once the glide has settled, the read
@@ -124,7 +125,8 @@ class TapeDelay {
     // Wow, flutter and drift: the oscillators stay on the unit circle, the drift's low-pass is flushed to exact 0.
     fx::dsp::TapeWobble wobble_;
     bool limitsLoop_;
-    fx::dsp::Limiter loopLimiter_{fx::delay::DELAY_LOOP_LIMITER_THRESHOLD};
+    fx::dsp::Limiter loopLimiter_{fx::delay::DELAY_LOOP_LIMITER_THRESHOLD,
+                                  fx::delay::DELAY_LOOP_LIMITER_RELEASE_MS};
     LoopSaturation saturation_;
     // The three gains glide in two stages, so a change of the target never kinks their slope (a one-pole's kink at
     // every block boundary is a click where the output is quiet). Each stage is flushed: a target of 0 ends in exact 0.

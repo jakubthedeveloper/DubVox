@@ -14,6 +14,7 @@ void runTonePanelTests();
 void runSpacePanelTests();
 void runEverySettingTests();
 void runClipIndicatorTests();
+void runCleanBuildUpTests();
 
 void setUp() {}
 void tearDown() {}
@@ -37,5 +38,6 @@ int main() {
     runSpacePanelTests();
     runEverySettingTests();
     runClipIndicatorTests();
+    runCleanBuildUpTests();
     return UNITY_END();
 }

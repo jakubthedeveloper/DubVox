@@ -107,8 +107,8 @@ constexpr float PITCH_BOUND_TOLERANCE = 0.02f;
 constexpr float PITCH_BOUND_WINDOW_SECONDS = 0.04f;
 
 // What the loop holds at most when a test switches from CHAOS: the voice stopped long before, so the line holds only
-// the clipped feedback, never above the loop clip ceiling.
-constexpr double LOOP_PEAK_AT_SWITCH = static_cast<double>(fx::delay::DELAY_LOOP_CLIP_CEILING);
+// the saturated feedback, never above the loop saturation ceiling.
+constexpr double LOOP_PEAK_AT_SWITCH = static_cast<double>(fx::delay::DELAY_LOOP_SATURATION_CEILING);
 // The RMS ratio of two passes through the linear loop filters is exact to well under 0.1 %. The loop filters cut about
 // 1.9 % at 1 kHz, so a SONG maximum up to about 0.965 would still pass; T8 pins the value through parametersFor.
 constexpr double DECAY_RATE_TOLERANCE = 0.005;

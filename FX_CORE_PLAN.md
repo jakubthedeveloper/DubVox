@@ -255,8 +255,8 @@ T18 built (2026-12-22): `KnobConditioner` takes the codes of the two ends of the
 | TONE | One-knob high-pass, flat at minimum, only cuts. Replaces FILTER and FOCUS |
 | Voice into the reverb | Through a TONE filter with the same setting |
 | CLIP LED | Input peak above -3 dBFS, held for 150 ms |
-| Output | A limiter from 0.6 of full scale, then a soft clip from 0.75 with a ceiling of 0.9 (2026-12-23; the soft clip alone, from 0.6, before that) |
-| Delay loop level | A limiter on the feedback from 0.5 of full scale, before the cubic saturation (2026-12-23) |
+| Output | A limiter from 0.6 of full scale, then a soft clip from 0.75 with a ceiling of 0.9 (2026-12-23; the soft clip alone, from 0.6, before that). Attack 200 ms, release 1300 ms (attack since 2026-12-25; 5 ms before) |
+| Delay loop level | A limiter on the feedback from 0.5 of full scale, before the cubic saturation (2026-12-23). Since 2026-12-25: attack 200 ms (5 ms before), the peak held for one pass of the loop, then a release of 100 ms (1300 ms before), saturation ceiling 2.0 (0.9 before). The distortion added up on every pass before |
 | Delay buffer | `float` |
 | Click detector in tests | Required. Second difference against the bound of a clean sine at `fMax`, at the local level; `fMax` = highest tone × pitch ratio × 2 |
 | Code conventions | [CODING_STANDARDS.md](CODING_STANDARDS.md), audio on its own CPU core |
